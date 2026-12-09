@@ -1,0 +1,96 @@
+# 05 — Retrieval
+
+> [Docs](../README.md) › [Spec](00-overview.md) › 05
+
+## 1. Pipeline
+
+```
+question
+  → [book filter]            none | given | routed (classifier picks the book, or "all")
+  → [query transformation]   none | rewrite | multi-query | HyDE | translate-to-en | step-back
+  → candidates               dense and/or BM25, top N each (N ≈ 50)
+  → [fusion]                 RRF (k) or weighted scores, for hybrid
+  → [rerank]                 none | cross-encoder | LLM listwise, on the top M (M ≈ 20–50)
+  → [diversify]              none | MMR (λ)
+  → [expand]                 none | parent | ±n neighbor paragraphs
+  → cut                      top k and/or token budget
+```
+
+Every stage records its scores and timing per question, so reports can show where a relevant chunk was lost.
+
+## 2. Dense search
+
+- Cosine similarity, exact, in memory ([ADR-0002](../adr/0002-research-lab-first.md)). At ≤ 20k vectors an exact scan
+  takes well under a millisecond; FilmSearch measured HNSW in pgvector as practically exact at this scale, so an ANN
+  index is not a research variable here.
+- Embedding prefixes (task instructions) belong to the model and are part of the embedding profile, as in FilmSearch
+  (`QueryPrefix`, `DocumentPrefix`). EXP-04 checks their effect.
+- Matryoshka models (EmbeddingGemma, Qwen3-Embedding, OpenAI text-embedding-3) can be truncated to fewer dimensions;
+  EXP-04 measures what truncation costs.
+
+## 3. Keyword search (BM25)
+
+- BM25 (`k1`, `b` tunable) over tokens with lower-casing and stemming per language (English Porter/Snowball; Russian and
+  Swedish Snowball for EXP-11). Library or own implementation: decided in I07.
+- Fiction has strong rare words (Kalidah, Hathi, Mock Turtle, Bandar-log) where keywords beat vectors, and paraphrased
+  questions ("the cat that disappears leaving its grin") where vectors win. Hybrid should get both; EXP-05 measures it.
+- A Russian or Swedish question against the English text gets nothing from BM25 unless the query is translated first.
+
+## 4. Hybrid
+
+- Reciprocal Rank Fusion: `score = Σ 1 / (k + rank)`; FilmSearch tuned `k` on its catalog. Here `k` and the candidate
+  depth are tuned again on the dev split.
+- Weighted fusion of normalized scores as the alternative.
+
+## 5. Reranking
+
+A reranker reads the question and each candidate together, which a bi-encoder embedding cannot do. Candidates
+(availability and model ids to be verified when I07 starts):
+
+| Kind | Candidates | How it runs |
+|---|---|---|
+| Cross-encoder, local | `bge-reranker-v2-m3` (multilingual), `Qwen3-Reranker-0.6B` / `4B`, Jina reranker v2 multilingual | LM Studio has no rerank endpoint; a llama.cpp `llama-server --reranking` process (`/v1/rerank`) serves GGUF rerankers locally. |
+| Cross-encoder, cloud | Cohere Rerank, Jina, Voyage rerank | Their HTTP APIs (key in user secrets). |
+| LLM listwise | The chat models of [06 §4](06-answering.md#4-chat-models) | The model gets the question and 20 numbered passages and returns the ids in order (JSON Schema). Slow, but needs no extra server. |
+
+Measured per reranker: retrieval gain, latency per question, cost. A reranker is adopted only if it beats hybrid
+without it on the test split by more than the confidence interval.
+
+## 6. Query transformations
+
+| Id | What | Expected effect |
+|---|---|---|
+| `rewrite` | An LLM turns a conversational or vague question into a search query. | Helps vague questions; may drift. |
+| `multi-query` | An LLM writes 3–5 variants; results are fused with RRF. | Recall up, cost and latency up. |
+| `hyde` | An LLM writes a hypothetical answer passage; its embedding is the query. | Bridges question style and narrative style ("Who…?" vs "The Lion said…"). |
+| `step-back` | An LLM writes a more general question first ("What happens in the Emerald City?"). | Context for multi-hop questions. |
+| `translate-to-en` | An LLM translates a ru or sv question to English. | Enables BM25 and maybe beats the multilingual embedding (EXP-11). |
+
+## 7. Book routing
+
+Questions usually concern one book. Options: search all books (baseline), a given filter (upper bound: the evaluation
+knows the book), or routing by an LLM classifier or by the books of the top hits. Measured in EXP-05; it matters for the
+"Queen" type of ambiguous questions.
+
+## 8. Embedding model candidates
+
+From the FilmSearch I05/I06 benchmark (same laptop): EmbeddingGemma 300M handled en/ru/sv well (top-1 10/10/8 on a
+small test, translation pairs 10/10), nomic-embed-text v1.5 is effectively English-only (Russian top-1 2/10). Candidates
+for EXP-04 (ids to be verified in LM Studio and on OpenRouter when I06 starts):
+
+| Model | Where | Dimensions | Notes |
+|---|---|---|---|
+| `text-embedding-embeddinggemma-300m` | LM Studio | 768 (Matryoshka 512/256/128) | FilmSearch default; multilingual; 2k context. |
+| `text-embedding-nomic-embed-text-v1.5` | LM Studio | 768 | English baseline; long context. |
+| Qwen3-Embedding 0.6B / 4B / 8B | LM Studio (GGUF), 8B also on OpenRouter | 1024 / 2560 / 4096 (Matryoshka) | Strong on multilingual benchmarks; instruction prefix on the query. 8B is slow on 8 GB VRAM. |
+| BGE-M3 | LM Studio (GGUF) | 1024 | Multilingual, 8k context; dense only through the OpenAI-compatible API. |
+| multilingual-e5-large-instruct | LM Studio (GGUF) | 1024 | `query:` / `passage:` style prefixes; 512-token limit. |
+| OpenAI `text-embedding-3-small` / `-large` | OpenRouter | 1536 / 3072 (Matryoshka) | Cheap cloud baseline. |
+| Google Gemini embedding | OpenRouter | 3072 (Matryoshka) | Strong multilingual cloud candidate. |
+
+Selection criteria, in this order: test-split recall at a fixed token budget, cross-lingual recall (ru/sv questions),
+index build time on the laptop, query latency, cost, context length (must fit the largest chunk).
+
+---
+
+**Previous:** [04 — Chunking](04-chunking.md) · **Next:** [06 — Answering](06-answering.md)

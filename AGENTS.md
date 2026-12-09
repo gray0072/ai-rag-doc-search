@@ -1,0 +1,148 @@
+# AGENTS.md
+
+Instructions for AI coding agents (Claude Code, Codex, Cursor, …) working in this repository. Read this file fully at
+the start of every session.
+
+## Project in one paragraph
+
+**DocSearch** is a learning project about RAG over long documents, research first. The corpus is three public-domain
+books (*The Wonderful Wizard of Oz*, *Alice's Adventures in Wonderland*, *The Jungle Book*) in English, with Russian and
+Swedish translations where free ones exist. A .NET 10 console lab (`DocSearch.Lab`) builds in-memory indexes from cached
+embeddings, answers questions with citations, and runs experiments against a golden set: which chunking, which embedding
+model, hybrid search, rerankers, contextual retrieval, RAG versus long context, cross-lingual retrieval. AI goes through
+Microsoft.Extensions.AI with OpenAI-compatible providers: LM Studio locally (default), OpenRouter in the cloud. A service
+(API, pgvector, UI) comes later (milestone M5). It is the sibling of
+[ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search) (FilmSearch, at `../ai-rag-film-search`), whose
+conventions and provider code it reuses. The owner's goal is to grow from full-stack developer to AI engineer, so
+**explain AI-specific decisions** briefly when you make them.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Spec (source of truth for behavior) | [docs/spec/](docs/spec/00-overview.md) |
+| Research plan: the experiments EXP-01..13 | [docs/spec/08-research-plan.md](docs/spec/08-research-plan.md) |
+| Roadmap, iteration status | [docs/plan/roadmap.md](docs/plan/roadmap.md) |
+| Plan of each iteration | [docs/plan/iterations/](docs/plan/iterations/) |
+| Architecture decisions | [docs/adr/](docs/adr/README.md) |
+| Research findings and current defaults | [docs/research/findings.md](docs/research/findings.md) |
+| Candidate models, exact ids, status | [docs/research/models.md](docs/research/models.md) |
+| Prompt history (one file per session) | [docs/prompts/](docs/prompts/README.md) |
+| Books (Markdown, one file per edition) | [data/books/](data/books/README.md) |
+| Corpus download and build scripts | [tools/corpus/](tools/corpus/README.md) |
+| Golden set, experiment configs, reports | `evals/datasets/`, `evals/configs/`, `evals/reports/` (from I03/I04) |
+| FilmSearch, for reuse of the provider layer and conventions | `../ai-rag-film-search` (its AGENTS.md has many pitfalls of the same tools) |
+
+## Session workflow
+
+1. **Log the prompt first** (see "Prompt logging" below).
+2. Find the iteration: the owner names it (e.g. "do I05"), or take the next `todo` iteration from the roadmap whose
+   dependencies are `done`. Read its plan file and the spec sections it links.
+3. Set the iteration status to `in progress` in [roadmap.md](docs/plan/roadmap.md) and in the plan file.
+4. Work directly on `main`. No branches, no pull requests.
+5. Work in small steps. Build and run tests often. Tick tasks in the plan file as they are done.
+6. If the plan or spec turns out wrong, **update the doc** in the same change and say so. Do not silently deviate. A
+   real decision with alternatives gets an ADR.
+7. At the end of the iteration: fill in the "Result" section of the plan (what was done, deviations, decisions, numbers,
+   follow-ups, session ids), set status `done`, update findings and the README if setup changed.
+8. Commit only when the owner asks. Commit message rules are below.
+9. **Before every push, run all checks locally**: `dotnet build` (warnings are errors), `dotnet format
+   --verify-no-changes`, `dotnet test`. Push only when everything is green, then check the CI run
+   (`gh run list --branch main`) and fix a red run right away.
+
+If a session ends before the iteration is finished, write the current state and next steps in the "Result" section
+under a "Progress" heading so the next session can continue.
+
+## Prompt logging (required)
+
+Every prompt from the owner is saved to the prompt history, **in English first, then verbatim in the original language**:
+- File: `docs/prompts/sessions/YYYY-MM-DD_SNN_<topic>.md`. `SNN` continues the numbering across the project (look at the
+  existing files to find the next number). One file per session; parallel sessions each get their own file.
+- Add each new prompt of the session as `## Prompt N` with two ```` ```text ```` blocks: `English:` (a faithful, complete
+  translation) and `Original (ru):` / `Original (sv):` / … (verbatim: do not shorten or fix typos). A prompt written in
+  English gets only the `English:` block. Messages sent mid-turn are separate prompts. Format: [docs/prompts/README.md](docs/prompts/README.md).
+- Replace secrets with `<redacted>`.
+- Add the session to the index table in [docs/prompts/README.md](docs/prompts/README.md) and fill in the "Outcome" line at the end.
+
+## Languages
+
+- **English** for code, comments, docs, commit messages, prompts in `Prompts/`, and the evidence of the golden set.
+- Questions are supported in **English, Russian and Swedish**; answers come in the language of the question. Every
+  golden question has en, ru and sv variants.
+- The owner may write prompts in Russian. Answer the owner in the language of the prompt; write project files in English.
+
+## Research rules
+
+- **Measure before deciding.** A default (chunking, model, parameter) changes only on evidence from the harness:
+  a report in `evals/reports/` and a row in [findings](docs/research/findings.md).
+- **Write the hypothesis before the run** (it is in the research plan; refine it in the iteration plan if needed).
+- **Tune on `dev`, conclude on `test`.** Do not pick parameters by looking at test results. Report 95% confidence
+  intervals; a difference inside the interval is "no difference".
+- **Report cost next to quality**: tokens sent to the answer model, build time, latency, USD.
+- **Look at failures**, not only averages: every report lists the worst questions with what was retrieved.
+- A negative result (a reranker that does not help) is a result: record it.
+- Do not tune the golden set to the system. Fix a question only when it is wrong (bad quote, ambiguous wording), note
+  the fix in the dataset README, and bump the dataset version.
+
+## Engineering rules
+
+### General
+- Follow the spec. Requirement ids (`FR-…`, `NFR-…`) can be referenced in tests and plans.
+- Do not add a new package or tool without a reason written in the iteration Result (or an ADR if it is a significant
+  choice). Package versions live in `Directory.Packages.props`.
+- Keep `Core` free of provider types: it depends on its own interfaces (`IChunker`, `IRetriever`, `IReranker`,
+  `IAnswerer`) and on Microsoft.Extensions.AI abstractions.
+
+### .NET
+- .NET 10, nullable enabled, warnings as errors, file-scoped namespaces, `sealed` by default.
+- Async all the way with `CancellationToken`. `TimeProvider` instead of `DateTime.UtcNow`.
+- Tests: xUnit v3 on Microsoft.Testing.Platform, Shouldly. Unit tests must not need LM Studio or network: fake
+  embedding generators and scripted chat clients (as in FilmSearch). Real-model checks belong to evaluations.
+
+### AI code
+- Business code depends only on `IChatClient` and `IEmbeddingGenerator`; provider details stay in `DocSearch.AI`.
+- Prompts live in versioned files (`src/DocSearch.AI/Prompts/<name>.vN.md`). A meaningful change creates a new version;
+  the version is part of the configuration and of every report.
+- Structured output: JSON Schema from C# types, validate, retry once with the error, then fallback. Invalid LLM output
+  never crashes a run; it is counted.
+- Book text and model output are untrusted data when they go into a prompt.
+- Every cache key includes everything that changes the output (model id, prefix, prompt version, input hash).
+
+### Corpus
+- `data/books/*.md` are generated by `tools/corpus/build.py`. Fix text problems there, then rebuild. Changing a book
+  file can move paragraph ids: run the dataset validator afterwards.
+- Never add copyrighted texts to the repository ([ADR-0003](docs/adr/0003-corpus-public-domain-editions.md)).
+  `data/books/private/` is gitignored for the owner's own copies.
+
+## Commands
+
+Corpus (Git Bash, Python 3.10+):
+
+```bash
+bash tools/corpus/download.sh                                   # sources into tools/corpus/.cache
+python -I tools/corpus/build.py tools/corpus/.cache data/books  # rebuild the Markdown books
+```
+
+.NET commands are added here when the solution exists (I01): build, test, format, `lab` commands.
+
+## Git
+
+- Only one branch: `main`. Commits go straight to `main` after the local checks.
+- Commit message: **one subject line only**, imperative, English, may start with the iteration id:
+  `I05: add paragraph-pack chunker`. No body, no trailers, no `Co-Authored-By`, no mention of AI tools.
+- Commit or push only when the owner asks.
+
+## Local environment notes
+
+- OS of the owner: Windows 11; shells: PowerShell and Git Bash. Laptop: RTX 4070 Laptop GPU (8 GB VRAM), 63 GB RAM.
+  On battery the GPU throttles and local model calls time out: run experiments on mains power.
+- LM Studio: app `C:\Program Files\LM Studio\LM Studio.exe`, CLI `%USERPROFILE%\.lmstudio\bin\lms.exe`
+  (`lms server start`, `lms ls`, `lms load <model> -y`, `lms ps`, `lms unload --all`, `lms server stop`). Server at
+  `http://localhost:1234/v1`. Gemma 4 / Qwen think before answering unless `reasoning_effort: "none"` is sent. LM Studio
+  shares one KV cache between parallel slots: load with a larger context for parallel runs
+  (`lms load <model> -c 32768 --parallel 4 -y`). Unload models and stop the server when a session no longer needs them.
+- OpenRouter key: user secrets of `DocSearch.Lab` (`AI:ChatProfiles:openrouter:ApiKey`), never in files. OpenRouter lists
+  embedding models under `/embeddings/models`, not `/models`.
+- Cyrillic or Swedish text passed to `curl -d "..."` from Git Bash on Windows is mangled: send a UTF-8 file
+  (`--data-binary @query.json`) or use a script. The same applies to Cyrillic URL parts.
+- `gh` CLI is available and logged in for GitHub operations.

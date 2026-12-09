@@ -1,0 +1,14 @@
+# Architecture Decision Records
+
+> [Docs](../README.md) › ADRs
+
+Short records of important decisions: context, decision, consequences. A new decision gets the next number. A changed
+decision gets a new ADR that supersedes the old one (the old one is kept, with status `Superseded by ADR-XXXX`).
+
+Template: [0000-template.md](0000-template.md).
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-dotnet-and-meai.md) | .NET 10 and Microsoft.Extensions.AI, the FilmSearch stack | Accepted |
+| [0002](0002-research-lab-first.md) | A console research lab with in-memory indexes first, the service later | Accepted |
+| [0003](0003-corpus-public-domain-editions.md) | Corpus: public-domain editions only, English originals as evidence | Accepted |

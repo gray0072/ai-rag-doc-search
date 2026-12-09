@@ -1,0 +1,134 @@
+# 00 — Overview
+
+> [Docs](../README.md) › Spec
+
+> Product working name: **DocSearch** (code namespace `DocSearch`). Repository: `ai-rag-doc-search`.
+
+## 1. What it is
+
+A question-answering system over long documents. The user asks a question in English, Russian or Swedish; the system
+finds the passages that answer it and writes a short answer **with citations** (book, chapter, paragraph, quote). When the
+documents do not contain the answer, it says so instead of guessing.
+
+The documents are three public-domain books, standing in for the long texts of real work (manuals, policies, contracts,
+wikis):
+
+| Book | Id | Original | Translations in the repo |
+|---|---|---|---|
+| *The Wonderful Wizard of Oz* (L. Frank Baum, 1900) | `oz` | en | — (no public-domain ru or sv translation exists) |
+| *Alice's Adventures in Wonderland* (Lewis Carroll, 1865) | `alice` | en | ru (Д’Актиль 1923, a free adaptation), sv (Nino Runeberg 1921) |
+| *The Jungle Book* (Rudyard Kipling, 1894) | `jungle-book` | en | ru (Чистякова-Вэр 1916, most songs missing), sv (Tom Wilson 1915) |
+
+The books are in [data/books/](../../data/books/README.md) as Markdown, readable as they are. Details: [03 — Corpus](03-corpus.md).
+
+## 2. Why: learning goals
+
+This is the second learning project after [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search)
+(FilmSearch). FilmSearch searched a **catalog of short records**: one movie, one embedding, the answer is a list of
+movies with facts from the database. Here the source is **long continuous text**: it must be cut into pieces, the answer
+is built from several pieces, and every claim must be traceable to the text.
+
+The project is **research first**. The main output is not a service but measured answers to questions like:
+
+- How to cut a long text into chunks, and how big they should be?
+- Which embedding model, reranker and chat model to use, local or cloud, and what each costs in quality, latency and money?
+- What do hybrid search, reranking, query rewriting and contextual chunk descriptions add, measured, not believed?
+- When is RAG needed at all, if a whole book fits into the context window of a modern model?
+- How to make the model cite its sources and refuse when the text has no answer?
+
+| Skill | Where in the project |
+|---|---|
+| Document ingestion and a citable text model | Corpus loader, paragraph ids and character offsets ([03](03-corpus.md)) |
+| Chunking strategies | [04 — Chunking](04-chunking.md), experiments EXP-02, EXP-03, EXP-08 |
+| Embedding and reranker model selection | [05 — Retrieval](05-retrieval.md), EXP-04, EXP-06 |
+| Hybrid search, query transformations | [05 — Retrieval](05-retrieval.md), EXP-05, EXP-09 |
+| Grounded answers, citations, refusal | [06 — Answering](06-answering.md), EXP-07 |
+| RAG versus long context | EXP-10 |
+| Cross-lingual retrieval | EXP-11 |
+| Multi-hop and agentic retrieval | EXP-12 |
+| Evaluation methodology | [07 — Evaluation](07-evaluation.md): golden set with evidence spans, retrieval and answer metrics, LLM as judge, dev/test split, confidence intervals |
+| Running experiments like research | [08 — Research plan](08-research-plan.md), [findings](../research/findings.md) |
+
+### How this transfers to work
+
+"Chat with our documents" is the most common enterprise RAG task. The books have the same hard parts as company documents:
+long structured text with chapters, named entities, facts spread over several places, pronouns that need context,
+questions that have no answer in the text, and a reader who asks in another language than the text is written in. The
+experiment reports give numbers for the decisions a team has to make (chunk size, model, reranker, RAG or long context),
+and the code is a template that can be pointed at real documents. Production concerns of such a system (access rights per
+document, incremental re-indexing, an API and UI, observability) are planned for later ([roadmap](../plan/roadmap.md), M5).
+
+## 3. Languages
+
+- **English** for code, docs, commit messages and the evidence of the golden set (the originals are English).
+- **Questions** come in English, Russian and Swedish. Every golden question has all three variants.
+- **Answers** are written in the language of the question; quotes are taken from the text that was searched.
+- The **translations** are for reading and for one experiment (EXP-11: is it better to search a translation in the
+  question's language, or the English original with a multilingual model?). They are not aligned paragraph by paragraph
+  with the originals, and the Russian *Alice* is a free adaptation, so they are never the evidence of a golden question.
+
+## 4. Scope
+
+### In scope (now)
+- Corpus: the three books, normalized to Markdown, loaded into a model of book → chapter → paragraph with stable ids.
+- A console **lab** (`DocSearch.Lab`) that builds indexes with a given configuration, answers questions and runs experiments.
+- Chunking strategies, embedding models, keyword (BM25), hybrid search, reranking, query transformations.
+- Answers with citations and refusal, through local (LM Studio) or cloud (OpenRouter) models.
+- An evaluation harness: golden set, retrieval metrics, answer metrics with an LLM judge, reports in `evals/reports/`.
+
+### Later (milestone M5, not planned in detail)
+- An HTTP API, a chat UI with expandable citations, .NET Aspire, PostgreSQL + pgvector.
+- Access rights per document, incremental re-indexing of a changed document, document versions.
+- Observability, cost tracking, deployment.
+
+### Out of scope
+- Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a
+  gitignored folder `data/books/private/` is for the owner's own copies.
+- Fine-tuning models.
+- PDF and Word parsing in the first milestones (the books are clean text). It can come back as an experiment with a PDF
+  edition of one book.
+
+## 5. Main scenarios
+
+1. **Fact question.** "What did the Scarecrow want to ask Oz for?" → "Brains [oz/en/c03/p041]."
+2. **Question in another language.** "Почему Маугли ушёл к людям?" → an answer in Russian with citations from the English
+   original (or from the Russian translation, depending on the configuration).
+3. **Spread-out question.** "What did each of Dorothy's companions receive from the Wizard?" → an answer gathered from
+   several paragraphs of chapter XVI, each part cited.
+4. **No answer in the text.** "What was the name of Dorothy's school teacher?" → "The book does not say."
+5. **Ambiguous question across books.** "Who is the Queen in the story?" → the system asks or answers per book (*Alice*'s
+   Queen of Hearts; *Oz* has queens of the field mice), never mixes them.
+6. **Experiment.** The owner runs `lab eval` with two configurations (e.g. 256- vs 512-token chunks) and gets a report
+   with metrics, confidence intervals and the worst cases.
+
+## 6. Glossary
+
+| Term | Meaning |
+|---|---|
+| Book, edition | A book is a work (`oz`); an edition is one language version of it (`oz/en`). |
+| Paragraph | The smallest citable unit: a prose paragraph or a verse block. Id `oz/en/c03/p041`. |
+| Chunk | A piece of text that is embedded and retrieved. Built from paragraphs by a chunking strategy; may be smaller (sentences) or larger (several paragraphs) than a paragraph. |
+| Evidence | A quote from an English edition that supports a golden answer. Resolved to a character span when the dataset is loaded. |
+| Golden set | Questions with reference answers and evidence, used for evaluation ([07](07-evaluation.md)). |
+| Index configuration | Everything that defines an index: chunking strategy and parameters, embedding model and prefixes, contextualization. Its hash names the cache. |
+| Pipeline configuration | Index configuration + retrieval (mode, k, reranker, query transformations) + answering (model, prompt version, context budget). |
+| Experiment | A comparison of pipeline configurations on the golden set with a written question and hypothesis ([08](08-research-plan.md)). |
+| Profile | A named AI model configuration (endpoint, model id, parameters), as in FilmSearch. |
+
+## 7. Spec documents
+
+| # | Document |
+|---|---|
+| 01 | [Requirements](01-requirements.md): functional and non-functional |
+| 02 | [Architecture](02-architecture.md): stack, components, solution layout, configuration |
+| 03 | [Corpus](03-corpus.md): books, editions, normalization, text model, ids, licensing |
+| 04 | [Chunking](04-chunking.md): strategies and their parameters |
+| 05 | [Retrieval](05-retrieval.md): embeddings, BM25, hybrid, reranking, query transformations, candidate models |
+| 06 | [Answering](06-answering.md): grounded answers, citations, refusal, chat models, long-context baseline |
+| 07 | [Evaluation](07-evaluation.md): golden set, metrics, judge, reports |
+| 08 | [Research plan](08-research-plan.md): the experiments, their questions, variables and hypotheses |
+
+---
+
+**Next:** [01 — Requirements](01-requirements.md) ·
+**See also:** [Docs hub](../README.md) · [Roadmap](../plan/roadmap.md) · [ADRs](../adr/README.md)

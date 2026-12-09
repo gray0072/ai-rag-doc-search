@@ -1,0 +1,121 @@
+# 02 — Architecture
+
+> [Docs](../README.md) › [Spec](00-overview.md) › 02
+
+## 1. Shape
+
+A research lab, not a service ([ADR-0002](../adr/0002-research-lab-first.md)). One console app runs every step in
+process; indexes live in memory, built from cached embeddings in seconds. There is no database, web API, UI or Aspire
+until milestone M5.
+
+```mermaid
+flowchart LR
+    Books[data/books/*.md] --> Loader[Corpus loader]
+    Loader --> Chunker[Chunking strategy]
+    Chunker --> Ctx[Contextualizer<br/>optional, LLM]
+    Ctx --> Embed[Embedding generator]
+    Embed <--> Cache[(.cache<br/>embeddings, LLM outputs)]
+    Embed --> Index[In-memory index<br/>dense + BM25]
+    Q[Question] --> QT[Query transformation<br/>optional]
+    QT --> Index
+    Index --> Fuse[Fusion, rerank,<br/>expand, budget]
+    Fuse --> Answer[Answerer<br/>chat model, citations]
+    Answer --> Out[Answer + citations]
+    Golden[evals/datasets/golden.jsonl] --> Eval[Evaluation runner]
+    Index --> Eval
+    Out --> Eval
+    Eval --> Reports[evals/reports/*.md, *.json]
+```
+
+## 2. Stack
+
+Same as FilmSearch where it applies ([ADR-0001](../adr/0001-dotnet-and-meai.md)):
+
+| Concern | Choice |
+|---|---|
+| Runtime | .NET 10, C#, nullable, warnings as errors |
+| AI abstraction | Microsoft.Extensions.AI (`IChatClient`, `IEmbeddingGenerator<string, Embedding<float>>`) |
+| Providers | OpenAI-compatible endpoints: LM Studio locally (`http://localhost:1234/v1`), OpenRouter in the cloud |
+| Rerankers | Own interface `IReranker`; implementations over an HTTP rerank endpoint (llama.cpp server or a cloud API) and over a chat model (LLM listwise). See [05 §5](05-retrieval.md#5-reranking) |
+| Vector search | Exact cosine similarity in memory (`System.Numerics.Tensors.TensorPrimitives`); the corpus is at most ~20k chunks per index |
+| Keyword search | BM25 in memory, own implementation over a tokenizer with stemming per language (decided in I07) |
+| Tokens | `Microsoft.ML.Tokenizers` ([§5](#5-tokens)) |
+| Cache | SQLite file in `.cache/` (`Microsoft.Data.Sqlite`), proposed; decided in I02 |
+| CLI | `System.CommandLine` |
+| Tests | xUnit v3 on Microsoft.Testing.Platform, Shouldly (as in FilmSearch) |
+
+## 3. Solution layout (target)
+
+```
+DocSearch.slnx
+Directory.Build.props, Directory.Packages.props, global.json
+src/
+  DocSearch.Core/          Corpus model and loader, chunking strategies, BM25, vector math, retrieval pipeline,
+                           golden set model, metrics. No provider types.
+  DocSearch.AI/            Profiles and provider factory, cached embedding generator, cached chat client,
+                           contextualizer, query transformations, rerankers, answerer.
+    Prompts/               Versioned prompt files: answer.v1.md, chunk-context.v1.md, judge-correctness.v1.md, ...
+  DocSearch.Lab/           Console app: commands, configuration files, report writers.
+tests/
+  DocSearch.UnitTests/     No network, no LM Studio.
+evals/
+  configs/                 Pipeline configurations (JSON), one folder per experiment.
+  datasets/                golden.jsonl and its README.
+  reports/                 Markdown + JSON results of runs (committed).
+data/books/                The corpus (committed), private/ (gitignored).
+tools/corpus/              Download and build scripts of the corpus.
+docs/                      Spec, plan, ADRs, research findings, prompt history.
+```
+
+Business code in Core depends only on interfaces it owns (`IChunker`, `IRetriever`, `IReranker`, `IAnswerer`) and on
+Microsoft.Extensions.AI abstractions. Provider details (endpoints, model ids, request options like
+`reasoning_effort`) stay in `DocSearch.AI`.
+
+## 4. Configuration
+
+- **Profiles** (chat, embedding, reranker) live in `src/DocSearch.Lab/appsettings.json`, as in FilmSearch: endpoint,
+  model id, parameters, embedding prefixes and dimensions. Keys (OpenRouter) in user secrets, never in files.
+- **Pipeline configurations** are JSON files in `evals/configs/`. A file may name a `base` file and override parts of it;
+  the command line can override single values (`--set retrieval.k=8`). The effective configuration is printed and
+  stored with every report.
+
+```jsonc
+{
+  "base": "../baseline.json",
+  "name": "chunk-paragraph-512",
+  "editions": ["oz/en", "alice/en", "jungle-book/en"],
+  "index": {
+    "chunking": { "strategy": "paragraph-pack", "maxTokens": 512, "overlapParagraphs": 0 },
+    "headers": "book-chapter",          // none | book-chapter | llm-context
+    "embedding": "embeddinggemma"        // embedding profile name
+  },
+  "retrieval": { "mode": "dense", "k": 20, "tokenBudget": 2000, "bookFilter": "none", "reranker": null },
+  "answer": { "chat": "gemma-e4b", "prompt": "answer.v1", "contextBudget": 2000 }
+}
+```
+
+## 5. Tokens
+
+Chunk sizes and budgets are counted with one model-neutral tokenizer (`o200k_base` from `Microsoft.ML.Tokenizers`), so
+that configurations are comparable across embedding models. Real token counts differ per model (Cyrillic costs more
+tokens than Latin text); reports of cost use the counts returned by the provider.
+
+## 6. Caching
+
+| What | Key | Why |
+|---|---|---|
+| Embeddings | model id + prefix + SHA-256 of the text | Re-indexing with other retrieval settings costs nothing; a chunking change embeds only new chunk texts. |
+| Chunk contexts (contextual retrieval) | model id + prompt version + chunk hash + chapter/book hash | The most expensive index step; computed once per strategy. |
+| Chat completions (opt-in) | model id + full request hash, temperature 0 only | Re-scoring answers with a new judge without generating them again. |
+
+The cache is a local file in `.cache/` (gitignored). Deleting it is always safe.
+
+## 7. Later: the service (M5)
+
+When the research has picked a pipeline, it moves behind an HTTP API with PostgreSQL + pgvector and a chat UI, as in
+FilmSearch: Aspire for local orchestration, access rights per document, incremental re-indexing, observability. The
+lab stays as the experiment tool. This is deliberately not designed now.
+
+---
+
+**Previous:** [01 — Requirements](01-requirements.md) · **Next:** [03 — Corpus](03-corpus.md)

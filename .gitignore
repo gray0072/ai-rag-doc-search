@@ -1,0 +1,40 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.rsuser
+.vs/
+TestResults/
+*.trx
+coverage*/
+artifacts/
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Secrets and local config
+.env
+.env.*
+appsettings.*.local.json
+secrets.json
+
+# Caches: embeddings, LLM outputs, downloaded corpus sources
+.cache/
+tools/corpus/.cache/
+
+# Owner's private copies of copyrighted translations (ADR-0003)
+data/books/private/
+
+# Evaluation raw outputs and drafts (reports in markdown/json are committed)
+evals/reports/**/*.raw.json
+
+# Python
+__pycache__/
+
+# OS
+.DS_Store
+Thumbs.db

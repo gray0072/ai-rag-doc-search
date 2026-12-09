@@ -1,0 +1,45 @@
+ru.wikisource.org|Книга джунглей/Предисловие автора|jungle-ru-00
+ru.wikisource.org|Книга джунглей/Братья Маугли|jungle-ru-01
+ru.wikisource.org|Книга джунглей/Охотничья песнь Сионийской Волчьей Стаи|jungle-ru-01b
+ru.wikisource.org|Книга джунглей/Охота питона Каа|jungle-ru-02
+ru.wikisource.org|Книга джунглей/Дорожная песня Бандар-логов|jungle-ru-02b
+ru.wikisource.org|Книга джунглей/Тигр! Тигр! (Киплинг; Чистякова-Вэр)|jungle-ru-03
+ru.wikisource.org|Книга джунглей/Песнь Маугли|jungle-ru-03b
+ru.wikisource.org|Книга джунглей/Белый котик (Киплинг; Чистякова-Вэр)|jungle-ru-04
+ru.wikisource.org|Книга джунглей/Луканнон|jungle-ru-04b
+ru.wikisource.org|Книга джунглей/Рикки-Тикки-Тави (Киплинг; Чистякова-Вэр)|jungle-ru-05
+ru.wikisource.org|Книга джунглей/Хвалебная песнь Дарзи|jungle-ru-05b
+ru.wikisource.org|Книга джунглей/Маленький Тумаи (Киплинг; Чистякова-Вэр)|jungle-ru-06
+ru.wikisource.org|Книга джунглей/Шива и кузнечик|jungle-ru-06b
+ru.wikisource.org|Книга джунглей/Слуги её величества (Киплинг; Чистякова-Вэр)|jungle-ru-07
+ru.wikisource.org|Книга джунглей/Парадный марш войсковых зверей|jungle-ru-07b
+ru.wikisource.org|Алиса в стране чудес (Кэрролл; Д’Актиль)|alice-ru
+sv.wikisource.org|Djungelboken|jungle-sv-00
+sv.wikisource.org|Djungelboken/Kapitel 01|jungle-sv-01
+sv.wikisource.org|Djungelboken/Kapitel 02|jungle-sv-02
+sv.wikisource.org|Djungelboken/Kapitel 03|jungle-sv-03
+sv.wikisource.org|Djungelboken/Kapitel 04|jungle-sv-04
+sv.wikisource.org|Djungelboken/Kapitel 05|jungle-sv-05
+sv.wikisource.org|Djungelboken/Kapitel 06|jungle-sv-06
+sv.wikisource.org|Djungelboken/Kapitel 07|jungle-sv-07
+sv.wikisource.org|Djungelboken/Kapitel 08|jungle-sv-08
+sv.wikisource.org|Djungelboken/Kapitel 09|jungle-sv-09
+sv.wikisource.org|Djungelboken/Kapitel 10|jungle-sv-10
+sv.wikisource.org|Djungelboken/Kapitel 11|jungle-sv-11
+sv.wikisource.org|Djungelboken/Kapitel 12|jungle-sv-12
+sv.wikisource.org|Djungelboken/Kapitel 13|jungle-sv-13
+sv.wikisource.org|Djungelboken/Kapitel 14|jungle-sv-14
+sv.wikisource.org|Alices äventyr i underlandet|alice-sv-00
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 01|alice-sv-01
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 02|alice-sv-02
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 03|alice-sv-03
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 04|alice-sv-04
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 05|alice-sv-05
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 06|alice-sv-06
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 07|alice-sv-07
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 08|alice-sv-08
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 09|alice-sv-09
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 10|alice-sv-10
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 11|alice-sv-11
+sv.wikisource.org|Alices äventyr i underlandet/Kapitel 12|alice-sv-12
+sv.wikisource.org|Alices äventyr i underlandet/Efterskrift|alice-sv-13
