@@ -23,7 +23,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | ID | Iteration | Experiments | Depends on | Sessions (est.) | Status |
 |---|---|---|---|---|---|
 | I00 | [Preparation: idea, spec, plan, corpus](iterations/I00-preparation.md) | — | — | 1 | done |
-| I01 | [Solution skeleton and corpus model](iterations/I01-skeleton-corpus.md) | — | I00 | 1 | todo |
+| I01 | [Solution skeleton and corpus model](iterations/I01-skeleton-corpus.md) | — | I00 | 1 | done |
 | I02 | [AI providers, caches, model inventory](iterations/I02-ai-providers-caches.md) | — | I01 | 1 | todo |
 | I03 | [Golden set v1](iterations/I03-golden-set.md) | — | I01, I02 | 2 (owner review) | todo |
 | I04 | [Retrieval evaluation runner and baselines](iterations/I04-retrieval-eval-baselines.md) | EXP-01 | I03 | 1–2 | todo |

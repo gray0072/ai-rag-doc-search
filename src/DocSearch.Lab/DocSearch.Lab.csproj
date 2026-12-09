@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The research console: corpus, index, ask and eval commands. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>lab</AssemblyName>
+    <RootNamespace>DocSearch.Lab</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DocSearch.Core\DocSearch.Core.csproj" />
+    <ProjectReference Include="..\DocSearch.AI\DocSearch.AI.csproj" />
+  </ItemGroup>
+
+</Project>

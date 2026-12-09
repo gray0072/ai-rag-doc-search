@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Provider profiles, cached embedding generator and chat client, prompts. Filled in from I02. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\DocSearch.Core\DocSearch.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -53,3 +53,4 @@ Rules:
 | Session | Date | Iteration | Topic |
 |---|---|---|---|
 | [S01](sessions/2026-12-09_S01_preparation.md) | 2026-12-09 | I00 | Idea, spec, research plan, corpus, repository |
+| [S02](sessions/2026-12-09_S02_skeleton-corpus.md) | 2026-12-09 | I01 | Solution skeleton and corpus model |

@@ -13,7 +13,18 @@ records; here the source is long continuous text.
 | **Questions** | English, Russian, Swedish; answers in the language of the question, with paragraph citations, or "the book does not say" |
 | **Stack** | .NET 10, Microsoft.Extensions.AI, LM Studio (local) or OpenRouter (cloud), in-memory indexes, a console research lab |
 | **Method** | Golden set with evidence spans, recall at a token budget, LLM judge calibrated against hand labels, dev/test split, bootstrap confidence intervals |
-| **Status** | Spec and research plan ready ([I00](docs/plan/iterations/I00-preparation.md)); code starts with [I01](docs/plan/iterations/I01-skeleton-corpus.md) |
+| **Status** | Corpus model and lab console ready ([I01](docs/plan/iterations/I01-skeleton-corpus.md)); next: AI providers and caches ([I02](docs/plan/iterations/I02-ai-providers-caches.md)) |
+
+## Run
+
+Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```bash
+dotnet test                                                         # unit tests
+dotnet run --project src/DocSearch.Lab -- corpus stats              # statistics of the seven editions
+dotnet run --project src/DocSearch.Lab -- corpus show oz/en/c02/p001
+dotnet run --project src/DocSearch.Lab -- corpus find "silver shoes"
+```
 
 ## Read
 

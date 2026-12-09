@@ -1,0 +1,72 @@
+using System.CommandLine;
+using DocSearch.Core.Corpus;
+using DocSearch.Core.Text;
+using DocSearch.Lab.Corpus;
+
+namespace DocSearch.Lab;
+
+/// <summary>The command tree of the lab: <c>lab corpus stats|show|find</c>; index, ask and eval come in later iterations.</summary>
+public static class LabCli
+{
+    public static RootCommand Create(TextWriter output, TextWriter error)
+    {
+        var books = new Option<string?>("--books")
+        {
+            Description = "Corpus folder. Default: data/books of the repository that contains the current folder.",
+            Recursive = true,
+        };
+
+        var root = new RootCommand("DocSearch research lab: RAG experiments over three public-domain books.");
+        root.Options.Add(books);
+        root.Subcommands.Add(CreateCorpusCommand(books, output, error));
+        return root;
+    }
+
+    private static Command CreateCorpusCommand(Option<string?> books, TextWriter output, TextWriter error)
+    {
+        var corpus = new Command("corpus", "Inspect the corpus: statistics, paragraphs by id, quotes.");
+
+        var stats = new Command("stats", "Per edition: chapters, paragraphs, words, tokens, shortest and longest paragraph.");
+        stats.SetAction((result, ct) => RunAsync(result.GetValue(books), error, c =>
+        {
+            CorpusReport.WriteStats(c, O200kTokenCounter.Instance, output);
+            return 0;
+        }, ct));
+
+        var id = new Argument<string>("id") { Description = "Paragraph id, e.g. oz/en/c02/p001." };
+        var context = new Option<int>("--context", "-c")
+        {
+            Description = "Neighbor paragraphs to show on each side.",
+            DefaultValueFactory = _ => 1,
+        };
+        var show = new Command("show", "Print a paragraph with its neighbors.") { id, context };
+        show.SetAction((result, ct) => RunAsync(result.GetValue(books), error, c =>
+            CorpusReport.WriteParagraph(c, result.GetValue(id)!, Math.Max(0, result.GetValue(context)), output, error), ct));
+
+        var quote = new Argument<string>("quote") { Description = "Text to find (case-insensitive; quotes, dashes and whitespace are folded)." };
+        var edition = new Option<string?>("--edition", "-e") { Description = "Edition (oz/en), book (oz) or language (ru). Default: all." };
+        var find = new Command("find", "List the paragraphs that contain a quote.") { quote, edition };
+        find.SetAction((result, ct) => RunAsync(result.GetValue(books), error, c =>
+            CorpusReport.WriteMatches(c, result.GetValue(quote)!, result.GetValue(edition), output, error), ct));
+
+        corpus.Subcommands.Add(stats);
+        corpus.Subcommands.Add(show);
+        corpus.Subcommands.Add(find);
+        return corpus;
+    }
+
+    private static async Task<int> RunAsync(string? books, TextWriter error, Func<BookCorpus, int> action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var directory = books ?? RepositoryPaths.FindBooksDirectory();
+            var corpus = await BookCorpus.LoadAsync(directory, cancellationToken).ConfigureAwait(false);
+            return action(corpus);
+        }
+        catch (Exception ex) when (ex is CorpusFormatException or DirectoryNotFoundException)
+        {
+            await error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            return 2;
+        }
+    }
+}

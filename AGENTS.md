@@ -123,7 +123,27 @@ bash tools/corpus/download.sh                                   # sources into t
 python -I tools/corpus/build.py tools/corpus/.cache data/books  # rebuild the Markdown books
 ```
 
-.NET commands are added here when the solution exists (I01): build, test, format, `lab` commands.
+.NET (from the repository root; the same checks run in CI, `.github/workflows/ci.yml`):
+
+```bash
+dotnet build                                   # warnings are errors
+dotnet format --verify-no-changes              # format check (dotnet format fixes)
+dotnet test                                    # unit tests: no LM Studio, no network; they read data/books
+dotnet test -- --filter-method "*Splitter*"    # runner options after -- (Microsoft.Testing.Platform)
+```
+
+Lab (`--books <folder>` overrides the corpus folder; by default `data/books` of the repository):
+
+```bash
+dotnet run --project src/DocSearch.Lab -- corpus stats                        # per edition: chapters, paragraphs, words, tokens
+dotnet run --project src/DocSearch.Lab -- corpus show oz/en/c02/p001 -c 2     # a paragraph with 2 neighbors on each side
+dotnet run --project src/DocSearch.Lab -- corpus find "silver shoes" -e oz/en # paragraph ids that contain a quote
+```
+
+Pitfalls:
+- Test fixtures with verse need the Markdown hard break (two trailing spaces). Editors and `.editorconfig` trim
+  trailing whitespace, so the tests write it as `{Br}` in an interpolated raw string.
+- The console is switched to UTF-8 by the lab; in an old Windows console Cyrillic may still need `chcp 65001`.
 
 ## Git
 
