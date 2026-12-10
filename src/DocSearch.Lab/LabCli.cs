@@ -1,14 +1,21 @@
 using System.CommandLine;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Text;
+using DocSearch.Lab.Ai;
 using DocSearch.Lab.Corpus;
 
 namespace DocSearch.Lab;
 
-/// <summary>The command tree of the lab: <c>lab corpus stats|show|find</c>; index, ask and eval come in later iterations.</summary>
+/// <summary>
+/// The command tree of the lab: <c>lab corpus stats|show|find</c>, <c>lab models list</c>, <c>lab embed</c>,
+/// <c>lab chat</c>, <c>lab cache stats</c>; index, ask and eval come in later iterations.
+/// </summary>
 public static class LabCli
 {
-    public static RootCommand Create(TextWriter output, TextWriter error)
+    /// <param name="output">Results of the commands.</param>
+    /// <param name="error">Errors and log lines.</param>
+    /// <param name="ai">Opens the AI session of a command; null for the configured providers (tests pass fakes).</param>
+    public static RootCommand Create(TextWriter output, TextWriter error, LabAiFactory? ai = null)
     {
         var books = new Option<string?>("--books")
         {
@@ -19,6 +26,11 @@ public static class LabCli
         var root = new RootCommand("DocSearch research lab: RAG experiments over three public-domain books.");
         root.Options.Add(books);
         root.Subcommands.Add(CreateCorpusCommand(books, output, error));
+        foreach (var command in AiCommands.Create(ai ?? LabAi.Open, output, error))
+        {
+            root.Subcommands.Add(command);
+        }
+
         return root;
     }
 

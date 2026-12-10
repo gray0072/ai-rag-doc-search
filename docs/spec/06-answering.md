@@ -59,7 +59,8 @@ the document must win.
 
 ## 4. Chat models
 
-Candidates, from the FilmSearch I05 benchmark (ids to be re-checked when I08 starts):
+Candidates, from the FilmSearch I05 benchmark (ids, context and status from I02 in
+[models](../research/models.md#chat-models)):
 
 | Model | Where | Why |
 |---|---|---|

@@ -8,8 +8,21 @@
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageVersion Include="Microsoft.ML.Tokenizers.Data.O200kBase" Version="3.0.0" />
   </ItemGroup>
+  <ItemGroup Label="AI">
+    <!-- ADR-0001: IChatClient / IEmbeddingGenerator and the OpenAI-compatible adapter (LM Studio, OpenRouter), as in FilmSearch. -->
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+    <!-- Spec 02 §6, I02: the on-disk cache of embeddings and chat responses (.cache/ai-cache.db). -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+  </ItemGroup>
   <ItemGroup Label="Lab">
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
+    <!-- I02: appsettings.json, user secrets (OpenRouter key) and environment variables; logging of AI calls. -->
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup Label="Testing">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />

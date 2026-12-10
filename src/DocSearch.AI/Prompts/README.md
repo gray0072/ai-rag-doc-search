@@ -1,0 +1,16 @@
+# Prompts
+
+Prompt templates as versioned files: `<name>.vN.md` (AGENTS.md, "AI code"). A meaningful change creates a new
+version; old versions stay, so a report can be reproduced with the prompt it used.
+
+- Files are embedded resources (`DocSearch.AI.csproj`) and loaded by `PromptLibrary`: `Get(name)` returns the latest
+  version, `Get(name, version)` or `GetById("answer.v1")` a pinned one.
+- Placeholders are `{{name}}` (lower case, digits, `_`); `PromptTemplate.Render` fails when a value or a placeholder is
+  missing.
+- The prompt id (`name.vN`) is part of every pipeline configuration and report, and is logged by the lab.
+- Put only instructions in a prompt. Book text, questions and model output are untrusted data: they go into user
+  messages, never into the template.
+
+| Prompt | Used by | Versions |
+|---|---|---|
+| `lab-chat` | `lab chat` (I02): system prompt of the smoke check of a chat profile | v1 |

@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DocSearch.Core\DocSearch.Core.csproj" />
+    <ProjectReference Include="..\..\src\DocSearch.AI\DocSearch.AI.csproj" />
     <ProjectReference Include="..\..\src\DocSearch.Lab\DocSearch.Lab.csproj" />
   </ItemGroup>
 

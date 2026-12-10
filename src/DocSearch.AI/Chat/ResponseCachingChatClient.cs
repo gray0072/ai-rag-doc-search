@@ -1,0 +1,84 @@
+using System.Text.Json;
+using DocSearch.AI.Caching;
+using DocSearch.AI.Usage;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+
+namespace DocSearch.AI.Chat;
+
+public static class ChatResponseCache
+{
+    /// <summary>Set to <c>true</c> in <see cref="ChatResponse.AdditionalProperties"/> of a response that came from the cache.</summary>
+    public const string CacheHitProperty = "docsearch.cache_hit";
+
+    public static bool IsFromCache(this ChatResponse response) =>
+        response.AdditionalProperties?.ContainsKey(CacheHitProperty) == true;
+}
+
+/// <summary>
+/// Opt-in cache of chat responses (spec 02 §6): lets an evaluation re-score answers with a new judge, or re-run a report,
+/// without generating them again. Only deterministic calls are cached: temperature 0 and no tools. Streaming calls are
+/// not cached.
+/// <para>
+/// The key hashes the endpoint, the model, every message (so the rendered prompt and its version) and the options
+/// (temperature, output limit, reasoning effort, response format). It sits after the profile defaults, so it sees the
+/// options that are really sent.
+/// </para>
+/// </summary>
+internal sealed partial class ResponseCachingChatClient(
+    IChatClient innerClient,
+    SqliteAiCache cache,
+    string profile,
+    string endpoint,
+    string model,
+    AiUsageLedger ledger,
+    ILogger logger) : DelegatingChatClient(innerClient)
+{
+    public override async Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        if (!IsCacheable(options))
+        {
+            return await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+        }
+
+        var list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
+        var key = Key(endpoint, model, list, options);
+
+        var found = await cache.GetManyAsync(AiCacheKinds.Chat, [key], cancellationToken).ConfigureAwait(false);
+        if (found.TryGetValue(key, out var bytes)
+            && JsonSerializer.Deserialize<ChatResponse>(bytes, AIJsonUtilities.DefaultOptions) is { } cached)
+        {
+            (cached.AdditionalProperties ??= [])[ChatResponseCache.CacheHitProperty] = true;
+            ledger.Record(new AiUsageEntry(profile, model, AiOperation.Chat, 0, 1, 1, 0, 0, null, TimeSpan.Zero));
+            LogHit(logger, profile);
+            return cached;
+        }
+
+        var response = await base.GetResponseAsync(list, options, cancellationToken).ConfigureAwait(false);
+        var json = JsonSerializer.SerializeToUtf8Bytes(response, AIJsonUtilities.DefaultOptions);
+        await cache.SetManyAsync(AiCacheKinds.Chat, model, [new(key, json)], cancellationToken).ConfigureAwait(false);
+        return response;
+    }
+
+    internal static bool IsCacheable(ChatOptions? options) => options is { Temperature: 0 } && (options.Tools is null || options.Tools.Count == 0);
+
+    internal static string Key(string endpoint, string model, IReadOnlyList<ChatMessage> messages, ChatOptions? options) =>
+        AIJsonUtilities.HashDataToString(
+            [
+                endpoint,
+                model,
+                messages,
+                options?.Temperature,
+                options?.TopP,
+                options?.MaxOutputTokens,
+                options?.Reasoning?.Effort,
+                options?.ResponseFormat,
+                options?.StopSequences,
+                options?.Seed,
+            ],
+            AIJsonUtilities.DefaultOptions);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "chat {Profile}: cache hit")]
+    private static partial void LogHit(ILogger logger, string profile);
+}

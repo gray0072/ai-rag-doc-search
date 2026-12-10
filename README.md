@@ -13,17 +13,26 @@ records; here the source is long continuous text.
 | **Questions** | English, Russian, Swedish; answers in the language of the question, with paragraph citations, or "the book does not say" |
 | **Stack** | .NET 10, Microsoft.Extensions.AI, LM Studio (local) or OpenRouter (cloud), in-memory indexes, a console research lab |
 | **Method** | Golden set with evidence spans, recall at a token budget, LLM judge calibrated against hand labels, dev/test split, bootstrap confidence intervals |
-| **Status** | Corpus model and lab console ready ([I01](docs/plan/iterations/I01-skeleton-corpus.md)); next: AI providers and caches ([I02](docs/plan/iterations/I02-ai-providers-caches.md)) |
+| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); next: golden set ([I03](docs/plan/iterations/I03-golden-set.md)) |
 
 ## Run
 
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). AI commands need
+[LM Studio](https://lmstudio.ai) with the server on (`lms server start`) and the model loaded
+(`lms load google/gemma-4-e4b`, `lms load text-embedding-embeddinggemma-300m`), or an OpenRouter key for the cloud
+profiles. Profiles and models: [docs/research/models.md](docs/research/models.md).
 
 ```bash
-dotnet test                                                         # unit tests
+dotnet test                                                         # unit tests (no LM Studio, no network)
 dotnet run --project src/DocSearch.Lab -- corpus stats              # statistics of the seven editions
 dotnet run --project src/DocSearch.Lab -- corpus show oz/en/c02/p001
 dotnet run --project src/DocSearch.Lab -- corpus find "silver shoes"
+dotnet run --project src/DocSearch.Lab -- models list               # what LM Studio and OpenRouter offer
+dotnet run --project src/DocSearch.Lab -- embed "Dorothy" "Дороти"  # vectors and their cosine (cached in .cache/)
+dotnet run --project src/DocSearch.Lab -- chat "Who is Toto?"       # one answer of the default chat profile
+
+# OpenRouter profiles need a key (stored outside the repository):
+dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab
 ```
 
 ## Read

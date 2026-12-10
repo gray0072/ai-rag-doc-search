@@ -1,6 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Provider profiles, cached embedding generator and chat client, prompts. Filled in from I02. -->
+  <!-- Provider profiles, cached embedding generator and chat client, usage and cost, versioned prompts (spec 02 §3). -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Versioned prompt files (AGENTS.md "AI code"), loaded by PromptLibrary under a fixed resource name. -->
+    <EmbeddedResource Include="Prompts\*.v*.md" LogicalName="DocSearch.AI.Prompts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DocSearch.UnitTests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\DocSearch.Core\DocSearch.Core.csproj" />

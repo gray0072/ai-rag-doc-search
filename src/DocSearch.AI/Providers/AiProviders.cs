@@ -1,0 +1,203 @@
+using System.ClientModel;
+using System.ClientModel.Primitives;
+using DocSearch.AI.Caching;
+using DocSearch.AI.Chat;
+using DocSearch.AI.Embeddings;
+using DocSearch.AI.Usage;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using OpenAI;
+
+namespace DocSearch.AI.Providers;
+
+/// <summary>
+/// Builds chat clients and embedders from named profiles. This is the only place that knows the provider SDK: the
+/// OpenAI .NET client pointed at the provider endpoint, which works for LM Studio, OpenRouter and llama.cpp server
+/// (ADR-0001). Callers get <see cref="IChatClient"/> and <see cref="TextEmbedder"/> and never see SDK types.
+/// <para>
+/// Chat pipeline, outermost first: profile defaults (temperature, output limit, reasoning effort) → response cache
+/// (opt-in, temperature 0) → usage and cost → provider → HTTP client of the profile (attempt timeout, retries).
+/// Embedding pipeline: cache and batching → usage and cost → provider → HTTP client.
+/// </para>
+/// </summary>
+public sealed class AiProviders : IDisposable
+{
+    /// <summary>The SDK's own network timeout is a backstop for reading a body; the handler's attempt timeout fires first.</summary>
+    private static readonly TimeSpan SdkTimeoutMargin = TimeSpan.FromSeconds(10);
+
+    private readonly SqliteAiCache _cache;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly TimeProvider _timeProvider;
+    private readonly Func<HttpMessageHandler>? _transport;
+    private readonly List<HttpClient> _httpClients = [];
+
+    /// <summary>Validates the options; <c>transport</c> creates the innermost HTTP handler of each client (null: the network; tests pass a fake provider).</summary>
+    public AiProviders(
+        AiOptions options,
+        SqliteAiCache cache,
+        AiUsageLedger ledger,
+        ILoggerFactory loggerFactory,
+        TimeProvider? timeProvider = null,
+        Func<HttpMessageHandler>? transport = null)
+    {
+        var errors = AiOptionsValidator.Validate(options);
+        if (errors.Count > 0)
+        {
+            throw new InvalidOperationException("Invalid AI configuration:" + Environment.NewLine + string.Join(Environment.NewLine, errors));
+        }
+
+        Options = options;
+        Ledger = ledger;
+        _cache = cache;
+        _loggerFactory = loggerFactory;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _transport = transport;
+    }
+
+    public AiOptions Options { get; }
+
+    public AiUsageLedger Ledger { get; }
+
+    /// <summary>
+    /// A chat client of a profile (the default chat profile when null). <c>cacheResponses</c> overrides the profile's
+    /// <see cref="ChatProfileOptions.CacheResponses"/>.
+    /// </summary>
+    public IChatClient CreateChatClient(string? profileName = null, bool? cacheResponses = null)
+    {
+        profileName = AiOptions.CanonicalName(Options.ChatProfiles, profileName ?? Options.DefaultChatProfile);
+        var profile = Options.GetChatProfile(profileName);
+        var (providerName, provider) = GetProvider(profile);
+        var endpoint = NormalizeEndpoint(provider.Endpoint);
+
+        IChatClient providerClient = CreateOpenAIClient(providerName, provider, profile)
+            .GetChatClient(profile.Model).AsIChatClient();
+
+        var builder = new ChatClientBuilder(providerClient)
+            .ConfigureOptions(chatOptions =>
+            {
+                chatOptions.ModelId ??= profile.Model;
+                chatOptions.Temperature ??= profile.Temperature;
+                chatOptions.MaxOutputTokens ??= profile.MaxOutputTokens;
+                if (profile.ReasoningEffort is { } effort)
+                {
+                    chatOptions.Reasoning ??= new ReasoningOptions { Effort = effort };
+                }
+            });
+
+        if (cacheResponses ?? profile.CacheResponses)
+        {
+            builder.Use(inner => new ResponseCachingChatClient(
+                inner, _cache, profileName, endpoint, profile.Model, Ledger, _loggerFactory.CreateLogger<ResponseCachingChatClient>()));
+        }
+
+        return builder
+            .Use(inner => new UsageTrackingChatClient(
+                inner, profileName, profile.Model, Options.FindPricing(profile.Model), Ledger, _timeProvider,
+                _loggerFactory.CreateLogger<UsageTrackingChatClient>()))
+            .Build();
+    }
+
+    /// <summary>An embedder of a profile (the default embedding profile when null).</summary>
+    public TextEmbedder CreateEmbedder(string? profileName = null)
+    {
+        profileName = AiOptions.CanonicalName(Options.EmbeddingProfiles, profileName ?? Options.DefaultEmbeddingProfile);
+        var profile = Options.GetEmbeddingProfile(profileName);
+        var (providerName, provider) = GetProvider(profile);
+
+        var providerGenerator = CreateOpenAIClient(providerName, provider, profile)
+            .GetEmbeddingClient(profile.Model)
+            .AsIEmbeddingGenerator(profile.RequestDimensions ? profile.Dimensions : null);
+
+        var generator = new EmbeddingGeneratorBuilder<string, Embedding<float>>(providerGenerator)
+            .Use(inner => new CachingEmbeddingGenerator(
+                inner, _cache, profileName, NormalizeEndpoint(provider.Endpoint), profile.Model, profile.Dimensions, profile.BatchSize, Ledger,
+                _loggerFactory.CreateLogger<CachingEmbeddingGenerator>()))
+            .Use(inner => new UsageTrackingEmbeddingGenerator(
+                inner, profileName, profile.Model, Options.FindPricing(profile.Model), Ledger, _timeProvider,
+                _loggerFactory.CreateLogger<UsageTrackingEmbeddingGenerator>()))
+            .Build();
+
+        return new TextEmbedder(profileName, profile, generator);
+    }
+
+    /// <summary>The models a provider offers, from each of its <see cref="ProviderOptions.ModelsPaths"/> (no retries of a refused connection: the caller only asks whether it is up).</summary>
+    public async Task<IReadOnlyList<ProviderModel>> ListModelsAsync(string providerName, CancellationToken cancellationToken)
+    {
+        providerName = AiOptions.CanonicalName(Options.Providers, providerName);
+        var provider = Options.GetProvider(providerName);
+        var http = CreateHttpClient(providerName, provider, TimeSpan.FromSeconds(provider.TimeoutSeconds));
+
+        var models = new List<ProviderModel>();
+        foreach (var path in provider.EffectiveModelsPaths)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(NormalizeEndpoint(provider.Endpoint) + path));
+            if (!string.IsNullOrWhiteSpace(provider.ApiKey))
+            {
+                request.Headers.Authorization = new("Bearer", provider.ApiKey);
+            }
+
+            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException(
+                    $"GET {request.RequestUri} returned {(int)response.StatusCode}: {Truncate(body, 300)}", null, response.StatusCode);
+            }
+
+            models.AddRange(ProviderModel.ParseList(body, path));
+        }
+
+        return models;
+    }
+
+    public void Dispose()
+    {
+        foreach (var client in _httpClients)
+        {
+            client.Dispose();
+        }
+    }
+
+    private (string Name, ProviderOptions Options) GetProvider(ModelProfileOptions profile)
+    {
+        var name = AiOptions.CanonicalName(Options.Providers, profile.Provider);
+        var provider = Options.GetProvider(name);
+        AiOptionsValidator.CheckApiKey(name, provider);
+        return (name, provider);
+    }
+
+    private OpenAIClient CreateOpenAIClient(string providerName, ProviderOptions provider, ModelProfileOptions profile)
+    {
+        var timeout = TimeSpan.FromSeconds(profile.TimeoutSeconds ?? provider.TimeoutSeconds);
+        var clientOptions = new OpenAIClientOptions
+        {
+            Endpoint = new Uri(NormalizeEndpoint(provider.Endpoint)),
+            Transport = new HttpClientPipelineTransport(CreateHttpClient(providerName, provider, timeout)),
+            // Retries are in TransientRetryHandler, which knows which failures are safe to retry.
+            RetryPolicy = new ClientRetryPolicy(0),
+            NetworkTimeout = timeout + SdkTimeoutMargin,
+        };
+
+        return new OpenAIClient(new ApiKeyCredential(string.IsNullOrWhiteSpace(provider.ApiKey) ? "unused" : provider.ApiKey), clientOptions);
+    }
+
+    private HttpClient CreateHttpClient(string providerName, ProviderOptions provider, TimeSpan timeout)
+    {
+        var handler = new TransientRetryHandler(provider, providerName, timeout, _timeProvider, _loggerFactory.CreateLogger<TransientRetryHandler>())
+        {
+            InnerHandler = _transport?.Invoke() ?? new SocketsHttpHandler
+            {
+                // A local server needs no proxy, and looking one up (WPAD) cost ~2 s per process on the owner's laptop.
+                // "localhost" costs another ~2 s (IPv6 is tried first; LM Studio listens on IPv4): use 127.0.0.1.
+                UseProxy = !new Uri(provider.Endpoint).IsLoopback,
+            },
+        };
+        var client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
+        _httpClients.Add(client);
+        return client;
+    }
+
+    private static string NormalizeEndpoint(string endpoint) => endpoint.TrimEnd('/');
+
+    private static string Truncate(string text, int length) => text.Length <= length ? text : text[..length] + "…";
+}

@@ -3,27 +3,109 @@
 > [Docs](../README.md) › Models
 
 Candidate models with exact ids and their status on the owner's laptop (RTX 4070 Laptop GPU 8 GB VRAM, 63 GB RAM, LM
-Studio) and on OpenRouter. Filled in during [I02](../plan/iterations/I02-ai-providers-caches.md); until then the
-lists in [spec 05 §8](../spec/05-retrieval.md#8-embedding-model-candidates), [spec 05 §5](../spec/05-retrieval.md#5-reranking)
-and [spec 06 §4](../spec/06-answering.md#4-chat-models) are the plan.
+Studio 0.4, llama.cpp b13132) and on OpenRouter. Inventory of [I02](../plan/iterations/I02-ai-providers-caches.md),
+2026-12-10. The profile column names the profile in `src/DocSearch.Lab/appsettings.json`; experiments refer to
+profiles, not to model ids.
 
-Status values: `works`, `not available`, `no API` (loads but the endpoint does not serve it), `too slow`.
+Status values: `works` (called through the lab), `listed` (the provider offers it; not called yet), `not available`,
+`no API` (loads but the endpoint does not serve it), `too slow`.
+
+How to read the checks: they show that a model works and is fast enough. They do **not** rank the models: EXP-04 (I06)
+measures retrieval quality on the golden set.
 
 ## Embedding models
 
-| Model id | Where | Dimensions | Max tokens | Prefixes | Status | Notes |
-|---|---|---|---|---|---|---|
-| `text-embedding-embeddinggemma-300m` | LM Studio | 768 | 2048 | `task: search result \| query: ` / `title: none \| text: ` | works (FilmSearch) | |
-| `text-embedding-nomic-embed-text-v1.5` | LM Studio | 768 | 8192 | `search_query: ` / `search_document: ` | works (FilmSearch) | English only |
+**Pair check** (`lab embed`, documents, no query prefix): cosine of one Oz sentence in English to its Russian and
+Swedish translation and to an unrelated Alice sentence. A multilingual model puts both translations well above the
+unrelated sentence; the absolute level differs per model (e5 is high everywhere), so compare within a row.
+**16 paragraphs**: one request with 16 Oz paragraphs (≈ 3k tokens, ≈ 640 characters each), warm model, cache miss.
+
+| Profile | Model id | Where | Dim | Max tokens (model / loaded) | Quant | Prefixes (query / document) | Pair check en→ru / en→sv / unrelated | 16 paragraphs | Status |
+|---|---|---|---:|---|---|---|---|---:|---|
+| `embeddinggemma` | `text-embedding-embeddinggemma-300m` | LM Studio | 768 | 2048 / 2048 | Q8_0 | `task: search result \| query: ` / `title: none \| text: ` | 0.81 / 0.77 / 0.34 | 0.52 s | works |
+| `nomic` | `text-embedding-nomic-embed-text-v1.5` | LM Studio | 768 | 2048 / 2048 | Q4_K_M | `search_query: ` / `search_document: ` | 0.61 / 0.70 / **0.65** | 0.35 s | works, English only (Russian below unrelated) |
+| `qwen3-emb-0.6b` | `text-embedding-qwen3-embedding-0.6b` | LM Studio | 1024 | 32768 / 2048 | Q8_0 | `Instruct: … \nQuery: ` / none | 0.54 / 0.71 / 0.42 | 0.64 s | works; weak Russian pair (see notes) |
+| `qwen3-emb-4b` | `text-embedding-qwen3-embedding-4b` | LM Studio | 2560 | 40960 / 2048 | Q4_K_M | `Instruct: … \nQuery: ` / none | 0.80 / 0.75 / 0.49 | 1.13 s | works |
+| `qwen3-emb-8b` | `text-embedding-qwen3-embedding-8b` | LM Studio | 4096 | 40960 / 2048 | Q4_K_M | `Instruct: … \nQuery: ` / none | 0.74 / 0.71 / 0.59 | 1.73 s | works (≈ 4 min for the corpus) |
+| `bge-m3` | `text-embedding-bge-m3` | LM Studio | 1024 | 8192 / 2048 | Q8_0 | none / none | 0.73 / 0.90 / 0.46 | 0.56 s | works (dense only) |
+| `e5-instruct` | `text-embedding-multilingual-e5-large-instruct` | LM Studio | 1024 | 512 | Q8_0 | `Instruct: … \nQuery: ` / none | 0.89 / 0.94 / 0.79 | 0.49 s | works; 512-token limit |
+| `openai-3-small` | `openai/text-embedding-3-small` | OpenRouter | 1536 | 8192 | — | none | — | — | listed, $0.02 / M tokens |
+| `openai-3-large` | `openai/text-embedding-3-large` | OpenRouter | 3072 | 8192 | — | none | — | — | listed, $0.13 / M tokens |
+| `gemini-embedding` | `google/gemini-embedding-001` | OpenRouter | 3072 | 20000 | — | none | — | — | listed, $0.15 / M tokens |
+| `qwen3-emb-8b-cloud` | `qwen/qwen3-embedding-8b` | OpenRouter | 4096 | 40960 | — | as local | — | — | listed, $0.01 / M tokens |
+
+Also on disk, not candidates: `text-embedding-mxbai-embed-large-v1` (English, 512 tokens). Also on OpenRouter:
+`cohere/embed-v4`, `cohere/embed-5-*`, `mistralai/mistral-embed-2312`, `perplexity/pplx-embed-*`,
+`nvidia/nemotron-3.5-embed-*:free`, `qwen/qwen3-embedding-4b`.
+
+Notes:
+- **Loaded context.** LM Studio loads every embedding model with a 2048-token context, whatever the model supports.
+  Chunks above ~2000 tokens (EXP-02 tries up to 2048, whole chapters in EXP-10) need `lms load <model> -c 8192`;
+  otherwise the request fails or is cut. EmbeddingGemma and nomic cannot go above 2048, e5 not above 512.
+- **No token counts.** LM Studio returns `usage.prompt_tokens = 0` for embeddings. Local embeddings are free; build
+  reports count tokens with the lab's own tokenizer.
+- **Qwen3-Embedding** pools the last token; the model card asks for `<|endoftext|>` at the end of the input. Adding it
+  by hand changes the vector a little (cosine 0.992 to the vector without it) and does not change the weak Russian pair
+  of the 0.6B model (0.53). Check in I06 whether the 0.6B model is weak on Russian questions or only on this pair.
+- **Instruction prefix** of the Qwen3 and e5 query profiles: `Instruct: Given a question about a book, retrieve
+  passages of the book that answer the question\nQuery: ` (Qwen3) and `Instruct: Given a question, retrieve passages
+  that answer the question\nQuery: ` (e5). Documents get no prefix. The instruction is in English for questions in
+  every language, as both model cards recommend.
+- **Model files.** `lms get <name>` does not know the Qwen3, BGE and e5 GGUFs by name; with a Hugging Face URL the
+  download hung in LM Studio's queue. The files were downloaded with `curl` from Hugging Face into
+  `D:\LM\Models\<publisher>\<repo>\` (LM Studio's models folder): `Qwen/Qwen3-Embedding-{0.6B,4B,8B}-GGUF`,
+  `gpustack/bge-m3-GGUF`, `Ralriki/multilingual-e5-large-instruct-GGUF`. LM Studio did not index a folder while its
+  own hung download job pointed at it; restarting the LM Studio service (or a new folder, as for
+  `docsearch/Qwen3-Embedding-8B-GGUF`) fixed it.
 
 ## Rerankers
 
-| Model id | Where | Status | Notes |
-|---|---|---|---|
+LM Studio lists the reranker GGUFs (bge as an embedding model, Qwen3 as an LLM) but has no rerank endpoint: `no API`.
+They run in llama.cpp's server, installed with `winget install ggml.llamacpp` (build b13132, Vulkan backend: uses the
+RTX GPU). Profile provider `llamacpp` = `http://127.0.0.1:8012/v1`; one model per server process:
+
+```powershell
+llama-server -m D:\LM\Models\gpustack\bge-reranker-v2-m3-GGUF\bge-reranker-v2-m3-Q8_0.gguf --reranking --port 8012 -ngl 99 -c 8192 -ub 8192 -b 8192
+# POST http://127.0.0.1:8012/v1/rerank {"query": "...", "documents": ["...", ...], "top_n": 20}
+#   → {"results": [{"index": 2, "relevance_score": ...}, ...], "usage": {"prompt_tokens": ...}}
+```
+
+**20 paragraphs**: the question "What did Dorothy wear on her feet?" against 20 Oz paragraphs (≈ 750 characters each),
+warm. The first request of a new batch shape takes 3–10 s (Vulkan compiles shaders), so I07 warms the server up
+before it measures latency.
+
+| Profile | Model | Where | 20 paragraphs | Scores | Status |
+|---|---|---|---:|---|---|
+| `bge-reranker-v2-m3` | `gpustack/bge-reranker-v2-m3-GGUF` Q8_0 | llama-server | 0.41 s (4.0k tokens) | logits (−11 … +1) | works |
+| `qwen3-reranker-0.6b` | `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` | llama-server | 0.54 s (5.0k tokens) | probability 0 … 1 | works |
+| `cohere-rerank-5-fast` | `cohere/rerank-5-fast` | OpenRouter `/rerank` | — | — | listed, $0.02 / M tokens |
+| `qwen3-reranker-8b-cloud` | `qwen/qwen3-reranker-8b` | OpenRouter `/rerank` | — | — | listed, $0.2 / M tokens |
+
+Both local rerankers put the silver-shoes paragraph first, and ranked a Russian translation of it above unrelated
+English text (cross-lingual reranking works). OpenRouter also lists `cohere/rerank-5-pro`, `cohere/rerank-4-*`,
+`cohere/rerank-v3.5`, `mongodb/rerank-*`, `amazon/rerank-v1` and `nvidia/nemotron-3.5-rerank-8b:free` under
+`/rerank/models`. Jina reranker v2 was not tried.
 
 ## Chat models
 
-| Model id | Where | Context | Status | Notes |
-|---|---|---|---|---|
-| `google/gemma-4-e4b` | LM Studio | | works (FilmSearch) | |
-| `deepseek/deepseek-v4.1-flash-1017` | OpenRouter | | works (FilmSearch) | |
+**Check** (`lab chat`, prompt `lab-chat.v1`, temperature 0, warm model): "Say OK." and one closed-book question about
+Dorothy in Russian and in Swedish. Times are for the whole call (prefill + generation). The closed-book answers contain
+invented details (a bicycle, a "happy life"): that is what grounding (I08) is for.
+
+| Profile | Model id | Where | Context (model / loaded by default) | Quant | Load | "OK" | ru answer | sv answer | Status |
+|---|---|---|---|---|---:|---:|---:|---:|---|
+| `gemma-e4b` | `google/gemma-4-e4b` | LM Studio | 131072 / 32000 | Q4_K_M | 7.3 s | 0.8 s | 1.1 s (39 tokens) | 0.7 s | works |
+| `gemma-12b-qat` | `google/gemma-4-12b-qat` | LM Studio | 262144 / **8192** | Q4_0 (QAT) | 9.4 s | 1.0 s | 3.3 s (51 tokens) | 2.1 s | works |
+| `gpt-oss-20b` | `openai/gpt-oss-20b` | LM Studio | 131072 / 131072 | MXFP4 | 14.7 s | 2.2 s | 2.9 s (71 tokens) | 2.0 s | works; reasoning `Low` (it cannot be switched off; reasoning tokens count as output) |
+| `deepseek-flash` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter | 1048576 | — | — | — | — | — | listed, $0.045 / $0.25 per M; works in FilmSearch |
+| `claude-haiku` | `anthropic/claude-haiku-5.5` | OpenRouter | 1000000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
+| `gpt-6-luna` | `openai/gpt-6-luna` | OpenRouter | 1050000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
+
+Notes:
+- **Loaded context.** LM Studio loads `gemma-4-12b-qat` with 8192 tokens by default: too small for long-context runs
+  (I10) and tight for RAG prompts with a 4k budget plus parallel slots. Load with `lms load <model> -c 32768` (and
+  `--parallel N` for parallel runs: the slots share one KV cache).
+- LM Studio reports prompt and completion tokens for chat (not for embeddings).
+- The OpenRouter profiles were not called in I02: the lab has no OpenRouter key yet
+  (`dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab`). Their ids, context
+  lengths and prices are from OpenRouter's model lists on 2026-12-10.

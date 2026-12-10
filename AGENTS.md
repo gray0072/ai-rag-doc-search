@@ -138,12 +138,26 @@ Lab (`--books <folder>` overrides the corpus folder; by default `data/books` of 
 dotnet run --project src/DocSearch.Lab -- corpus stats                        # per edition: chapters, paragraphs, words, tokens
 dotnet run --project src/DocSearch.Lab -- corpus show oz/en/c02/p001 -c 2     # a paragraph with 2 neighbors on each side
 dotnet run --project src/DocSearch.Lab -- corpus find "silver shoes" -e oz/en # paragraph ids that contain a quote
+dotnet run --project src/DocSearch.Lab -- models list [-p lmstudio] [-f embed]  # what each provider offers, * profiles that use it
+dotnet run --project src/DocSearch.Lab -- embed "text" ["text2" ...] [-p bge-m3] [--query]  # vectors, cosine to the first, usage
+dotnet run --project src/DocSearch.Lab -- chat "question" [-p gemma-12b-qat] [--cache true]   # one answer with the lab-chat prompt
+dotnet run --project src/DocSearch.Lab -- cache stats                         # entries of .cache/ai-cache.db per kind and model
 ```
+
+AI configuration: `src/DocSearch.Lab/appsettings.json`, section `AI`: providers (`lmstudio`, `openrouter`, `llamacpp`)
+and profiles (chat, embedding, rerank) that name a provider and a model. Candidates and their status:
+[docs/research/models.md](docs/research/models.md). Log lines of AI calls (cache hits, tokens, cost, retries) go to
+stderr. The OpenRouter key: `dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab`.
 
 Pitfalls:
 - Test fixtures with verse need the Markdown hard break (two trailing spaces). Editors and `.editorconfig` trim
   trailing whitespace, so the tests write it as `{Br}` in an interpolated raw string.
 - The console is switched to UTF-8 by the lab; in an old Windows console Cyrillic may still need `chcp 65001`.
+- AI unit tests use `FakeOpenAIProvider` (tests/DocSearch.UnitTests/AI): an OpenAI-compatible HTTP handler in memory
+  (embeddings, chat completions, model lists, scripted failures), passed to `AiProviders` as `transport`. Lab commands
+  are tested through `LabCli.Create(output, error, ai)` with a `LabAiFactory` over it and a temp cache file.
+- The configuration binder appends to a list that already has items: list options default to empty and fall back in
+  code (`ProviderOptions.ModelsPaths`).
 
 ## Git
 
@@ -156,13 +170,24 @@ Pitfalls:
 
 - OS of the owner: Windows 11; shells: PowerShell and Git Bash. Laptop: RTX 4070 Laptop GPU (8 GB VRAM), 63 GB RAM.
   On battery the GPU throttles and local model calls time out: run experiments on mains power.
+- Local endpoints use `127.0.0.1`, not `localhost`: from .NET, `localhost` cost ~2 s per process (IPv6 is tried first;
+  LM Studio listens on IPv4), and the system proxy lookup another ~2 s (the lab turns the proxy off for loopback).
+- LM Studio models live in `D:\LM\Models\<publisher>\<repo>\` (setting `downloadsFolder`). `lms get` does not know
+  most GGUF embedders by name, and Hugging Face URLs hung in its download queue: download with `curl -L` from
+  `https://huggingface.co/<repo>/resolve/main/<file>` into that folder. A folder that a hung LM Studio download points
+  at is not indexed until the job ends (restart the service: `lms server stop`, end `LM Studio.exe`, `lms ls`). LM
+  Studio loads embedding models with a 2048-token context and `gemma-4-12b-qat` with 8192: pass `-c` for longer inputs.
+  It returns 0 tokens in the usage of embedding calls.
+- Local rerankers run in llama.cpp's server (`winget install ggml.llamacpp`, Vulkan build), not in LM Studio:
+  `llama-server -m <reranker.gguf> --reranking --port 8012 -ngl 99 -c 8192 -ub 8192 -b 8192`. The first request of a
+  new batch shape takes 3–10 s (shader compilation). LM Studio's bundled `llama-server.exe` does not run standalone.
 - LM Studio: app `C:\Program Files\LM Studio\LM Studio.exe`, CLI `%USERPROFILE%\.lmstudio\bin\lms.exe`
   (`lms server start`, `lms ls`, `lms load <model> -y`, `lms ps`, `lms unload --all`, `lms server stop`). Server at
   `http://localhost:1234/v1`. Gemma 4 / Qwen think before answering unless `reasoning_effort: "none"` is sent. LM Studio
   shares one KV cache between parallel slots: load with a larger context for parallel runs
   (`lms load <model> -c 32768 --parallel 4 -y`). Unload models and stop the server when a session no longer needs them.
-- OpenRouter key: user secrets of `DocSearch.Lab` (`AI:ChatProfiles:openrouter:ApiKey`), never in files. OpenRouter lists
-  embedding models under `/embeddings/models`, not `/models`.
+- OpenRouter key: user secrets of `DocSearch.Lab` (`AI:Providers:openrouter:ApiKey`), never in files. OpenRouter lists
+  embedding models under `/embeddings/models` and rerankers under `/rerank/models`, not `/models`.
 - Cyrillic or Swedish text passed to `curl -d "..."` from Git Bash on Windows is mangled: send a UTF-8 file
   (`--data-binary @query.json`) or use a script. The same applies to Cyrillic URL parts.
 - `gh` CLI is available and logged in for GitHub operations.

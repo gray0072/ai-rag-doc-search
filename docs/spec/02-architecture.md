@@ -40,7 +40,7 @@ Same as FilmSearch where it applies ([ADR-0001](../adr/0001-dotnet-and-meai.md))
 | Vector search | Exact cosine similarity in memory (`System.Numerics.Tensors.TensorPrimitives`); the corpus is at most ~20k chunks per index |
 | Keyword search | BM25 in memory, own implementation over a tokenizer with stemming per language (decided in I07) |
 | Tokens | `Microsoft.ML.Tokenizers` ([§5](#5-tokens)) |
-| Cache | SQLite file in `.cache/` (`Microsoft.Data.Sqlite`), proposed; decided in I02 |
+| Cache | SQLite file `.cache/ai-cache.db` (`Microsoft.Data.Sqlite`), [ADR-0004](../adr/0004-ai-cache-sqlite.md) |
 | CLI | `System.CommandLine` |
 | Tests | xUnit v3 on Microsoft.Testing.Platform, Shouldly (as in FilmSearch) |
 
@@ -73,8 +73,14 @@ Microsoft.Extensions.AI abstractions. Provider details (endpoints, model ids, re
 
 ## 4. Configuration
 
-- **Profiles** (chat, embedding, reranker) live in `src/DocSearch.Lab/appsettings.json`, as in FilmSearch: endpoint,
-  model id, parameters, embedding prefixes and dimensions. Keys (OpenRouter) in user secrets, never in files.
+- **Providers and profiles** live in `src/DocSearch.Lab/appsettings.json` (section `AI`). A provider is an
+  OpenAI-compatible endpoint with its key, timeout and retries (`lmstudio`, `openrouter`, `llamacpp`); a profile is one
+  model on a provider with its parameters: chat (temperature, output limit, reasoning effort, response cache), embedding
+  (dimensions, query and document prefixes, batch size, max input tokens), rerank. Unlike FilmSearch the key lives on
+  the provider, so the many OpenRouter profiles share it: `AI:Providers:openrouter:ApiKey` in the user secrets of the
+  lab, never in files. Environment variables with the prefix `DOCSEARCH_` override any value
+  (`DOCSEARCH_AI__DefaultChatProfile`). Prices per model id are in `AI:Pricing`. The candidate profiles and their
+  status: [models](../research/models.md).
 - **Pipeline configurations** are JSON files in `evals/configs/`. A file may name a `base` file and override parts of it;
   the command line can override single values (`--set retrieval.k=8`). The effective configuration is printed and
   stored with every report.
@@ -104,11 +110,15 @@ tokens than Latin text); reports of cost use the counts returned by the provider
 
 | What | Key | Why |
 |---|---|---|
-| Embeddings | model id + prefix + SHA-256 of the text | Re-indexing with other retrieval settings costs nothing; a chunking change embeds only new chunk texts. |
+| Embeddings | SHA-256 of endpoint + model id + dimensions + the input with its prefix | Re-indexing with other retrieval settings costs nothing; a chunking change embeds only new chunk texts. The endpoint keeps a model id served elsewhere (another quantization) from hitting. |
 | Chunk contexts (contextual retrieval) | model id + prompt version + chunk hash + chapter/book hash | The most expensive index step; computed once per strategy. |
-| Chat completions (opt-in) | model id + full request hash, temperature 0 only | Re-scoring answers with a new judge without generating them again. |
+| Chat completions (opt-in per profile) | hash of endpoint + model id + messages + output-changing options (temperature, output limit, reasoning effort, response format, …); temperature 0 and no tools only | Re-scoring answers with a new judge without generating them again. |
 
-The cache is a local file in `.cache/` (gitignored). Deleting it is always safe.
+The cache is one SQLite file, `.cache/ai-cache.db` (gitignored; [ADR-0004](../adr/0004-ai-cache-sqlite.md)).
+Deleting it is always safe; `lab cache stats` shows the entries per kind and model.
+
+Every call that reaches a provider is recorded in a usage ledger (tokens as the provider reports them, cost from
+`AI:Pricing`, time); cache hits are recorded with zero cost. Reports print the ledger next to the quality numbers.
 
 ## 7. Later: the service (M5)
 

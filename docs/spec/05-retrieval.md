@@ -45,12 +45,12 @@ Every stage records its scores and timing per question, so reports can show wher
 ## 5. Reranking
 
 A reranker reads the question and each candidate together, which a bi-encoder embedding cannot do. Candidates
-(availability and model ids to be verified when I07 starts):
+(I02 checked which run; ids, speed and prices in [models](../research/models.md#rerankers)):
 
 | Kind | Candidates | How it runs |
 |---|---|---|
-| Cross-encoder, local | `bge-reranker-v2-m3` (multilingual), `Qwen3-Reranker-0.6B` / `4B`, Jina reranker v2 multilingual | LM Studio has no rerank endpoint; a llama.cpp `llama-server --reranking` process (`/v1/rerank`) serves GGUF rerankers locally. |
-| Cross-encoder, cloud | Cohere Rerank, Jina, Voyage rerank | Their HTTP APIs (key in user secrets). |
+| Cross-encoder, local | `bge-reranker-v2-m3` (multilingual), `Qwen3-Reranker-0.6B` / `4B`, Jina reranker v2 multilingual | LM Studio has no rerank endpoint; a llama.cpp `llama-server --reranking` process (`/v1/rerank`) serves GGUF rerankers locally (I02: bge-reranker-v2-m3 and Qwen3-Reranker-0.6B work, ~0.5 s for 20 paragraphs). |
+| Cross-encoder, cloud | Cohere Rerank 5, Qwen3-Reranker-8B, others | OpenRouter's `/rerank` endpoint (same key as chat; list under `/rerank/models`), so no extra provider account. |
 | LLM listwise | The chat models of [06 §4](06-answering.md#4-chat-models) | The model gets the question and 20 numbered passages and returns the ids in order (JSON Schema). Slow, but needs no extra server. |
 
 Measured per reranker: retrieval gain, latency per question, cost. A reranker is adopted only if it beats hybrid
@@ -76,7 +76,7 @@ knows the book), or routing by an LLM classifier or by the books of the top hits
 
 From the FilmSearch I05/I06 benchmark (same laptop): EmbeddingGemma 300M handled en/ru/sv well (top-1 10/10/8 on a
 small test, translation pairs 10/10), nomic-embed-text v1.5 is effectively English-only (Russian top-1 2/10). Candidates
-for EXP-04 (ids to be verified in LM Studio and on OpenRouter when I06 starts):
+for EXP-04 (exact ids, prefixes, speed and status from I02 in [models](../research/models.md#embedding-models)):
 
 | Model | Where | Dimensions | Notes |
 |---|---|---|---|

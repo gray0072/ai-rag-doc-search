@@ -12,3 +12,4 @@ Template: [0000-template.md](0000-template.md).
 | [0001](0001-dotnet-and-meai.md) | .NET 10 and Microsoft.Extensions.AI, the FilmSearch stack | Accepted |
 | [0002](0002-research-lab-first.md) | A console research lab with in-memory indexes first, the service later | Accepted |
 | [0003](0003-corpus-public-domain-editions.md) | Corpus: public-domain editions only, English originals as evidence | Accepted |
+| [0004](0004-ai-cache-sqlite.md) | On-disk AI cache in one SQLite file | Accepted |

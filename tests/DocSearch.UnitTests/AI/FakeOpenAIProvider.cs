@@ -1,0 +1,114 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace DocSearch.UnitTests.AI;
+
+/// <summary>
+/// An OpenAI-compatible provider in memory: <c>POST /embeddings</c> returns a deterministic vector per input text,
+/// <c>POST /chat/completions</c> a scripted answer, <c>GET</c> a model list. Records every request; can fail the first
+/// requests with a status code. No network, no LM Studio (NFR-7).
+/// </summary>
+internal sealed class FakeOpenAIProvider
+{
+    public ConcurrentQueue<(HttpMethod Method, string Path, string Body)> Requests { get; } = new();
+
+    public int Dimensions { get; set; } = 8;
+
+    public string ChatAnswer { get; set; } = "Dorothy is a girl from Kansas.";
+
+    public string ModelList { get; set; } = """{"object":"list","data":[{"id":"fake-embed","type":"embeddings","state":"loaded","max_context_length":2048},{"id":"fake-chat","type":"llm"}]}""";
+
+    /// <summary>Status codes returned (in order) before the provider starts answering.</summary>
+    public ConcurrentQueue<HttpStatusCode> Failures { get; } = new();
+
+    public int Count(string pathSuffix) => Requests.Count(r => r.Path.EndsWith(pathSuffix, StringComparison.Ordinal));
+
+    public HttpMessageHandler CreateHandler() => new Handler(this);
+
+    /// <summary>The vector the fake returns for an input: unit length, different for different texts.</summary>
+    public static float[] VectorFor(string input, int dimensions)
+    {
+        var vector = new float[dimensions];
+        for (var i = 0; i < input.Length; i++)
+        {
+            vector[(input[i] + i) % dimensions] += 1 + (input[i] % 7);
+        }
+
+        var norm = MathF.Sqrt(vector.Sum(v => v * v));
+        return [.. vector.Select(v => norm == 0 ? 0 : v / norm)];
+    }
+
+    private async Task<HttpResponseMessage> RespondAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        var path = request.RequestUri!.AbsolutePath;
+        Requests.Enqueue((request.Method, path, body));
+
+        if (Failures.TryDequeue(out var failure))
+        {
+            return new HttpResponseMessage(failure) { Content = new StringContent("""{"error":{"message":"busy"}}""") };
+        }
+
+        if (request.Method == HttpMethod.Get)
+        {
+            return Json(ModelList);
+        }
+
+        var json = JsonNode.Parse(body)!;
+        if (path.EndsWith("/embeddings", StringComparison.Ordinal))
+        {
+            var inputs = json["input"] is JsonArray array ? array.Select(n => n!.GetValue<string>()).ToList() : [json["input"]!.GetValue<string>()];
+            var base64 = json["encoding_format"]?.GetValue<string>() == "base64";
+            var data = new JsonArray();
+            for (var i = 0; i < inputs.Count; i++)
+            {
+                var vector = VectorFor(inputs[i], Dimensions);
+                JsonNode embedding = base64
+                    ? JsonValue.Create(Convert.ToBase64String(MemoryMarshal.AsBytes(vector.AsSpan())))
+                    : new JsonArray([.. vector.Select(v => (JsonNode)JsonValue.Create(v))]);
+                data.Add(new JsonObject { ["object"] = "embedding", ["index"] = i, ["embedding"] = embedding });
+            }
+
+            var tokens = inputs.Sum(t => t.Length / 4 + 1);
+            return Json(new JsonObject
+            {
+                ["object"] = "list",
+                ["data"] = data,
+                ["model"] = json["model"]!.GetValue<string>(),
+                ["usage"] = new JsonObject { ["prompt_tokens"] = tokens, ["total_tokens"] = tokens },
+            }.ToJsonString());
+        }
+
+        if (path.EndsWith("/chat/completions", StringComparison.Ordinal))
+        {
+            return Json(new JsonObject
+            {
+                ["id"] = "chatcmpl-1",
+                ["object"] = "chat.completion",
+                ["created"] = 0,
+                ["model"] = json["model"]!.GetValue<string>(),
+                ["choices"] = new JsonArray(new JsonObject
+                {
+                    ["index"] = 0,
+                    ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = ChatAnswer },
+                    ["finish_reason"] = "stop",
+                }),
+                ["usage"] = new JsonObject { ["prompt_tokens"] = 40, ["completion_tokens"] = 10, ["total_tokens"] = 50 },
+            }.ToJsonString());
+        }
+
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    private static HttpResponseMessage Json(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private sealed class Handler(FakeOpenAIProvider provider) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            provider.RespondAsync(request, cancellationToken);
+    }
+}
