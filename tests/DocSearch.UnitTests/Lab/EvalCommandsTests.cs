@@ -94,10 +94,52 @@ public sealed class EvalCommandsTests : IDisposable
         _fake.Count("/embeddings").ShouldBe(requests + 1); // only the query
         var output = _output.ToString();
         output.ShouldContain("\"name\": \"dense\"");
-        output.ShouldMatch(@"fixed-512: \d+ chunks");
+        output.ShouldMatch(@"fixed-512: \d+ index entries");
         output.ShouldContain("dense fixed-512 embed: ");
         output.ShouldContain(" 3. ");
         output.ShouldNotContain(" 4. ");
+    }
+
+    [Fact]
+    public async Task Chunks_inspect_prints_a_chapter_and_groups_children_under_their_parent()
+    {
+        var config = WriteConfig("bm25", "bm25");
+        (await RunAsync("chunks", "inspect", "-c", config, "--chapter", "oz/en/c05", "--set", """index.chunking={"strategy":"paragraph-pack","maxTokens":512}""")).ShouldBe(0, _error.ToString());
+        var packs = _output.ToString();
+        packs.ShouldStartWith("paragraph-pack-512 — oz/en/c05 Chapter IV. The Road Through the Forest");
+        packs.ShouldContain("oz/en/c05#001  ");
+        packs.ShouldContain("oz/en/c05/p001 … p");
+        packs.ShouldNotContain("indexed");
+
+        _output.GetStringBuilder().Clear();
+        (await RunAsync("chunks", "inspect", "-c", config, "--chapter", "oz/en/c05", "-w", "40", "--set", """index.chunking={"strategy":"parent-child","childTokens":128,"parentTokens":512}""")).ShouldBe(0, _error.ToString());
+        var parents = _output.ToString();
+        parents.ShouldMatch(@"\d+ chunks \(\d+ indexed pieces\)");
+        parents.ShouldContain("oz/en/c05#001  ");
+        parents.ShouldContain("  > 001.02 indexed (");
+
+        (await RunAsync("chunks", "inspect", "-c", config, "--chapter", "oz/en/c99")).ShouldBe(2);
+        _error.ToString().ShouldContain("No chapter 'oz/en/c99'");
+    }
+
+    [Fact]
+    public async Task Semantic_chunking_embeds_every_sentence_once_through_the_cache()
+    {
+        var path = _folder.File("semantic.json");
+        File.WriteAllText(path, """
+            { "name": "semantic", "editions": ["oz/en"], "retrieval": { "mode": "bm25" },
+              "index": { "chunking": { "strategy": "semantic", "breakpointPercentile": 90 }, "embedding": "embed" } }
+            """);
+
+        (await RunAsync("index", "build", "-c", path)).ShouldBe(0, _error.ToString());
+        var requests = _fake.Count("/embeddings");
+        requests.ShouldBeGreaterThan(0);
+        _output.ToString().ShouldMatch(@"semantic-p90-64-512: \d+ index entries");
+        _output.ToString().ShouldContain("Usage embed");
+
+        (await RunAsync("chunks", "inspect", "-c", path, "--chapter", "oz/en/c05", "-w", "40")).ShouldBe(0, _error.ToString());
+        _fake.Count("/embeddings").ShouldBe(requests); // the sentences of oz/en are cached
+        _output.ToString().ShouldContain("semantic-p90-64-512 — oz/en/c05");
     }
 
     [Fact]

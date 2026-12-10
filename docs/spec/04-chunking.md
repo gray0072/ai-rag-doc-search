@@ -33,6 +33,37 @@ EXP-08; this document defines the candidates so that they can be compared on equ
 | `proposition` (stretch) | An LLM rewrites a chunk into short self-contained statements, each indexed, pointing back to the source paragraph | model, prompt version | Dense-X style retrieval; expensive. |
 | `late` (stretch) | Late chunking: embed the whole chapter token by token, pool per chunk | needs a long-context embedding model with token outputs | Probably not possible through LM Studio's API; kept as a stretch to try with a local Python sidecar or skip. |
 
+**Default (I05, EXP-02/03):** `paragraph-pack`, `maxTokens` 256, `overlapParagraphs` 1. On test it raises
+recall@B1000 from 0.41 to 0.64 and recall@B2000 from 0.59 to 0.71 against `fixed-512`, with no loss at recall@k and
+half the tokens@10 ([findings](../research/findings.md)). Small chunks matter more than the strategy: `fixed-128` and
+`fixed-256` gain most of it too; sentence windows and semantic splitting do not pay on these books.
+
+### 2.1 Implementation rules (I05)
+
+- **Units.** The structure-aware strategies work on sentences (the rule-based splitter of [03 §3](03-corpus.md)) inside
+  paragraphs; a sentence never crosses a paragraph. The chapter heading is the first unit of a chapter (a block of one
+  sentence), so the first chunk carries the chapter title, as with `fixed`.
+- **Packing.** Units are added while the real text (separators included) stays within the size; a unit larger than
+  the size is a chunk of its own (`sentence-pack`), or is split by sentences (`paragraph-pack`, `paragraph`,
+  `semantic`). Overlap is in whole units: the next chunk starts `overlap` units before the end of the previous one.
+- **Indexed piece versus returned chunk.** `sentence-window` and `parent-child` index a small piece (a sentence, a
+  child) and return a larger chunk (its window, its parent). The index has one entry per piece; the entry's chunk is
+  the returned span. A hit whose piece lies inside a chunk already in the result list is dropped, so a parent comes
+  back once, at the rank of its best child, and a window is not returned again for a neighbor it already contains.
+  Windows that only partly overlap are both returned and their tokens counted twice (the honest cost). Metrics and
+  token budgets use the returned chunk: that is what an answer model reads.
+- **`semantic`.** Distances are `1 − cosine` between single neighboring sentences (embedded as documents with the
+  index's embedding profile, through the cache; the same texts as `sentence-window`), and the percentile is taken per
+  chapter. Segments are then fitted to `minTokens`..`maxTokens` as in `paragraph`.
+- **Configuration names and defaults.** `fixed`: `size` 512, `overlap` 0 (tokens). `sentence-pack`: `maxTokens` 256,
+  `overlapSentences` 0. `paragraph-pack`: `maxTokens` 512, `overlapParagraphs` 0. `paragraph`: `minTokens` 64,
+  `maxTokens` 512. `sentence-window`: `window` 2. `parent-child`: `childTokens` 128, `parentTokens` 1024 (parents are
+  `paragraph-pack` chunks, children `sentence-pack` chunks inside them). `semantic`: `breakpointPercentile` 95,
+  `minTokens` 64, `maxTokens` 512.
+- Chunk ids: `oz/en/c02#003` (number within the chapter); a child `oz/en/c02#003.02` (parent 3, child 2); the
+  window of sentence 42 `oz/en/c02#042`.
+- `lab chunks inspect -c <config> --chapter oz/en/c05` prints the chunks of a chapter with token counts.
+
 ## 3. Enrichment (orthogonal to the strategy)
 
 | Id | What is added | Cost |

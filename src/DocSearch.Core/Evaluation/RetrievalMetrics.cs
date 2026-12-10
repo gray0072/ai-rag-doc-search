@@ -16,7 +16,7 @@ public static class RetrievalMetrics
     public static IReadOnlyList<int> Ks { get; } = [1, 3, 5, 10, 20];
 
     /// <summary>Cuts by tokens: chunks are taken in rank order while they fit (spec 04 §5).</summary>
-    public static IReadOnlyList<int> Budgets { get; } = [500, 1000, 2000, 4000];
+    public static IReadOnlyList<int> Budgets { get; } = [500, 1000, 1500, 2000, 3000, 4000];
 
     /// <summary>The budget at which evidence density is measured.</summary>
     public const int DensityBudget = 2000;

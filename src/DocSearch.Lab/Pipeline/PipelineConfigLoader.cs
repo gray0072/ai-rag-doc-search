@@ -5,7 +5,8 @@ namespace DocSearch.Lab.Pipeline;
 
 /// <summary>
 /// Loads a configuration file (spec 02 §4). A file may name a <c>base</c> file (relative to itself); its values are
-/// merged over the base, objects key by key, other values replaced. Then each <c>--set path=value</c> override is
+/// merged over the base, objects key by key, other values replaced; an object with another <c>strategy</c> (chunking)
+/// replaces the base object. Then each <c>--set path=value</c> override is
 /// applied (<c>retrieval.k=8</c>, <c>index.chunking.size=256</c>; the value is JSON if it parses, else a string), and
 /// the name gets the overrides appended so two runs never share a name. Unknown keys are errors, so a typo cannot
 /// silently fall back to a default.
@@ -42,7 +43,7 @@ public static class PipelineConfigLoader
 
         var errors = Validate(config);
         return errors.Count == 0
-            ? config
+            ? config with { Index = config.Index with { Chunking = ChunkingStrategies.WithDefaults(config.Index.Chunking) } }
             : throw new InvalidDataException($"{path}: " + string.Join(" ", errors));
     }
 
@@ -58,13 +59,10 @@ public static class PipelineConfigLoader
             errors.Add("'editions' is empty.");
         }
 
-        if (config.Index.Chunking.Strategy != "fixed")
+        errors.AddRange(ChunkingStrategies.Validate(config.Index.Chunking));
+        if (ChunkingStrategies.NeedsEmbeddings(config.Index.Chunking) && string.IsNullOrWhiteSpace(config.Index.Embedding))
         {
-            errors.Add($"Chunking strategy '{config.Index.Chunking.Strategy}' is not implemented (I04 has 'fixed'; the others come in I05).");
-        }
-        else if (config.Index.Chunking.Size < 1 || config.Index.Chunking.Overlap < 0 || config.Index.Chunking.Overlap >= config.Index.Chunking.Size)
-        {
-            errors.Add("'fixed' chunking needs size ≥ 1 and 0 ≤ overlap < size.");
+            errors.Add($"'{config.Index.Chunking.Strategy}' chunking needs 'index.embedding' (it embeds every sentence).");
         }
 
         if (config.Index.Headers != "none")
@@ -133,7 +131,7 @@ public static class PipelineConfigLoader
     {
         foreach (var (key, value) in source.ToList())
         {
-            if (value is JsonObject child && target[key] is JsonObject existing)
+            if (value is JsonObject child && target[key] is JsonObject existing && !ChangesStrategy(existing, child))
             {
                 Merge(existing, child);
             }
@@ -143,6 +141,15 @@ public static class PipelineConfigLoader
             }
         }
     }
+
+    /// <summary>
+    /// A chunking object with another strategy replaces the base object instead of being merged into it: the parameters
+    /// of one strategy mean nothing to another (spec 02 §4).
+    /// </summary>
+    private static bool ChangesStrategy(JsonObject existing, JsonObject child) =>
+        child["strategy"] is JsonValue strategy && existing["strategy"] is JsonValue old
+        && strategy.GetValueKind() == JsonValueKind.String && old.GetValueKind() == JsonValueKind.String
+        && strategy.GetValue<string>() != old.GetValue<string>();
 
     private static void Apply(JsonObject root, string assignment)
     {

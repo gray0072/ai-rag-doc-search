@@ -32,11 +32,11 @@ public sealed class PipelineConfigLoaderTests : IDisposable
         config.Index.Embedding.ShouldBe("embed");
         config.Retrieval.Mode.ShouldBe("bm25");
         config.Retrieval.K.ShouldBe(8);
-        config.Retrieval.Depth.ShouldBe(50);
+        config.Retrieval.Depth.ShouldBe(100);
         config.Retrieval.Bm25.ShouldBe(new Bm25Config { K1 = 0.9, B = 0.75 });
 
         var json = PipelineConfigLoader.ToJson(config);
-        json.ShouldContain("\"depth\": 50");
+        json.ShouldContain("\"depth\": 100");
         json.ShouldNotContain("base");
     }
 
@@ -49,7 +49,7 @@ public sealed class PipelineConfigLoaderTests : IDisposable
 
     [Theory]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed", "sise": 5 } }, "retrieval": { "mode": "bm25" } }""", "sise")]
-    [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "paragraph-pack" } }, "retrieval": { "mode": "bm25" } }""", "not implemented")]
+    [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "scene" } }, "retrieval": { "mode": "bm25" } }""", "Unknown chunking strategy")]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "dense" } }""", "needs 'index.embedding'")]
     [InlineData("""{ "name": "x", "editions": [], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "hybrid" } }""", "Unknown retrieval mode 'hybrid'")]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed", "size": 100, "overlap": 100 } }, "retrieval": { "mode": "bm25" } }""", "overlap < size")]
@@ -60,6 +60,35 @@ public sealed class PipelineConfigLoaderTests : IDisposable
         var ex = Should.Throw<InvalidDataException>(() => PipelineConfigLoader.Load(path));
         ex.Message.ShouldContain(path);
         ex.Message.ShouldContain(reason);
+    }
+
+    [Fact]
+    public void Another_chunking_strategy_replaces_the_base_object_and_gets_its_defaults()
+    {
+        Write("base.json", """{ "name": "b", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed", "size": 256, "overlap": 32 } }, "retrieval": { "mode": "bm25" } }""");
+        var pack = Write("pack.json", """{ "base": "base.json", "name": "p", "index": { "chunking": { "strategy": "paragraph-pack", "maxTokens": 384 } } }""");
+        var same = Write("same.json", """{ "base": "base.json", "name": "s", "index": { "chunking": { "strategy": "fixed", "overlap": 0 } } }""");
+
+        PipelineConfigLoader.Load(pack).Index.Chunking.ShouldBe(new ChunkingConfig { Strategy = "paragraph-pack", MaxTokens = 384, OverlapParagraphs = 0 });
+        PipelineConfigLoader.Load(same).Index.Chunking.ShouldBe(new ChunkingConfig { Strategy = "fixed", Size = 256, Overlap = 0 });
+        PipelineConfigLoader.Load(pack, ["""index.chunking={"strategy":"parent-child"}"""]).Index.Chunking
+            .ShouldBe(new ChunkingConfig { Strategy = "parent-child", ChildTokens = 128, ParentTokens = 1024 });
+        var json = PipelineConfigLoader.ToJson(PipelineConfigLoader.Load(pack));
+        json.ShouldContain("\"overlapParagraphs\": 0");
+        json.ShouldNotContain("\"size\"");
+    }
+
+    [Theory]
+    [InlineData("""{ "strategy": "paragraph-pack", "size": 256 }""", "'size' is not a parameter of 'paragraph-pack'")]
+    [InlineData("""{ "strategy": "sentence-window", "window": -1 }""", "window ≥ 0")]
+    [InlineData("""{ "strategy": "parent-child", "childTokens": 512, "parentTokens": 256 }""", "childTokens ≤ parentTokens")]
+    [InlineData("""{ "strategy": "paragraph", "minTokens": 600 }""", "minTokens ≤ maxTokens")]
+    [InlineData("""{ "strategy": "semantic", "breakpointPercentile": 100 }""", "1..99")]
+    [InlineData("""{ "strategy": "semantic" }""", "needs 'index.embedding'")]
+    public void Chunking_parameters_are_checked_per_strategy(string chunking, string reason)
+    {
+        var path = Write("bad.json", $$"""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": {{chunking}} }, "retrieval": { "mode": "bm25" } }""");
+        Should.Throw<InvalidDataException>(() => PipelineConfigLoader.Load(path)).Message.ShouldContain(reason);
     }
 
     [Fact]

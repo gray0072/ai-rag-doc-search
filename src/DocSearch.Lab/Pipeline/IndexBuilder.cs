@@ -8,7 +8,11 @@ using DocSearch.Lab.Ai;
 
 namespace DocSearch.Lab.Pipeline;
 
-/// <summary>What an index build produced and cost (the cost side of a report).</summary>
+/// <summary>
+/// What an index build produced and cost (the cost side of a report). <see cref="Chunks"/> counts index entries;
+/// the token statistics describe the distinct returned chunks (a parent of <c>parent-child</c> counts once), and
+/// <see cref="IndexedTokens"/> is what was embedded.
+/// </summary>
 public sealed record IndexStats(
     string Chunker,
     int Chunks,
@@ -19,7 +23,9 @@ public sealed record IndexStats(
     double ChunkSeconds,
     double EmbedSeconds,
     string? EmbeddingProfile,
-    string? EmbeddingModel);
+    string? EmbeddingModel,
+    int Passages = 0,
+    int IndexedTokens = 0);
 
 public sealed record BuiltIndex(PipelineConfig Config, IReadOnlyList<Chunk> Chunks, IRetriever Retriever, IndexStats Stats)
 {
@@ -45,13 +51,11 @@ public static class IndexBuilder
         ArgumentNullException.ThrowIfNull(corpus);
 
         var started = timeProvider.GetTimestamp();
-        var chunker = CreateChunker(config.Index.Chunking);
-        var chunks = new List<Chunk>();
-        foreach (var editionId in config.Editions)
-        {
-            var edition = corpus.FindEdition(editionId) ?? throw new ArgumentException($"Configuration '{config.Name}': no edition '{editionId}' in the corpus.");
-            chunks.AddRange(chunker.Split(edition));
-        }
+        var editions = config.Editions
+            .Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"Configuration '{config.Name}': no edition '{id}' in the corpus."))
+            .ToList();
+        var chunker = await CreateChunkerAsync(config, editions, ai, cancellationToken).ConfigureAwait(false);
+        var chunks = editions.SelectMany(chunker.Split).ToList();
 
         var chunkSeconds = timeProvider.GetElapsedTime(started).TotalSeconds;
         var name = $"{config.Retrieval.Mode} {chunker.Name}";
@@ -69,7 +73,7 @@ public static class IndexBuilder
                 var embedder = ai.Providers.CreateEmbedder(config.Index.Embedding);
                 model = embedder.Model;
                 var embedStarted = timeProvider.GetTimestamp();
-                var vectors = await embedder.EmbedDocumentsAsync([.. chunks.Select(c => c.Text)], cancellationToken).ConfigureAwait(false);
+                var vectors = await embedder.EmbedDocumentsAsync([.. chunks.Select(c => c.MatchText)], cancellationToken).ConfigureAwait(false);
                 embedSeconds = timeProvider.GetElapsedTime(embedStarted).TotalSeconds;
                 retriever = new DenseRetriever($"{name} {embedder.Profile}", new DenseIndex(chunks, vectors), new EmbedderQueryEncoder(embedder), timeProvider);
                 break;
@@ -86,7 +90,7 @@ public static class IndexBuilder
                 throw new ArgumentException($"Unknown retrieval mode '{config.Retrieval.Mode}'.");
         }
 
-        var tokens = chunks.Select(c => c.Tokens).DefaultIfEmpty(0).ToList();
+        var tokens = chunks.DistinctBy(c => (c.Edition, c.Start, c.End)).Select(c => c.Tokens).DefaultIfEmpty(0).ToList();
         var stats = new IndexStats(
             chunker.Name,
             chunks.Count,
@@ -97,17 +101,58 @@ public static class IndexBuilder
             Math.Round(chunkSeconds, 3),
             Math.Round(embedSeconds, 3),
             config.Retrieval.Mode == RetrievalModes.Dense ? config.Index.Embedding : null,
-            model);
+            model,
+            chunks.Count == 0 ? 0 : tokens.Count,
+            chunks.Sum(c => c.MatchTokens));
         return new BuiltIndex(config, chunks, retriever, stats);
     }
 
+    /// <summary>
+    /// The chunker of a configuration. <c>semantic</c> first embeds every sentence of the editions with the index's
+    /// embedding profile (through the cache; the same sentence texts as <c>sentence-window</c>, so the two share it).
+    /// </summary>
+    public static async Task<IChunker> CreateChunkerAsync(PipelineConfig config, IReadOnlyList<Edition> editions, LabAiSession? ai, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(editions);
+        var c = ChunkingStrategies.WithDefaults(config.Index.Chunking);
+        if (!ChunkingStrategies.NeedsEmbeddings(c))
+        {
+            return CreateChunker(c);
+        }
+
+        if (ai is null || config.Index.Embedding is null)
+        {
+            throw new InvalidOperationException($"'{c.Strategy}' chunking needs an AI session and an embedding profile.");
+        }
+
+        var embedder = ai.Providers.CreateEmbedder(config.Index.Embedding);
+        var texts = SemanticChunker.SentenceTexts(editions, O200kTokenCounter.Instance);
+        var vectors = await embedder.EmbedDocumentsAsync(texts, cancellationToken).ConfigureAwait(false);
+        var lookup = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
+        for (var i = 0; i < texts.Count; i++)
+        {
+            lookup[texts[i]] = vectors[i];
+        }
+
+        return new SemanticChunker(c.BreakpointPercentile!.Value, c.MinTokens!.Value, c.MaxTokens!.Value, O200kTokenCounter.Instance, t => lookup[t]);
+    }
+
+    /// <summary>The chunker of a strategy that needs no model.</summary>
     public static IChunker CreateChunker(ChunkingConfig chunking)
     {
         ArgumentNullException.ThrowIfNull(chunking);
-        return chunking.Strategy switch
+        var c = ChunkingStrategies.WithDefaults(chunking);
+        var tokens = O200kTokenCounter.Instance;
+        return c.Strategy switch
         {
-            "fixed" => new FixedTokenChunker(chunking.Size, chunking.Overlap, O200kTokenCounter.Instance),
-            _ => throw new ArgumentException($"Chunking strategy '{chunking.Strategy}' is not implemented."),
+            ChunkingStrategies.Fixed => new FixedTokenChunker(c.Size!.Value, c.Overlap!.Value, tokens),
+            ChunkingStrategies.SentencePack => new SentencePackChunker(c.MaxTokens!.Value, c.OverlapSentences!.Value, tokens),
+            ChunkingStrategies.ParagraphPack => new ParagraphPackChunker(c.MaxTokens!.Value, c.OverlapParagraphs!.Value, tokens),
+            ChunkingStrategies.Paragraph => new ParagraphChunker(c.MinTokens!.Value, c.MaxTokens!.Value, tokens),
+            ChunkingStrategies.SentenceWindow => new SentenceWindowChunker(c.Window!.Value, tokens),
+            ChunkingStrategies.ParentChild => new ParentChildChunker(c.ChildTokens!.Value, c.ParentTokens!.Value, tokens),
+            _ => throw new ArgumentException($"Chunking strategy '{c.Strategy}' needs a model or is not implemented."),
         };
     }
 

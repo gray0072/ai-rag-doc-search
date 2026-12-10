@@ -89,7 +89,7 @@ Computed per question and averaged, per language, per type and per book; answera
 |---|---|
 | `recall@k` | Share of evidence spans covered by the top k chunks (k = 1, 3, 5, 10, 20). |
 | `full@k` | 1 if all evidence spans of the question are covered by the top k, else 0. The honest metric for aggregation and multi-hop. |
-| `recall@B` | Like recall, but the cut is a token budget B (500, 1000, 2000, 4000) instead of k: chunks are taken in rank order while they fit; the first chunk that does not fit ends the list (a budget smaller than one chunk retrieves nothing). **The main metric for comparing chunk sizes.** |
+| `recall@B` | Like recall, but the cut is a token budget B (500, 1000, 1500, 2000, 3000, 4000) instead of k: chunks are taken in rank order while they fit; the first chunk that does not fit ends the list (a budget smaller than one chunk retrieves nothing). **The main metric for comparing chunk sizes.** |
 | `MRR` | 1 / rank of the first chunk that covers any evidence within the retrieved list (`retrieval.depth`, 50); 0 if none. |
 | `tokens@k` | Average tokens in the top k: the cost side of recall. |
 | `evidence density` | Evidence characters / retrieved characters at budget B: how much of the context is useful. |

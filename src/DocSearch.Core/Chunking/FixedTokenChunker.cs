@@ -62,13 +62,8 @@ public sealed class FixedTokenChunker : IChunker
         return chunks;
     }
 
-    private Chunk Create(Edition edition, Chapter chapter, int number, int start, int end)
-    {
-        var text = edition.Text[start..end];
-        var paragraphs = chapter.Paragraphs.Where(p => p.Start < end && p.End > start).Select(p => p.Id).ToList();
-        var id = string.Create(CultureInfo.InvariantCulture, $"{chapter.Id}#{number:000}");
-        return new Chunk(id, edition.Id, chapter.Number, start, end, text, _tokens.CountTokens(text), paragraphs);
-    }
+    private Chunk Create(Edition edition, Chapter chapter, int number, int start, int end) =>
+        ChapterLayout.Create(edition, chapter, ChapterLayout.Number(number), start, end, _tokens);
 
     private static (int Start, int End) Trim(string text, int start, int end)
     {

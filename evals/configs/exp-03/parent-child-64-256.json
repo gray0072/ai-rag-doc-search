@@ -1,0 +1,6 @@
+{
+  "base": "../baseline.json",
+  "name": "parent-child-64-256",
+  "description": "Children of 64 tokens indexed; parents of 256 returned.",
+  "index": { "chunking": { "strategy": "parent-child", "childTokens": 64, "parentTokens": 256 } }
+}

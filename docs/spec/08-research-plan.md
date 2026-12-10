@@ -10,7 +10,7 @@ that changes a default updates the spec section it belongs to.
 ## Method
 
 - One variable group per experiment; everything else is the current best configuration ("baseline", starting as
-  `fixed-512 + EmbeddingGemma + dense, k=10`).
+  `fixed-512 + EmbeddingGemma + dense, k=10`; since I05 `paragraph-pack-256` with one paragraph of overlap).
 - Tune on `dev`, conclude on `test` with paired confidence intervals ([07 §6](07-evaluation.md#6-statistics)).
 - Report quality **and** cost: tokens sent to the answer model, index build time, query latency, USD.
 - Choices made early (chunking, embedding) can interact with later ones (reranker, enrichment). EXP-13 re-checks the

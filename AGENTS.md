@@ -147,6 +147,7 @@ dotnet run --project src/DocSearch.Lab -- dataset stats | review | split      # 
 dotnet run --project src/DocSearch.Lab -- dataset draft -b oz -c 2-6 -p gemma-26b-a4b-qat  # LLM drafts into evals/datasets/drafts
 dotnet run --project src/DocSearch.Lab -- dataset translate -p gemma-26b-a4b-qat [--ids ...]  # fill ru/sv with the glossary
 dotnet run --project src/DocSearch.Lab -- index build -c evals/configs/baseline.json [--set index.chunking.size=256]
+dotnet run --project src/DocSearch.Lab -- chunks inspect -c evals/configs/exp-02/paragraph-pack-512.json --chapter oz/en/c05
 dotnet run --project src/DocSearch.Lab -- search "question" -c evals/configs/baseline.json [-k 5]
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json [-s dev|test|all] [-l en] [-e EXP-02 --label x] [-b a]
 dotnet run --project src/DocSearch.Lab -- eval diff <report.json>#<run> <report.json>#<run> [-m recall@B2000]
@@ -179,6 +180,9 @@ Pitfalls:
   dev. Tests pass `--reports <temp folder>` so that they never write into the repository.
 - Configuration files are strict: an unknown key is an error. A new option (a chunking strategy, a reranker) is added
   to `PipelineConfig` and its validation by the iteration that implements it.
+- Experiment configs inherit `evals/configs/baseline.json`: when the baseline changes (I05 made it `paragraph-pack`),
+  configs of earlier experiments must pin what they were run with (`exp-01/*` pin `fixed-512` and depth 50). A
+  `chunking` object with the same `strategy` as its base is merged key by key, so pin every parameter that matters.
 - Report JSON is compact (≈ 0.6 MB for 4 runs × 267 queries): read the `.md`, diff with `lab eval diff`.
 
 ## Git

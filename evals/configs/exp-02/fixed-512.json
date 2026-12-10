@@ -1,0 +1,6 @@
+{
+  "base": "../baseline.json",
+  "name": "fixed-512",
+  "description": "Fixed windows of 512 tokens, cut anywhere: the baseline.",
+  "index": { "chunking": { "strategy": "fixed", "size": 512, "overlap": 0 } }
+}

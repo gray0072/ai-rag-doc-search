@@ -7,6 +7,12 @@ namespace DocSearch.Core.Chunking;
 /// <see cref="End"/> are character offsets into <see cref="Corpus.Edition.Text"/> of <see cref="Edition"/>, so a chunk is
 /// matched to evidence spans by offsets, whatever the strategy: <c>edition.Text[Start..End] == Text</c>.
 /// </summary>
+/// <remarks>
+/// The span that is <em>indexed</em> (embedded, or scored by BM25) is the <see cref="MatchText"/>. For most strategies it is
+/// the chunk itself. <c>sentence-window</c> and <c>parent-child</c> index a small piece and return a larger one: the
+/// match is one sentence or a child chunk, the chunk is its window or its parent. Metrics and token budgets always use
+/// the returned chunk, because that is what an answer model reads.
+/// </remarks>
 public sealed class Chunk
 {
     public Chunk(string id, string edition, int chapter, int start, int end, string text, int tokens, IReadOnlyList<ParagraphId> paragraphs)
@@ -28,6 +34,10 @@ public sealed class Chunk
         Text = text;
         Tokens = tokens;
         Paragraphs = paragraphs;
+        MatchStart = start;
+        MatchEnd = end;
+        MatchText = text;
+        MatchTokens = tokens;
     }
 
     /// <summary>Chapter id and a 1-based number within the chapter: <c>oz/en/c02#003</c>.</summary>
@@ -53,6 +63,42 @@ public sealed class Chunk
 
     /// <summary>The paragraphs the chunk overlaps, in order; the first and last may be covered only in part.</summary>
     public IReadOnlyList<ParagraphId> Paragraphs { get; }
+
+    /// <summary>Start of the indexed span; equal to <see cref="Start"/> unless the chunk is an expansion of a smaller match.</summary>
+    public int MatchStart { get; private init; }
+
+    /// <summary>Exclusive end of the indexed span.</summary>
+    public int MatchEnd { get; private init; }
+
+    /// <summary>The text that is embedded or scored by BM25.</summary>
+    public string MatchText { get; private init; }
+
+    /// <summary>Tokens of <see cref="MatchText"/>: what indexing the chunk costs.</summary>
+    public int MatchTokens { get; private init; }
+
+    /// <summary>True when the indexed span is smaller than the returned chunk (<c>sentence-window</c>, <c>parent-child</c>).</summary>
+    public bool IsExpanded => MatchStart != Start || MatchEnd != End;
+
+    /// <summary>
+    /// This chunk indexed by a smaller piece of itself: <paramref name="text"/> at <paramref name="start"/> must lie
+    /// inside the chunk.
+    /// </summary>
+    public Chunk WithMatch(int start, string text, int tokens)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (start < Start || start + text.Length > End)
+        {
+            throw new ArgumentException($"Chunk {Id}: the match {start}..{start + text.Length} is outside the chunk {Start}..{End}.", nameof(start));
+        }
+
+        return new Chunk(Id, Edition, Chapter, Start, End, Text, Tokens, Paragraphs)
+        {
+            MatchStart = start,
+            MatchEnd = start + text.Length,
+            MatchText = text,
+            MatchTokens = tokens,
+        };
+    }
 
     /// <summary>Characters of <c>[start, end)</c> inside this chunk.</summary>
     public int Overlap(int start, int end) => Math.Max(0, Math.Min(End, end) - Math.Max(Start, start));

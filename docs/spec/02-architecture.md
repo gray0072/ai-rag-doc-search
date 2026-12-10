@@ -101,9 +101,11 @@ Microsoft.Extensions.AI abstractions. Provider details (endpoints, model ids, re
 ```
 
 The example shows where the sections are going. A key exists from the iteration that implements it, and unknown keys
-are errors, so a typo never falls back to a default silently. I04 has `editions`, `index.chunking` (`fixed`: `size`,
-`overlap`), `index.headers` (`none`), `index.embedding` and `retrieval` (`mode` dense / bm25 / random / oracle, `k`,
-`depth`, `bm25.k1`, `bm25.b`, `seed`); the reference is [evals/README.md](../../evals/README.md).
+are errors, so a typo never falls back to a default silently. I04 has `editions`, `index.chunking`, `index.headers`
+(`none`), `index.embedding` and `retrieval` (`mode` dense / bm25 / random / oracle, `k`, `depth`, `bm25.k1`, `bm25.b`,
+`seed`); I05 adds every strategy of [04 §2](04-chunking.md#2-strategies) with its own parameters. A chunking object
+with another `strategy` replaces the base object instead of being merged into it, and a parameter of another strategy
+is an error. The reference is [evals/README.md](../../evals/README.md).
 
 ## 5. Tokens
 

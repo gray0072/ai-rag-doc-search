@@ -19,6 +19,7 @@ public static class RetrievalReportWriter
         RetrievalMetrics.Recall(5),
         RetrievalMetrics.Recall(10),
         RetrievalMetrics.Full(10),
+        RetrievalMetrics.RecallAtBudget(1000),
         RetrievalMetrics.RecallAtBudget(2000),
         RetrievalMetrics.Mrr,
     ];
@@ -55,8 +56,8 @@ public static class RetrievalReportWriter
 
         md.AppendLine("## Configurations");
         md.AppendLine();
-        md.AppendLine("| Run | Mode | Chunking | Embedding | Chunks | Tokens per chunk (min / avg / max) | Index build | Query time (median / p95) |");
-        md.AppendLine("|---|---|---|---|---:|---|---:|---|");
+        md.AppendLine("| Run | Mode | Chunking | Embedding | Chunks | Tokens per chunk (min / avg / max) | Indexed (entries / tokens) | Index build | Query time (median / p95) |");
+        md.AppendLine("|---|---|---|---|---:|---|---|---:|---|");
         foreach (var run in report.Runs)
         {
             var embed = RetrievalEvaluator.Latency(run.Queries, "embed");
@@ -66,7 +67,19 @@ public static class RetrievalReportWriter
                 : run.Mode == "bm25" ? $"search {RetrievalEvaluator.FormatMs(search.Median)} / {RetrievalEvaluator.FormatMs(search.P95)} ms" : "—";
             var i = run.Index;
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {run.Mode} | {i.Chunker} | {(i.EmbeddingModel is null ? "—" : $"{i.EmbeddingProfile} (`{i.EmbeddingModel}`)")} | {i.Chunks:N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.ChunkSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
+                $"| `{run.Name}` | {run.Mode} | {i.Chunker} | {(i.EmbeddingModel is null ? "—" : $"{i.EmbeddingProfile} (`{i.EmbeddingModel}`)")} | {(i.Passages > 0 ? i.Passages : i.Chunks):N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.Chunks:N0} / {i.IndexedTokens:N0} | {i.ChunkSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
+        }
+
+        md.AppendLine();
+        md.AppendLine("Chunks: distinct returned chunks (a parent of `parent-child` counts once). Indexed: entries that were embedded or scored and their tokens; `sentence-window` and `parent-child` index sentences or children and return windows or parents. Index build includes embedding (sentences too for `semantic`); with a warm cache it is a read.");
+        var shallow = report.Runs
+            .Where(r => r.Index.AverageTokens > 0 && RetrievalMetrics.Budgets[^1] / r.Index.AverageTokens > Depth(r))
+            .Select(r => $"`{r.Name}`")
+            .ToList();
+        if (shallow.Count > 0)
+        {
+            md.AppendLine();
+            md.AppendLine(Invariant($"**Depth warning**: the search depth holds fewer than {RetrievalMetrics.Budgets[^1]} tokens of average chunks for {string.Join(", ", shallow)}; recall at the largest budgets is cut by the depth, not the budget."));
         }
 
         md.AppendLine();
@@ -101,6 +114,7 @@ public static class RetrievalReportWriter
         }
 
         md.AppendLine();
+        WriteCurve(md, report);
         WriteComparison(md, report, baseline);
         WriteLanguages(md, report);
         WriteBreakdown(md, report, "Per type", RetrievalMetrics.Recall(10), o => o.Type, QuestionTypes.All);
@@ -113,7 +127,12 @@ public static class RetrievalReportWriter
             }
         }
 
-        WriteBreakdown(md, report, "Per book", RetrievalMetrics.Recall(10), o => o.Book, ["oz", "alice", "jungle-book"]);
+        WriteBreakdown(md, report, "Per type", RetrievalMetrics.RecallAtBudget(1000), o => o.Type, QuestionTypes.All);
+        WriteBreakdown(md, report, "Per type", RetrievalMetrics.RecallAtBudget(2000), o => o.Type, QuestionTypes.All);
+        string[] books = ["oz", "alice", "jungle-book"];
+        WriteBreakdown(md, report, "Per book", RetrievalMetrics.Recall(10), o => o.Book, books);
+        WriteBreakdown(md, report, "Per book", RetrievalMetrics.RecallAtBudget(1000), o => o.Book, books);
+        WriteBreakdown(md, report, "Per book", RetrievalMetrics.RecallAtBudget(2000), o => o.Book, books);
         WriteFailures(md, report, baseline, byId, chunks);
         WriteUsage(md, report);
 
@@ -136,6 +155,28 @@ public static class RetrievalReportWriter
         md.AppendLine("_To be written after reading the numbers; copied into docs/research/findings.md._");
         return md.ToString().ReplaceLineEndings("\n");
     }
+
+    /// <summary>Recall at every token budget: the curve that compares chunk sizes fairly (spec 04 §5).</summary>
+    private static void WriteCurve(StringBuilder md, RetrievalReport report)
+    {
+        md.AppendLine("## Recall@B curve");
+        md.AppendLine();
+        md.AppendLine("Share of evidence spans covered by the chunks that fit into B tokens (taken in rank order while they fit). Mean over questions; bold: the best candidate at that budget.");
+        md.AppendLine();
+        var budgets = RetrievalMetrics.Budgets;
+        md.AppendLine("| Run | " + string.Join(" | ", budgets.Select(b => Invariant($"B{b}"))) + " | chunks in B2000 |");
+        md.AppendLine("|---|" + string.Concat(budgets.Select(_ => "---:|")) + "---:|");
+        foreach (var run in report.Runs)
+        {
+            var cells = budgets.Select(b => Bold(report, run, RetrievalMetrics.RecallAtBudget(b), Invariant($"{run.Summary[RetrievalMetrics.RecallAtBudget(b)].Mean:0.00}")));
+            var perChunk = run.Index.AverageTokens > 0 ? Invariant($"≈ {RetrievalMetrics.DensityBudget / run.Index.AverageTokens:0}") : "—";
+            md.AppendLine(Invariant($"| `{run.Name}` | {string.Join(" | ", cells)} | {perChunk} |"));
+        }
+
+        md.AppendLine();
+    }
+
+    private static int Depth(RunResult run) => run.Config["retrieval"]?["depth"]?.GetValue<int>() ?? int.MaxValue;
 
     private static void WriteComparison(StringBuilder md, RetrievalReport report, RunResult baseline)
     {

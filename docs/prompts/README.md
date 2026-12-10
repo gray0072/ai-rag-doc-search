@@ -57,3 +57,4 @@ Rules:
 | [S03](sessions/2026-12-10_S03_ai-providers-caches.md) | 2026-12-10 | I02 | AI providers, caches, model inventory |
 | [S04](sessions/2026-12-10_S04_golden-set.md) | 2026-12-10 | I03 | Golden set v1 (owner review open) |
 | [S05](sessions/2026-12-10_S05_retrieval-eval-baselines.md) | 2026-12-10 | I04 | Retrieval evaluation runner and baselines |
+| [S06](sessions/2026-12-10_S06_chunking-study.md) | 2026-12-10 | I05 | Chunking study |

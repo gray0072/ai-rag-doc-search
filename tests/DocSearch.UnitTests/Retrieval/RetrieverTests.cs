@@ -40,6 +40,49 @@ public sealed class RetrieverTests
     }
 
     [Fact]
+    public void Expanded_chunks_are_returned_once_at_the_rank_of_their_best_match()
+    {
+        // Two parents, each with two children (the indexed pieces); and a window whose sentence lies inside parent B.
+        const string A = "Dorothy lived in Kansas. The cyclone came.";
+        const string B = "The house fell on the witch. Her silver shoes remained.";
+        var text = A + " " + B;
+        var parentA = Chunk("oz/en/c01#001", A);
+        var parentB = Chunk("oz/en/c01#002", B, start: A.Length + 1);
+        Chunk[] entries =
+        [
+            Chunk("oz/en/c01#001.01", A).WithMatch(0, "Dorothy lived in Kansas.", 6),
+            Chunk("oz/en/c01#001.02", A).WithMatch(25, "The cyclone came.", 4),
+            Chunk("oz/en/c01#002.01", B, start: parentB.Start).WithMatch(parentB.Start, "The house fell on the witch.", 7),
+            Chunk("oz/en/c01#002.02", B, start: parentB.Start).WithMatch(parentB.Start + 29, "Her silver shoes remained.", 6),
+        ];
+        entries.ShouldAllBe(e => e.IsExpanded);
+        entries.ShouldAllBe(e => text.Substring(e.MatchStart, e.MatchEnd - e.MatchStart) == e.MatchText);
+        ReadOnlyMemory<float>[] vectors = [new[] { 0.9f, 0.1f }, new[] { 0.5f, 0.5f }, new[] { 0.2f, 0.8f }, new[] { 1f, 0f }];
+
+        var hits = new DenseIndex(entries, vectors).Search([1f, 0f], 10);
+
+        hits.Select(h => h.Chunk.Id).ShouldBe(["oz/en/c01#002.02", "oz/en/c01#001.01"]);
+        hits.Select(h => h.Chunk.Text).ShouldBe([parentB.Text, parentA.Text]);
+        new DenseIndex(entries, vectors).Search([1f, 0f], 1).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Bm25_scores_the_indexed_piece_not_the_returned_chunk()
+    {
+        const string Window = "The Scarecrow wanted brains. The Lion wanted courage. The Woodman wanted a heart.";
+        Chunk[] entries =
+        [
+            Chunk("oz/en/c03#001", Window).WithMatch(0, "The Scarecrow wanted brains.", 6),
+            Chunk("oz/en/c03#002", Window).WithMatch(29, "The Lion wanted courage.", 5),
+        ];
+
+        var hits = (await new Bm25Retriever("bm25", entries, 1.2, 0.75, TimeProvider.System)
+            .SearchAsync(new SearchQuery("q/en", "courage", "en"), 10, TestContext.Current.CancellationToken)).Hits;
+
+        hits.ShouldHaveSingleItem().Chunk.Id.ShouldBe("oz/en/c03#002");
+    }
+
+    [Fact]
     public async Task Bm25_finds_the_rare_word_and_ignores_chunks_without_query_terms()
     {
         var retriever = new Bm25Retriever("bm25", Chunks, 1.2, 0.75, TimeProvider.System);

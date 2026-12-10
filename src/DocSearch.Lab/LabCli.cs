@@ -11,7 +11,7 @@ namespace DocSearch.Lab;
 /// <summary>
 /// The command tree of the lab: <c>lab corpus stats|show|find</c>, <c>lab models list</c>, <c>lab embed</c>,
 /// <c>lab chat</c>, <c>lab cache stats</c>, <c>lab dataset validate|stats|split|review|draft|translate</c>,
-/// <c>lab index build</c>, <c>lab search</c>, <c>lab eval retrieval|diff|closed-book</c>; ask comes in I08.
+/// <c>lab index build</c>, <c>lab chunks inspect</c>, <c>lab search</c>, <c>lab eval retrieval|diff|closed-book</c>; ask comes in I08.
 /// </summary>
 public static class LabCli
 {

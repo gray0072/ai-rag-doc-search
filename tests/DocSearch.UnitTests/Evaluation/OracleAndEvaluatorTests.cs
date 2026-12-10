@@ -23,6 +23,35 @@ public sealed class OracleAndEvaluatorTests
         outcomes.Where(o => o.Metrics is null).ShouldAllBe(o => o.Type == QuestionTypes.Unanswerable && o.Hits.Count == 0);
     }
 
+    [Theory]
+    [InlineData("sentence-pack")]
+    [InlineData("paragraph-pack")]
+    [InlineData("paragraph")]
+    [InlineData("sentence-window")]
+    [InlineData("parent-child")]
+    public async Task The_oracle_covers_the_evidence_with_every_structured_chunker(string strategy)
+    {
+        IChunker chunker = strategy switch
+        {
+            "sentence-pack" => new SentencePackChunker(128, 0, O200kTokenCounter.Instance),
+            "paragraph-pack" => new ParagraphPackChunker(512, 1, O200kTokenCounter.Instance),
+            "paragraph" => new ParagraphChunker(64, 512, O200kTokenCounter.Instance),
+            "sentence-window" => new SentenceWindowChunker(2, O200kTokenCounter.Instance),
+            _ => new ParentChildChunker(128, 1024, O200kTokenCounter.Instance),
+        };
+        var (questions, evidence, _) = await LoadAsync(512, 0);
+        var corpus = await TestCorpus.GetAsync();
+        var chunks = corpus.Editions.Where(e => e.Language == "en").SelectMany(chunker.Split).ToList();
+
+        var outcomes = await new RetrievalEvaluator(evidence).RunAsync(
+            new OracleRetriever("oracle", chunks, evidence), questions, ["en"], 100, TestContext.Current.CancellationToken);
+
+        // A sentence pack of 128 tokens can hold less than half of a long quote: the oracle then misses it. The others
+        // hold every evidence span.
+        var recall = Outcomes.Estimate(outcomes, "recall@20").Mean;
+        recall.ShouldBeGreaterThan(strategy == "sentence-pack" ? 0.97 : 0.999);
+    }
+
     [Fact]
     public async Task Random_chunks_score_near_zero()
     {

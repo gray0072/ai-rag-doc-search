@@ -1,0 +1,6 @@
+{
+  "base": "../baseline.json",
+  "name": "paragraph-pack-256-o2",
+  "description": "Whole paragraphs packed up to 256 tokens; neighbors share two paragraphs.",
+  "index": { "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 2 } }
+}

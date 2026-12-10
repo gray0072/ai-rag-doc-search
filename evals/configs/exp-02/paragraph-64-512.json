@@ -1,0 +1,6 @@
+{
+  "base": "../baseline.json",
+  "name": "paragraph-64-512",
+  "description": "One paragraph per chunk; paragraphs under 64 tokens merged with the next, over 512 split by sentences.",
+  "index": { "chunking": { "strategy": "paragraph", "minTokens": 64, "maxTokens": 512 } }
+}

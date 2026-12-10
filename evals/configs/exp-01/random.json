@@ -2,5 +2,6 @@
   "base": "../baseline.json",
   "name": "random",
   "description": "Random chunks: the floor of every metric.",
-  "retrieval": { "mode": "random", "seed": 1 }
+  "index": { "chunking": { "strategy": "fixed", "size": 512, "overlap": 0 } },
+  "retrieval": { "mode": "random", "depth": 50, "seed": 1 }
 }

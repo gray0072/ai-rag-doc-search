@@ -24,6 +24,7 @@ public static partial class EvalCommands
     public static IEnumerable<Command> Create(Option<string?> books, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
     {
         yield return CreateIndexCommand(books, ai, output, error, timeProvider);
+        yield return ChunkCommands.Create(books, ai, output, error);
         yield return CreateSearchCommand(books, ai, output, error, timeProvider);
         yield return CreateEvalCommand(books, ai, output, error, timeProvider);
     }
@@ -43,7 +44,7 @@ public static partial class EvalCommands
         {
             var pipeline = PipelineConfigLoader.Load(r.GetValue(config)!, r.GetValue(set));
             var corpus = await LoadCorpusAsync(r.GetValue(books), ct).ConfigureAwait(false);
-            using var session = pipeline.Retrieval.Mode == RetrievalModes.Dense ? ai(error) : null;
+            using var session = pipeline.NeedsAi ? ai(error) : null;
             var index = await IndexBuilder.BuildAsync(pipeline, corpus, null, session, timeProvider, ct).ConfigureAwait(false);
             output.WriteLine(PipelineConfigLoader.ToJson(pipeline));
             WriteIndexStats(index.Stats, output);
@@ -76,7 +77,7 @@ public static partial class EvalCommands
             }
 
             var corpus = await LoadCorpusAsync(r.GetValue(books), ct).ConfigureAwait(false);
-            using var session = pipeline.Retrieval.Mode == RetrievalModes.Dense ? ai(error) : null;
+            using var session = pipeline.NeedsAi ? ai(error) : null;
             var index = await IndexBuilder.BuildAsync(pipeline, corpus, null, session, timeProvider, ct).ConfigureAwait(false);
             var text = r.GetValue(query)!;
             var result = await index.Retriever.SearchAsync(new SearchQuery("query", text, "?"), r.GetValue(k) ?? pipeline.Retrieval.K, ct).ConfigureAwait(false);
@@ -87,8 +88,13 @@ public static partial class EvalCommands
             foreach (var hit in result.Hits)
             {
                 var c = hit.Chunk;
-                var paragraphs = c.Paragraphs.Count == 0 ? "heading" : c.Paragraphs.Count == 1 ? c.Paragraphs[0].ToString() : $"{c.Paragraphs[0]} … p{c.Paragraphs[^1].Paragraph:000}";
-                output.WriteLine(Invariant($"{++rank,2}. {hit.Score:0.0000}  {c.Id}  ({paragraphs}, {c.Tokens} tokens)"));
+                output.WriteLine(Invariant($"{++rank,2}. {hit.Score:0.0000}  {c.Id}  ({ChunkCommands.Paragraphs(c)}, {c.Tokens} tokens)"));
+                if (c.IsExpanded)
+                {
+                    var match = c.MatchText.ReplaceLineEndings(" ");
+                    output.WriteLine("    matched: " + (match.Length <= 200 ? match : match[..200] + " …"));
+                }
+
                 var flat = c.Text.ReplaceLineEndings(" ");
                 output.WriteLine("    " + (flat.Length <= 300 ? flat : flat[..300] + " …"));
             }
@@ -146,7 +152,7 @@ public static partial class EvalCommands
                 throw new ArgumentException($"No run named '{baselineName}'.");
             }
 
-            using var session = pipelines.Any(p => p.Retrieval.Mode == RetrievalModes.Dense) ? ai(error) : null;
+            using var session = pipelines.Any(p => p.NeedsAi) ? ai(error) : null;
             var evaluator = new RetrievalEvaluator(evidence);
             var runs = new List<RunResult>();
             var indexes = new Dictionary<string, Func<string, Chunk?>>(StringComparer.Ordinal);
@@ -303,7 +309,7 @@ public static partial class EvalCommands
 
     private static void WriteIndexStats(IndexStats s, TextWriter output) =>
         output.WriteLine(Invariant(
-            $"{s.Chunker}: {s.Chunks:N0} chunks, {s.Tokens:N0} tokens (per chunk {s.MinTokens} / {s.AverageTokens:0} / {s.MaxTokens}), chunking {s.ChunkSeconds:0.00} s, embedding {s.EmbedSeconds:0.00} s{(s.EmbeddingModel is null ? "" : $" ({s.EmbeddingProfile}, {s.EmbeddingModel})")}"));
+            $"{s.Chunker}: {s.Chunks:N0} index entries, {s.Passages:N0} distinct chunks, {s.Tokens:N0} tokens (per chunk {s.MinTokens} / {s.AverageTokens:0} / {s.MaxTokens}), {s.IndexedTokens:N0} tokens indexed, chunking {s.ChunkSeconds:0.00} s, embedding {s.EmbedSeconds:0.00} s{(s.EmbeddingModel is null ? "" : $" ({s.EmbeddingProfile}, {s.EmbeddingModel})")}"));
 
     private static void WriteUsage(IReadOnlyList<UsageLine> usage, TextWriter output)
     {

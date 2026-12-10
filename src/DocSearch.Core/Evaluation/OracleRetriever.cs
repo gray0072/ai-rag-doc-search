@@ -23,7 +23,7 @@ public sealed class OracleRetriever(string name, IReadOnlyList<Chunk> chunks, Ev
             var best = chunks
                 .Where(c => c.Edition == span.Edition)
                 .MaxBy(c => c.Overlap(span.Start, span.End));
-            if (best is not null && best.Overlap(span.Start, span.End) > 0 && hits.All(h => h.Chunk != best))
+            if (best is not null && best.Overlap(span.Start, span.End) > 0 && hits.All(h => h.Chunk.Edition != best.Edition || h.Chunk.Start != best.Start || h.Chunk.End != best.End))
             {
                 hits.Add(new SearchHit(best, 1));
             }

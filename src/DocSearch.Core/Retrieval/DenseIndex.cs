@@ -11,6 +11,7 @@ namespace DocSearch.Core.Retrieval;
 public sealed class DenseIndex
 {
     private readonly float[] _matrix;
+    private readonly bool _collapse;
 
     public DenseIndex(IReadOnlyList<Chunk> chunks, IReadOnlyList<ReadOnlyMemory<float>> vectors)
     {
@@ -22,6 +23,7 @@ public sealed class DenseIndex
         }
 
         Chunks = chunks;
+        _collapse = Ranking.NeedsCollapse(chunks);
         Dimensions = vectors.Count == 0 ? 0 : vectors[0].Length;
         _matrix = new float[chunks.Count * Dimensions];
         for (var i = 0; i < vectors.Count; i++)
@@ -39,7 +41,10 @@ public sealed class DenseIndex
 
     public int Dimensions { get; }
 
-    /// <summary>The <paramref name="k"/> chunks with the highest cosine similarity to <paramref name="query"/>.</summary>
+    /// <summary>
+    /// The <paramref name="k"/> chunks with the highest cosine similarity to <paramref name="query"/>; expanded chunks are
+    /// collapsed (<see cref="Ranking"/>).
+    /// </summary>
     public IReadOnlyList<SearchHit> Search(ReadOnlySpan<float> query, int k)
     {
         if (query.Length != Dimensions)
@@ -55,7 +60,7 @@ public sealed class DenseIndex
             scores[i] = TensorPrimitives.Dot(normalized, _matrix.AsSpan(i * Dimensions, Dimensions));
         }
 
-        return [.. TopK.Select(scores, k).Select(i => new SearchHit(Chunks[i], scores[i]))];
+        return Ranking.Rank(Chunks, scores, k, positiveOnly: false, _collapse);
     }
 
     private static void Normalize(ReadOnlySpan<float> source, Span<float> destination)

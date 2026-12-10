@@ -1,0 +1,6 @@
+{
+  "base": "../baseline.json",
+  "name": "fixed-256-o51",
+  "description": "Fixed windows of 256 tokens, 20% overlap.",
+  "index": { "chunking": { "strategy": "fixed", "size": 256, "overlap": 51 } }
+}
