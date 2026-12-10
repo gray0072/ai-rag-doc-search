@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Corpus model, text utilities and (later) the retrieval pipeline. No provider types (spec 02 §3). -->
+  <!-- Corpus model, text utilities and chunking, retrieval, evaluation metrics. No provider types (spec 02 §3). -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.ML.Tokenizers" />
     <PackageReference Include="Microsoft.ML.Tokenizers.Data.O200kBase" />
+    <PackageReference Include="System.Numerics.Tensors" />
   </ItemGroup>
 
 </Project>

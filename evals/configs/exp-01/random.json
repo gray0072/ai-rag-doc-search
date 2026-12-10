@@ -1,0 +1,6 @@
+{
+  "base": "../baseline.json",
+  "name": "random",
+  "description": "Random chunks: the floor of every metric.",
+  "retrieval": { "mode": "random", "seed": 1 }
+}

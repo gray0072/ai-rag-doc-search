@@ -13,7 +13,7 @@ records; here the source is long continuous text.
 | **Questions** | English, Russian, Swedish; answers in the language of the question, with paragraph citations, or "the book does not say" |
 | **Stack** | .NET 10, Microsoft.Extensions.AI, LM Studio (local) or OpenRouter (cloud), in-memory indexes, a console research lab |
 | **Method** | Golden set with evidence spans, recall at a token budget, LLM judge calibrated against hand labels, dev/test split, bootstrap confidence intervals |
-| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); golden set v1 with 150 questions in en/ru/sv, awaiting the owner's review ([I03](docs/plan/iterations/I03-golden-set.md), [datasets](evals/datasets/README.md)); next: evaluation runner ([I04](docs/plan/iterations/I04-retrieval-eval-baselines.md)) |
+| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); golden set v1 with 150 questions in en/ru/sv, awaiting the owner's review ([I03](docs/plan/iterations/I03-golden-set.md), [datasets](evals/datasets/README.md)); retrieval evaluation runner and the first baselines ([I04](docs/plan/iterations/I04-retrieval-eval-baselines.md), [evaluations](evals/README.md), [findings](docs/research/findings.md)); next: chunking study ([I05](docs/plan/iterations/I05-chunking-study.md)) |
 
 ## Run
 
@@ -30,6 +30,8 @@ dotnet run --project src/DocSearch.Lab -- corpus find "silver shoes"
 dotnet run --project src/DocSearch.Lab -- models list               # what LM Studio and OpenRouter offer
 dotnet run --project src/DocSearch.Lab -- embed "Dorothy" "Дороти"  # vectors and their cosine (cached in .cache/)
 dotnet run --project src/DocSearch.Lab -- chat "Who is Toto?"       # one answer of the default chat profile
+dotnet run --project src/DocSearch.Lab -- search "Who gave the Lion courage?" -c evals/configs/baseline.json
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-01/bm25.json -c evals/configs/exp-01/dense.json
 
 # OpenRouter profiles need a key (stored outside the repository):
 dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab
@@ -40,7 +42,8 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 - [Spec overview](docs/spec/00-overview.md): what and why, how it transfers to documents at work
 - [Research plan](docs/spec/08-research-plan.md): 13 experiments with hypotheses
 - [Roadmap](docs/plan/roadmap.md)
-- [Findings](docs/research/findings.md): what the experiments showed (empty until I04)
+- [Findings](docs/research/findings.md): what the experiments showed
+- [Evaluations](evals/README.md): golden set, configurations, metrics, reports
 
 ## License
 

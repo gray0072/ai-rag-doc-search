@@ -10,4 +10,10 @@ public interface ITokenCounter
     string Name { get; }
 
     int CountTokens(string text);
+
+    /// <summary>
+    /// The character offset where each token of <paramref name="text"/> starts, strictly increasing; the first is 0.
+    /// Fixed-size chunking cuts at these offsets (spec 04 §2, <c>fixed</c>).
+    /// </summary>
+    IReadOnlyList<int> GetTokenStarts(string text);
 }

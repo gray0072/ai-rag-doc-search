@@ -56,3 +56,4 @@ Rules:
 | [S02](sessions/2026-12-09_S02_skeleton-corpus.md) | 2026-12-09 | I01 | Solution skeleton and corpus model |
 | [S03](sessions/2026-12-10_S03_ai-providers-caches.md) | 2026-12-10 | I02 | AI providers, caches, model inventory |
 | [S04](sessions/2026-12-10_S04_golden-set.md) | 2026-12-10 | I03 | Golden set v1 (owner review open) |
+| [S05](sessions/2026-12-10_S05_retrieval-eval-baselines.md) | 2026-12-10 | I04 | Retrieval evaluation runner and baselines |

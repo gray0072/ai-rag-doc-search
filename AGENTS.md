@@ -146,7 +146,14 @@ dotnet run --project src/DocSearch.Lab -- dataset validate [-w] [--require-revie
 dotnet run --project src/DocSearch.Lab -- dataset stats | review | split      # type mix; review sheet; dev/test split
 dotnet run --project src/DocSearch.Lab -- dataset draft -b oz -c 2-6 -p gemma-26b-a4b-qat  # LLM drafts into evals/datasets/drafts
 dotnet run --project src/DocSearch.Lab -- dataset translate -p gemma-26b-a4b-qat [--ids ...]  # fill ru/sv with the glossary
+dotnet run --project src/DocSearch.Lab -- index build -c evals/configs/baseline.json [--set index.chunking.size=256]
+dotnet run --project src/DocSearch.Lab -- search "question" -c evals/configs/baseline.json [-k 5]
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json [-s dev|test|all] [-l en] [-e EXP-02 --label x] [-b a]
+dotnet run --project src/DocSearch.Lab -- eval diff <report.json>#<run> <report.json>#<run> [-m recall@B2000]
+dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30         # answers without retrieval
 ```
+
+Configuration files, metrics and report layout: [evals/README.md](evals/README.md).
 
 AI configuration: `src/DocSearch.Lab/appsettings.json`, section `AI`: providers (`lmstudio`, `openrouter`, `llamacpp`)
 and profiles (chat, embedding, rerank) that name a provider and a model. Candidates and their status:
@@ -168,6 +175,11 @@ Pitfalls:
   in the normalized text (no `_` of emphasis). Drafts and translations of a local model need a reader: see the I03
   result for how they fail.
 - Python scripts that write files on Windows: open them with `newline=""` (or `"\n"`), else text mode writes CRLF.
+- `lab eval retrieval -s test` (or `all`) appends a line to `evals/reports/test-runs.md`, also without `-e`: tune on
+  dev. Tests pass `--reports <temp folder>` so that they never write into the repository.
+- Configuration files are strict: an unknown key is an error. A new option (a chunking strategy, a reranker) is added
+  to `PipelineConfig` and its validation by the iteration that implements it.
+- Report JSON is compact (≈ 0.6 MB for 4 runs × 267 queries): read the `.md`, diff with `lab eval diff`.
 
 ## Git
 

@@ -1,0 +1,12 @@
+{
+  // The current best configuration (research plan, "Method"); experiments override parts of it with "base".
+  "name": "baseline",
+  "description": "fixed-512 + EmbeddingGemma + dense, k = 10: the starting point of the research plan, not measured yet.",
+  "editions": ["oz/en", "alice/en", "jungle-book/en"],
+  "index": {
+    "chunking": { "strategy": "fixed", "size": 512, "overlap": 0 },
+    "headers": "none",
+    "embedding": "embeddinggemma"
+  },
+  "retrieval": { "mode": "dense", "k": 10, "depth": 50 }
+}

@@ -1,0 +1,6 @@
+{
+  "base": "../baseline.json",
+  "name": "oracle",
+  "description": "The chunks that hold the evidence: the ceiling of fixed-512 and a check of the harness (recall@20 must be 1.0).",
+  "retrieval": { "mode": "oracle" }
+}

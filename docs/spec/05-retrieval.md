@@ -31,7 +31,9 @@ Every stage records its scores and timing per question, so reports can show wher
 ## 3. Keyword search (BM25)
 
 - BM25 (`k1`, `b` tunable) over tokens with lower-casing and stemming per language (English Porter/Snowball; Russian and
-  Swedish Snowball for EXP-11). Library or own implementation: decided in I07.
+  Swedish Snowball for EXP-11). Library or own implementation: decided in I07. I04 has an own implementation for the
+  baselines: Okapi BM25 with the Lucene idf, words of letters and digits, possessive `’s` removed, Lucene's 33 English
+  stop words, the original Porter stemmer (`Core/Text/EnglishAnalyzer`, `Core/Retrieval/Bm25Retriever`).
 - Fiction has strong rare words (Kalidah, Hathi, Mock Turtle, Bandar-log) where keywords beat vectors, and paraphrased
   questions ("the cat that disappears leaving its grin") where vectors win. Hybrid should get both; EXP-05 measures it.
 - A Russian or Swedish question against the English text gets nothing from BM25 unless the query is translated first.

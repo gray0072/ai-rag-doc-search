@@ -26,7 +26,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | I01 | [Solution skeleton and corpus model](iterations/I01-skeleton-corpus.md) | — | I00 | 1 | done |
 | I02 | [AI providers, caches, model inventory](iterations/I02-ai-providers-caches.md) | — | I01 | 1 | done |
 | I03 | [Golden set v1](iterations/I03-golden-set.md) | — | I01, I02 | 2 (owner review) | in progress |
-| I04 | [Retrieval evaluation runner and baselines](iterations/I04-retrieval-eval-baselines.md) | EXP-01 | I03 | 1–2 | todo |
+| I04 | [Retrieval evaluation runner and baselines](iterations/I04-retrieval-eval-baselines.md) | EXP-01 | I03 | 1–2 | done |
 | I05 | [Chunking study](iterations/I05-chunking-study.md) | EXP-02, EXP-03 | I04 | 2 | todo |
 | I06 | [Embedding model study](iterations/I06-embedding-study.md) | EXP-04 | I05 | 1–2 | todo |
 | I07 | [Hybrid search, book routing, rerankers](iterations/I07-hybrid-rerank.md) | EXP-05, EXP-06 | I06 | 2 | todo |

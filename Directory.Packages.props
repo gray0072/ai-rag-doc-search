@@ -7,6 +7,8 @@
     <!-- Spec 02 §5: one model-neutral tokenizer (o200k_base) for chunk sizes and budgets. -->
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageVersion Include="Microsoft.ML.Tokenizers.Data.O200kBase" Version="3.0.0" />
+    <!-- Spec 02 §2, I04: exact cosine search in memory (TensorPrimitives); the version Microsoft.Extensions.AI already brings. -->
+    <PackageVersion Include="System.Numerics.Tensors" Version="10.0.13" />
   </ItemGroup>
   <ItemGroup Label="AI">
     <!-- ADR-0001: IChatClient / IEmbeddingGenerator and the OpenAI-compatible adapter (LM Studio, OpenRouter), as in FilmSearch. -->

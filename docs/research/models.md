@@ -98,7 +98,7 @@ invented details (a bicycle, a "happy life"): that is what grounding (I08) is fo
 | `gemma-12b-qat` | `google/gemma-4-12b-qat` | LM Studio | 262144 / **8192** | Q4_0 (QAT) | 9.4 s | 1.0 s | 3.3 s (51 tokens) | 2.1 s | works |
 | `gemma-26b-a4b-qat` | `google/gemma-4-26b-a4b-qat` | LM Studio | 262144 / loaded with 32768 | Q4_0 (QAT), MoE 4B active | — | — | — | — | works; I03 drafting and translation of the golden set: ≈ 17 tokens/s with partial CPU offload (15.6 GB), 40–90 s per chapter |
 | `gpt-oss-20b` | `openai/gpt-oss-20b` | LM Studio | 131072 / 131072 | MXFP4 | 14.7 s | 2.2 s | 2.9 s (71 tokens) | 2.0 s | works; reasoning `Low` (it cannot be switched off; reasoning tokens count as output) |
-| `deepseek-flash` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter | 1048576 | — | — | — | — | — | listed, $0.045 / $0.25 per M; works in FilmSearch |
+| `deepseek-flash` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter | 1048576 | — | — | — | — | — | works (I04: 30 closed-book answers in 24 s, 2.4k input / 0.8k output tokens, $0.0003); $0.045 / $0.25 per M |
 | `claude-haiku` | `anthropic/claude-haiku-5.5` | OpenRouter | 1000000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
 | `gpt-6-luna` | `openai/gpt-6-luna` | OpenRouter | 1050000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
 

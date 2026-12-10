@@ -89,8 +89,8 @@ Computed per question and averaged, per language, per type and per book; answera
 |---|---|
 | `recall@k` | Share of evidence spans covered by the top k chunks (k = 1, 3, 5, 10, 20). |
 | `full@k` | 1 if all evidence spans of the question are covered by the top k, else 0. The honest metric for aggregation and multi-hop. |
-| `recall@B` | Like recall, but the cut is a token budget B (500, 1000, 2000, 4000) instead of k: chunks are taken in rank order while they fit. **The main metric for comparing chunk sizes.** |
-| `MRR` | 1 / rank of the first chunk that covers any evidence. |
+| `recall@B` | Like recall, but the cut is a token budget B (500, 1000, 2000, 4000) instead of k: chunks are taken in rank order while they fit; the first chunk that does not fit ends the list (a budget smaller than one chunk retrieves nothing). **The main metric for comparing chunk sizes.** |
+| `MRR` | 1 / rank of the first chunk that covers any evidence within the retrieved list (`retrieval.depth`, 50); 0 if none. |
 | `tokens@k` | Average tokens in the top k: the cost side of recall. |
 | `evidence density` | Evidence characters / retrieved characters at budget B: how much of the context is useful. |
 | `latency` | Per stage, median and p95. |
@@ -122,7 +122,9 @@ Computed per question and averaged, per language, per type and per book; answera
   "worse" or "no difference".
 - With ~90 test questions per language, differences of a few points are usually noise. The reports say so.
 - Tuning is done on `dev`; the final row of every experiment is the chosen configuration on `test`. Looking at `test`
-  results to choose parameters is not allowed (it is logged when a run on `test` happens).
+  results to choose parameters is not allowed (every run on `test` is logged in `evals/reports/test-runs.md`).
+- Aggregation: a question's language variants are averaged first, so the bootstrap unit is the question, also when
+  the three languages are reported together.
 
 ## 7. Reports
 
@@ -133,6 +135,8 @@ Computed per question and averaged, per language, per type and per book; answera
 - Breakdowns: per language, per type, per book.
 - Failures: the 10 questions with the largest loss against the baseline, with the retrieved chunks.
 - Conclusion: two or three sentences, also copied into [docs/research/findings.md](../research/findings.md).
+- The JSON file holds the header, the effective configurations, the cost of each index and every query with its
+  metrics and top-10 chunk ids, so `lab eval diff` can compare runs of different reports without re-running them.
 
 ---
 

@@ -11,3 +11,4 @@
 | [Models](research/models.md) | Candidate models, their exact ids and status on the owner's machine |
 | [Prompt history](prompts/README.md) | Every prompt of the owner, one file per session |
 | [Corpus](../data/books/README.md) | The books, their editions and sources |
+| [Evaluations](../evals/README.md) | Golden set, configuration files, how to run an evaluation, metrics, reports |

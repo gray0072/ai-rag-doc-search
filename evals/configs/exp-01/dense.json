@@ -1,0 +1,5 @@
+{
+  "base": "../baseline.json",
+  "name": "dense",
+  "description": "Dense retrieval with EmbeddingGemma over fixed-512 chunks: the baseline."
+}
