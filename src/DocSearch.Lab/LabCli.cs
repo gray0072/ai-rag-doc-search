@@ -3,12 +3,14 @@ using DocSearch.Core.Corpus;
 using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Corpus;
+using DocSearch.Lab.Dataset;
 
 namespace DocSearch.Lab;
 
 /// <summary>
 /// The command tree of the lab: <c>lab corpus stats|show|find</c>, <c>lab models list</c>, <c>lab embed</c>,
-/// <c>lab chat</c>, <c>lab cache stats</c>; index, ask and eval come in later iterations.
+/// <c>lab chat</c>, <c>lab cache stats</c>, <c>lab dataset validate|stats|split|review|draft|translate</c>; index, ask
+/// and eval come in later iterations.
 /// </summary>
 public static class LabCli
 {
@@ -26,6 +28,7 @@ public static class LabCli
         var root = new RootCommand("DocSearch research lab: RAG experiments over three public-domain books.");
         root.Options.Add(books);
         root.Subcommands.Add(CreateCorpusCommand(books, output, error));
+        root.Subcommands.Add(DatasetCommands.Create(books, ai ?? LabAi.Open, output, error));
         foreach (var command in AiCommands.Create(ai ?? LabAi.Open, output, error))
         {
             root.Subcommands.Add(command);

@@ -57,8 +57,9 @@ Types are labels for analysis; every metric is reported per type.
 
 ### How the set is made (I03)
 
-1. An LLM drafts candidate questions per chapter with answer and quotes (prompt in `evals/datasets/prompts/`).
-2. The validator rejects drafts whose quotes do not occur exactly once.
+1. An LLM drafts candidate questions per chapter with answer and quotes (`lab dataset draft`, prompt
+   `src/DocSearch.AI/Prompts/dataset-draft.vN.md`, as every prompt of the project).
+2. The validator rejects drafts whose quotes do not occur exactly once (`lab dataset validate`, also a unit test).
 3. **The owner reviews every question** with the book open: keeps, edits or drops it, and writes the unanswerable and
    cross-book questions by hand (an LLM is bad at both).
 4. An LLM translates the questions to ru and sv; the owner reviews them.

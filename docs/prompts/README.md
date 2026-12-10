@@ -55,3 +55,4 @@ Rules:
 | [S01](sessions/2026-12-09_S01_preparation.md) | 2026-12-09 | I00 | Idea, spec, research plan, corpus, repository |
 | [S02](sessions/2026-12-09_S02_skeleton-corpus.md) | 2026-12-09 | I01 | Solution skeleton and corpus model |
 | [S03](sessions/2026-12-10_S03_ai-providers-caches.md) | 2026-12-10 | I02 | AI providers, caches, model inventory |
+| [S04](sessions/2026-12-10_S04_golden-set.md) | 2026-12-10 | I03 | Golden set v1 (owner review open) |

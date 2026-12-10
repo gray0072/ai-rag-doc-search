@@ -14,3 +14,5 @@ version; old versions stay, so a report can be reproduced with the prompt it use
 | Prompt | Used by | Versions |
 |---|---|---|
 | `lab-chat` | `lab chat` (I02): system prompt of the smoke check of a chat profile | v1 |
+| `dataset-draft` | `lab dataset draft` (I03): candidate golden questions of one chapter with answer and exact quotes | v1 (examples in the prompt were copied by the model), v2 |
+| `dataset-translate` | `lab dataset translate` (I03): ru and sv variants of golden questions with the book's name glossary | v1 |

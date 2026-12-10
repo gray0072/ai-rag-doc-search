@@ -96,12 +96,16 @@ invented details (a bicycle, a "happy life"): that is what grounding (I08) is fo
 |---|---|---|---|---|---:|---:|---:|---:|---|
 | `gemma-e4b` | `google/gemma-4-e4b` | LM Studio | 131072 / 32000 | Q4_K_M | 7.3 s | 0.8 s | 1.1 s (39 tokens) | 0.7 s | works |
 | `gemma-12b-qat` | `google/gemma-4-12b-qat` | LM Studio | 262144 / **8192** | Q4_0 (QAT) | 9.4 s | 1.0 s | 3.3 s (51 tokens) | 2.1 s | works |
+| `gemma-26b-a4b-qat` | `google/gemma-4-26b-a4b-qat` | LM Studio | 262144 / loaded with 32768 | Q4_0 (QAT), MoE 4B active | — | — | — | — | works; I03 drafting and translation of the golden set: ≈ 17 tokens/s with partial CPU offload (15.6 GB), 40–90 s per chapter |
 | `gpt-oss-20b` | `openai/gpt-oss-20b` | LM Studio | 131072 / 131072 | MXFP4 | 14.7 s | 2.2 s | 2.9 s (71 tokens) | 2.0 s | works; reasoning `Low` (it cannot be switched off; reasoning tokens count as output) |
 | `deepseek-flash` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter | 1048576 | — | — | — | — | — | listed, $0.045 / $0.25 per M; works in FilmSearch |
 | `claude-haiku` | `anthropic/claude-haiku-5.5` | OpenRouter | 1000000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
 | `gpt-6-luna` | `openai/gpt-6-luna` | OpenRouter | 1050000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
 
 Notes:
+- **I03 comparison** (drafting golden questions, one Oz chapter, prompt `dataset-draft.v1`): `gemma-12b-qat` 5 of 6
+  drafts with exact quotes, a retry, 75 s; `gemma-26b-a4b-qat` 6 of 6, one call, 40 s. The 26B MoE model is as fast as
+  the 12B dense one on this GPU and was used for the golden set.
 - **Loaded context.** LM Studio loads `gemma-4-12b-qat` with 8192 tokens by default: too small for long-context runs
   (I10) and tight for RAG prompts with a 4k budget plus parallel slots. Load with `lms load <model> -c 32768` (and
   `--parallel N` for parallel runs: the slots share one KV cache).

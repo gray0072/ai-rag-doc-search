@@ -19,6 +19,9 @@ internal sealed class FakeOpenAIProvider
 
     public string ChatAnswer { get; set; } = "Dorothy is a girl from Kansas.";
 
+    /// <summary>Answers of the next chat calls, in order; <see cref="ChatAnswer"/> when it is empty.</summary>
+    public ConcurrentQueue<string> ChatAnswers { get; } = new();
+
     public string ModelList { get; set; } = """{"object":"list","data":[{"id":"fake-embed","type":"embeddings","state":"loaded","max_context_length":2048},{"id":"fake-chat","type":"llm"}]}""";
 
     /// <summary>Status codes returned (in order) before the provider starts answering.</summary>
@@ -93,7 +96,7 @@ internal sealed class FakeOpenAIProvider
                 ["choices"] = new JsonArray(new JsonObject
                 {
                     ["index"] = 0,
-                    ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = ChatAnswer },
+                    ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = ChatAnswers.TryDequeue(out var next) ? next : ChatAnswer },
                     ["finish_reason"] = "stop",
                 }),
                 ["usage"] = new JsonObject { ["prompt_tokens"] = 40, ["completion_tokens"] = 10, ["total_tokens"] = 50 },

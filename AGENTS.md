@@ -142,6 +142,10 @@ dotnet run --project src/DocSearch.Lab -- models list [-p lmstudio] [-f embed]  
 dotnet run --project src/DocSearch.Lab -- embed "text" ["text2" ...] [-p bge-m3] [--query]  # vectors, cosine to the first, usage
 dotnet run --project src/DocSearch.Lab -- chat "question" [-p gemma-12b-qat] [--cache true]   # one answer with the lab-chat prompt
 dotnet run --project src/DocSearch.Lab -- cache stats                         # entries of .cache/ai-cache.db per kind and model
+dotnet run --project src/DocSearch.Lab -- dataset validate [-w] [--require-reviewed]  # golden set against the corpus (FR-E1)
+dotnet run --project src/DocSearch.Lab -- dataset stats | review | split      # type mix; review sheet; dev/test split
+dotnet run --project src/DocSearch.Lab -- dataset draft -b oz -c 2-6 -p gemma-26b-a4b-qat  # LLM drafts into evals/datasets/drafts
+dotnet run --project src/DocSearch.Lab -- dataset translate -p gemma-26b-a4b-qat [--ids ...]  # fill ru/sv with the glossary
 ```
 
 AI configuration: `src/DocSearch.Lab/appsettings.json`, section `AI`: providers (`lmstudio`, `openrouter`, `llamacpp`)
@@ -158,6 +162,12 @@ Pitfalls:
   are tested through `LabCli.Create(output, error, ai)` with a `LabAiFactory` over it and a temp cache file.
 - The configuration binder appends to a list that already has items: list options default to empty and fall back in
   code (`ProviderOptions.ModelsPaths`).
+- A running `lab` process (a long `dataset draft`) locks `src/DocSearch.Lab/bin`: build and test meanwhile with
+  `dotnet test --artifacts-path .cache/artifacts`.
+- Golden questions: `lab dataset validate -w` after every edit of `golden.jsonl` or of a book file; quotes are matched
+  in the normalized text (no `_` of emphasis). Drafts and translations of a local model need a reader: see the I03
+  result for how they fail.
+- Python scripts that write files on Windows: open them with `newline=""` (or `"\n"`), else text mode writes CRLF.
 
 ## Git
 
