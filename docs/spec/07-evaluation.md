@@ -109,11 +109,18 @@ Computed per question and averaged, per language, per type and per book; answera
 
 ### Judge
 
-- A strong cloud model of another family than the answer model under test, given by profile; prompts versioned
-  (`judge-correctness.vN.md`, `judge-faithfulness.vN.md`); temperature 0; structured output.
-- **Calibration** (I08): the owner labels 40 answers by hand; the report gives agreement with the judge (Cohen's kappa
-  for correctness, accuracy for faithfulness). A judge with low agreement is not used for conclusions.
-- Answers are cached (opt-in), so a new judge can re-score old answers.
+- A cloud model of another family than the answer model under test, given by profile (`-j`); prompts versioned
+  (`judge-correctness.vN.md`, `judge-faithfulness.vN.md`); temperature 0; structured output. The judge sees the
+  question, the reference and the answer for correctness, and the passages the model saw for faithfulness; it is not
+  called for refused answers (a refusal of an answerable question counts as correctness 0) or for closed-book
+  faithfulness (no passages).
+- **Calibration** (I08): 40 answers drawn from several runs (`lab eval labels`, one per question, models mixed,
+  refusals excluded) are labeled by hand in `evals/datasets/answer-labels.jsonl`; `lab eval judge-agreement` reports
+  Cohen's kappa and exact agreement for correctness and accuracy for faithfulness (kappa only when the labels have both
+  classes). A judge with correctness kappa below 0.6 is not used for conclusions.
+- Default judge since I08: `claude-haiku` (kappa 0.84, $0.02 per 40 answers; `claude-sonnet` 0.89 at 20× the price,
+  `deepseek-flash` 0.77, `gpt-6-luna` 0.61). Answers of `claude-haiku` are judged by `deepseek-flash`.
+- Answers and verdicts are cached chat responses, so a new judge can re-score old answers without new answer calls.
 
 ## 6. Statistics
 

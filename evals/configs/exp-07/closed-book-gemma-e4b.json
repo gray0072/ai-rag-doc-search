@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "name": "closed-book-gemma-e4b",
+  "description": "Closed-book baseline: Gemma 4 E4B (LM Studio) answers from memory, no passages.",
+  "answer": {
+    "method": "closed-book",
+    "profile": "gemma-e4b"
+  }
+}

@@ -13,14 +13,14 @@ records; here the source is long continuous text.
 | **Questions** | English, Russian, Swedish; answers in the language of the question, with paragraph citations, or "the book does not say" |
 | **Stack** | .NET 10, Microsoft.Extensions.AI, LM Studio (local) or OpenRouter (cloud), in-memory indexes, a console research lab |
 | **Method** | Golden set with evidence spans, recall at a token budget, LLM judge calibrated against hand labels, dev/test split, bootstrap confidence intervals |
-| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); golden set v1 with 150 questions in en/ru/sv, awaiting the owner's review ([I03](docs/plan/iterations/I03-golden-set.md), [datasets](evals/datasets/README.md)); retrieval evaluation runner and the first baselines ([I04](docs/plan/iterations/I04-retrieval-eval-baselines.md), [evaluations](evals/README.md), [findings](docs/research/findings.md)); chunking study: seven strategies measured, default `paragraph-pack` 256 ([I05](docs/plan/iterations/I05-chunking-study.md)); embedding study: eleven models, prefixes and Matryoshka dimensions measured, baseline now Gemini embedding via OpenRouter ([I06](docs/plan/iterations/I06-embedding-study.md)); hybrid search, book routing and rerankers: the baseline now reranks the top 20 with an LLM (DeepSeek via OpenRouter), hybrid and routing add nothing ([I07](docs/plan/iterations/I07-hybrid-rerank.md)); next: grounded answers ([I08](docs/plan/iterations/I08-grounded-answers.md)) |
+| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); golden set v1 with 150 questions in en/ru/sv, awaiting the owner's review ([I03](docs/plan/iterations/I03-golden-set.md), [datasets](evals/datasets/README.md)); retrieval evaluation runner and the first baselines ([I04](docs/plan/iterations/I04-retrieval-eval-baselines.md), [evaluations](evals/README.md), [findings](docs/research/findings.md)); chunking study: seven strategies measured, default `paragraph-pack` 256 ([I05](docs/plan/iterations/I05-chunking-study.md)); embedding study: eleven models, prefixes and Matryoshka dimensions measured, baseline now Gemini embedding via OpenRouter ([I06](docs/plan/iterations/I06-embedding-study.md)); hybrid search, book routing and rerankers: the baseline now reranks the top 20 with an LLM (DeepSeek via OpenRouter), hybrid and routing add nothing ([I07](docs/plan/iterations/I07-hybrid-rerank.md)); grounded answers with citations and refusals, a judge calibrated on hand labels, answer model DeepSeek via OpenRouter (local: Gemma 4 12B) ([I08](docs/plan/iterations/I08-grounded-answers.md)); next: enrichment and query transformations ([I09](docs/plan/iterations/I09-enrichment-query.md)), RAG versus long context ([I10](docs/plan/iterations/I10-rag-vs-long-context.md)), cross-lingual retrieval ([I11](docs/plan/iterations/I11-cross-lingual.md)) |
 
 ## Run
 
 Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). AI commands need
 [LM Studio](https://lmstudio.ai) with the server on (`lms server start`) and the model loaded
 (`lms load google/gemma-4-e4b`, `lms load text-embedding-embeddinggemma-300m`), or an OpenRouter key for the cloud
-profiles. The baseline configuration embeds with Gemini and reranks with DeepSeek through OpenRouter (texts and
+profiles. The baseline configuration embeds with Gemini, reranks and answers with DeepSeek through OpenRouter (texts and
 questions not yet cached need the key); the EXP-01..03 configurations use EmbeddingGemma locally. Local rerankers
 (EXP-06) run in llama.cpp's `llama-server` (see AGENTS.md). Profiles and models: [docs/research/models.md](docs/research/models.md).
 
@@ -33,7 +33,9 @@ dotnet run --project src/DocSearch.Lab -- models list               # what LM St
 dotnet run --project src/DocSearch.Lab -- embed "Dorothy" "Дороти"  # vectors and their cosine (cached in .cache/)
 dotnet run --project src/DocSearch.Lab -- chat "Who is Toto?"       # one answer of the default chat profile
 dotnet run --project src/DocSearch.Lab -- search "Who gave the Lion courage?" -c evals/configs/baseline.json
+dotnet run --project src/DocSearch.Lab -- ask "Who gave the Lion courage?"                  # answer with citations
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-01/bm25.json -c evals/configs/exp-01/dense.json
+dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/baseline.json -s dev     # judged answers (costs cents)
 
 # OpenRouter profiles need a key (stored outside the repository):
 dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab

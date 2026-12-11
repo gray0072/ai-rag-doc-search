@@ -1,0 +1,8 @@
+{
+  "base": "base.json",
+  "name": "gemma-e4b",
+  "description": "RAG answer by Gemma 4 E4B (LM Studio), 2000-token context in rank order.",
+  "answer": {
+    "profile": "gemma-e4b"
+  }
+}

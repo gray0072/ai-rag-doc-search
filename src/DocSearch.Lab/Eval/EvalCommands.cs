@@ -30,6 +30,7 @@ public static partial class EvalCommands
         yield return ChunkCommands.Create(books, ai, output, error);
         yield return CreateSearchCommand(books, ai, output, error, timeProvider);
         yield return CreateEvalCommand(books, ai, output, error, timeProvider);
+        yield return AnswerCommands.CreateAskCommand(books, ai, output, error, timeProvider);
     }
 
     private static Option<string[]> SetOption() => new("--set")
@@ -127,6 +128,10 @@ public static partial class EvalCommands
         eval.Subcommands.Add(CreateRetrievalCommand(books, file, reports, ai, output, error, timeProvider));
         eval.Subcommands.Add(CreateDiffCommand(output, error));
         eval.Subcommands.Add(ClosedBook.CreateCommand(books, file, reports, ai, output, error, timeProvider));
+        foreach (var command in AnswerCommands.CreateEvalCommands(books, file, reports, ai, output, error, timeProvider))
+        {
+            eval.Subcommands.Add(command);
+        }
         return eval;
     }
 
@@ -228,7 +233,7 @@ public static partial class EvalCommands
             var folder = r.GetValue(reports) ?? Path.Combine(root, "evals", "reports");
             if (splitName != Splits.Dev)
             {
-                await LogTestRunAsync(folder, report, ct).ConfigureAwait(false);
+                await LogTestRunAsync(folder, report.Date, report.Commit, report.Experiment, report.Split, report.Runs.Select(r => r.Name), ct).ConfigureAwait(false);
             }
 
             if (r.GetValue(experiment) is { } exp)
@@ -374,18 +379,18 @@ public static partial class EvalCommands
     ];
 
     /// <summary>Spec 07 §6: every run on the test split is logged, so that choosing parameters on test would show.</summary>
-    private static async Task LogTestRunAsync(string folder, RetrievalReport report, CancellationToken ct)
+    internal static async Task LogTestRunAsync(string folder, string date, string commit, string experiment, string split, IEnumerable<string> runs, CancellationToken ct)
     {
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, "test-runs.md");
         var builder = new StringBuilder();
         if (!File.Exists(path))
         {
-            builder.Append("# Runs on the test split\n\nWritten by `lab eval retrieval` for every run with `--split test` or `all` (spec 07 §6).\n\n");
+            builder.Append("# Runs on the test split\n\nWritten by `lab eval retrieval` and `lab eval answers` for every run with `--split test` or `all` (spec 07 §6).\n\n");
             builder.Append("| Date | Commit | Experiment | Split | Runs |\n|---|---|---|---|---|\n");
         }
 
-        builder.Append(Invariant($"| {report.Date} | `{report.Commit}` | {report.Experiment} | {report.Split} | {string.Join(", ", report.Runs.Select(r => $"`{r.Name}`"))} |\n"));
+        builder.Append(Invariant($"| {date} | `{commit}` | {experiment} | {split} | {string.Join(", ", runs.Select(r => $"`{r}`"))} |\n"));
         await File.AppendAllTextAsync(path, builder.ToString(), new UTF8Encoding(false), ct).ConfigureAwait(false);
     }
 
@@ -407,7 +412,7 @@ public static partial class EvalCommands
     }
 
     /// <summary>The <c>**Version: v1**</c> line of the README next to the golden set, or <c>unknown</c>.</summary>
-    private static async Task<string> ReadDatasetVersionAsync(string goldenPath, CancellationToken ct)
+    internal static async Task<string> ReadDatasetVersionAsync(string goldenPath, CancellationToken ct)
     {
         var readme = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(goldenPath))!, "README.md");
         if (!File.Exists(readme))

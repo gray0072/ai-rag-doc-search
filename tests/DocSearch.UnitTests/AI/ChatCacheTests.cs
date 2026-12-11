@@ -35,6 +35,36 @@ public sealed class ChatCacheTests
     }
 
     [Fact]
+    public async Task Extra_body_fields_are_sent_and_are_part_of_the_cache_key()
+    {
+        var fake = new FakeOpenAIProvider();
+        using var cache = SqliteAiCache.Open(":memory:");
+        var options = TestAi.Options();
+        options.ChatProfiles["plain"] = new DocSearch.AI.Providers.ChatProfileOptions { Provider = "local", Model = "fake-chat", Temperature = 0, CacheResponses = true };
+        options.ChatProfiles["no-thinking"] = new DocSearch.AI.Providers.ChatProfileOptions
+        {
+            Provider = "local",
+            Model = "fake-chat",
+            Temperature = 0,
+            CacheResponses = true,
+            ExtraBody = { ["reasoning"] = """{ "effort": "none" }""" },
+        };
+        using var providers = TestAi.Providers(fake, cache, options);
+
+        await providers.CreateChatClient("plain").GetResponseAsync(Messages("Who is Dorothy?"), cancellationToken: Ct);
+        fake.Requests.Last().Body.ShouldNotContain("reasoning");
+        var response = await providers.CreateChatClient("no-thinking").GetResponseAsync(Messages("Who is Dorothy?"), cancellationToken: Ct);
+
+        response.IsFromCache().ShouldBeFalse();
+        fake.Count("/chat/completions").ShouldBe(2);
+        fake.Requests.Last().Body.ShouldContain("\"reasoning\":{\"effort\":\"none\"}");
+        fake.Requests.Last().Body.ShouldContain("\"messages\":");
+
+        options.ChatProfiles["bad"] = new DocSearch.AI.Providers.ChatProfileOptions { Provider = "local", Model = "fake-chat", ExtraBody = { ["reasoning"] = "{ effort" } };
+        Should.Throw<InvalidOperationException>(() => TestAi.Providers(fake, cache, options)).Message.ShouldContain("AI:ChatProfiles:bad:ExtraBody:reasoning must be JSON text");
+    }
+
+    [Fact]
     public async Task Another_question_or_temperature_is_another_entry()
     {
         var fake = new FakeOpenAIProvider();

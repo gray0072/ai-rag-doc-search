@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "name": "gemma-e4b-book-order",
+  "description": "RAG answer by Gemma 4 E4B (LM Studio), passages in the order of the book instead of rank.",
+  "answer": {
+    "profile": "gemma-e4b",
+    "order": "book"
+  }
+}

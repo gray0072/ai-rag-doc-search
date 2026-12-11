@@ -1,6 +1,6 @@
 # Runs on the test split
 
-Written by `lab eval retrieval` for every run with `--split test` or `all` (spec 07 §6).
+Written by `lab eval retrieval` and `lab eval answers` for every run with `--split test` or `all` (spec 07 §6).
 
 | Date | Commit | Experiment | Split | Runs |
 |---|---|---|---|---|
@@ -11,3 +11,5 @@ Written by `lab eval retrieval` for every run with `--split test` or `all` (spec
 | 2026-12-10 | `35f7a14+dirty` | EXP-03 | test | `fixed-512`, `fixed-128`, `fixed-256-o51`, `paragraph-pack-128`, `paragraph-pack-256`, `paragraph-pack-256-o1`, `parent-child-128-256` |
 | 2026-12-11 | `2e2873d+dirty` | EXP-04 | test | `embeddinggemma`, `nomic`, `qwen3-emb-0.6b`, `qwen3-emb-4b`, `qwen3-emb-8b`, `qwen3-emb-8b-no-prefixes`, `bge-m3`, `e5-instruct`, `openai-3-small`, `openai-3-large`, `gemini-embedding`, `gemini-embedding-768`, `qwen3-emb-8b-cloud` |
 | 2026-12-11 | `7488af1+dirty` | EXP-06 | test | `none`, `llm-deepseek-flash-20`, `qwen3-reranker-8b-cloud-20`, `hybrid-weighted-w0.7`, `books-router-deepseek` |
+| 2026-12-11 | `88d2470+dirty` | EXP-07 | test | `deepseek-flash-b4000`, `deepseek-flash`, `closed-book-deepseek-flash` |
+| 2026-12-11 | `88d2470+dirty` | EXP-07 | test | `gemma-12b-qat`, `closed-book-gemma-12b-qat` |

@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "name": "closed-book-claude-haiku",
+  "description": "Closed-book baseline: Claude Haiku 5.5 (OpenRouter) answers from memory, no passages.",
+  "answer": {
+    "method": "closed-book",
+    "profile": "claude-haiku"
+  }
+}

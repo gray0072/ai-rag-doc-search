@@ -60,3 +60,4 @@ Rules:
 | [S06](sessions/2026-12-10_S06_chunking-study.md) | 2026-12-10 | I05 | Chunking study |
 | [S07](sessions/2026-12-11_S07_embedding-study.md) | 2026-12-11 | I06 | Embedding model study |
 | [S08](sessions/2026-12-11_S08_hybrid-rerank.md) | 2026-12-11 | I07 | Hybrid search, book routing, rerankers |
+| [S09](sessions/2026-12-11_S09_grounded-answers.md) | 2026-12-11 | I08 | Grounded answers and answer evaluation |

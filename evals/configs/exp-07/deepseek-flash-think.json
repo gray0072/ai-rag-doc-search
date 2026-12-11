@@ -1,0 +1,8 @@
+{
+  "base": "base.json",
+  "name": "deepseek-flash-think",
+  "description": "RAG answer by DeepSeek V4.1 Flash with reasoning (effort medium).",
+  "answer": {
+    "profile": "deepseek-flash-think"
+  }
+}

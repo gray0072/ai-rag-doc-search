@@ -1,0 +1,12 @@
+{
+  "base": "base.json",
+  "name": "deepseek-flash-b4000",
+  "description": "RAG answer by DeepSeek V4.1 Flash (OpenRouter) with a 4000-token context (top 20 chunks).",
+  "retrieval": {
+    "k": 20
+  },
+  "answer": {
+    "profile": "deepseek-flash",
+    "contextBudget": 4000
+  }
+}

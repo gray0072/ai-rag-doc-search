@@ -1,0 +1,12 @@
+{
+  "base": "base.json",
+  "name": "gemma-e4b-b4000",
+  "description": "RAG answer by Gemma 4 E4B (LM Studio) with a 4000-token context (top 20 chunks).",
+  "retrieval": {
+    "k": 20
+  },
+  "answer": {
+    "profile": "gemma-e4b",
+    "contextBudget": 4000
+  }
+}

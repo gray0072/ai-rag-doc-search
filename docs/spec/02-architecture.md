@@ -96,7 +96,7 @@ Microsoft.Extensions.AI abstractions. Provider details (endpoints, model ids, re
     "embedding": "embeddinggemma"        // embedding profile name
   },
   "retrieval": { "mode": "dense", "k": 20, "tokenBudget": 2000, "bookFilter": "none", "reranker": null },
-  "answer": { "chat": "gemma-e4b", "prompt": "answer.v1", "contextBudget": 2000 }
+  "answer": { "method": "rag", "profile": "deepseek-flash", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank" }
 }
 ```
 
@@ -106,8 +106,10 @@ are errors, so a typo never falls back to a default silently. I04 has `editions`
 `seed`); I05 adds every strategy of [04 §2](04-chunking.md#2-strategies) with its own parameters. A chunking object
 with another `strategy` replaces the base object instead of being merged into it, and a parameter of another strategy
 is an error. I06 adds `index.dimensions` (Matryoshka truncation, only for profiles marked `Matryoshka`) and
-`index.prefixes` (false embeds texts without the profile's prefixes). The reference is
-[evals/README.md](../../evals/README.md).
+`index.prefixes` (false embeds texts without the profile's prefixes). I07 adds `retrieval.fusion`, `retrieval.books`
+and `retrieval.rerank`. I08 adds `answer`: `method` `rag` (the top `retrieval.k` chunks cut at `contextBudget`
+tokens, in `order` rank or book) or `closed-book` (no passages), the chat `profile` and the `prompt`; an answer object
+with another `method` replaces the base object. The reference is [evals/README.md](../../evals/README.md).
 
 ## 5. Tokens
 

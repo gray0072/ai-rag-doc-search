@@ -88,8 +88,10 @@ public sealed class AiProviders : IDisposable
 
         if (cacheResponses ?? profile.CacheResponses)
         {
+            // Extra body fields change the output: they are part of the key (profiles without them keep their old keys).
+            var keyEndpoint = profile.ExtraBody.Count == 0 ? endpoint : $"{endpoint} {JsonBodyPatchHandler.Describe(profile.ExtraBody)}";
             builder.Use(inner => new ResponseCachingChatClient(
-                inner, _cache, profileName, endpoint, profile.Model, Ledger, _loggerFactory.CreateLogger<ResponseCachingChatClient>(), readCache));
+                inner, _cache, profileName, keyEndpoint, profile.Model, Ledger, _loggerFactory.CreateLogger<ResponseCachingChatClient>(), readCache));
         }
 
         return builder
@@ -192,7 +194,7 @@ public sealed class AiProviders : IDisposable
         var clientOptions = new OpenAIClientOptions
         {
             Endpoint = new Uri(NormalizeEndpoint(provider.Endpoint)),
-            Transport = new HttpClientPipelineTransport(CreateHttpClient(providerName, provider, timeout)),
+            Transport = new HttpClientPipelineTransport(CreateHttpClient(providerName, provider, timeout, (profile as ChatProfileOptions)?.ExtraBody)),
             // Retries are in TransientRetryHandler, which knows which failures are safe to retry.
             RetryPolicy = new ClientRetryPolicy(0),
             NetworkTimeout = timeout + SdkTimeoutMargin,
@@ -201,9 +203,9 @@ public sealed class AiProviders : IDisposable
         return new OpenAIClient(new ApiKeyCredential(string.IsNullOrWhiteSpace(provider.ApiKey) ? "unused" : provider.ApiKey), clientOptions);
     }
 
-    private HttpClient CreateHttpClient(string providerName, ProviderOptions provider, TimeSpan timeout)
+    private HttpClient CreateHttpClient(string providerName, ProviderOptions provider, TimeSpan timeout, IReadOnlyDictionary<string, string>? extraBody = null)
     {
-        var handler = new TransientRetryHandler(provider, providerName, timeout, _timeProvider, _loggerFactory.CreateLogger<TransientRetryHandler>())
+        HttpMessageHandler handler = new TransientRetryHandler(provider, providerName, timeout, _timeProvider, _loggerFactory.CreateLogger<TransientRetryHandler>())
         {
             InnerHandler = _transport?.Invoke() ?? new SocketsHttpHandler
             {
@@ -212,6 +214,11 @@ public sealed class AiProviders : IDisposable
                 UseProxy = !new Uri(provider.Endpoint).IsLoopback,
             },
         };
+        if (extraBody is { Count: > 0 })
+        {
+            handler = new JsonBodyPatchHandler(extraBody) { InnerHandler = handler };
+        }
+
         var client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _httpClients.Add(client);
         return client;

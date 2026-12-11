@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "name": "closed-book-deepseek-flash",
+  "description": "Closed-book baseline: DeepSeek V4.1 Flash (OpenRouter) answers from memory, no passages.",
+  "answer": {
+    "method": "closed-book",
+    "profile": "deepseek-flash"
+  }
+}

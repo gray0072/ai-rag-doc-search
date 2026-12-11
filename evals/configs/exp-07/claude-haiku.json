@@ -1,0 +1,8 @@
+{
+  "base": "base.json",
+  "name": "claude-haiku",
+  "description": "RAG answer by Claude Haiku 5.5 (OpenRouter), 2000-token context in rank order.",
+  "answer": {
+    "profile": "claude-haiku"
+  }
+}

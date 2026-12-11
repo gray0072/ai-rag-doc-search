@@ -1,0 +1,8 @@
+{
+  // EXP-07: answers on top of the I07 baseline retrieval (paragraph-pack 256 + Gemini + DeepSeek listwise rerank of
+  // the top 20); the runs vary the answer model, the context budget, the passage order and closed-book mode.
+  "base": "../baseline.json",
+  "name": "exp-07-base",
+  "retrieval": { "k": 10, "rerank": { "method": "llm", "profile": "deepseek-flash", "depth": 20, "prompt": "rerank-listwise.v1" } },
+  "answer": { "method": "rag", "profile": "deepseek-flash", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank" }
+}

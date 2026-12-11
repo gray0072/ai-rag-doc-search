@@ -19,3 +19,7 @@ version; old versions stay, so a report can be reproduced with the prompt it use
 | `closed-book` | `lab eval closed-book` (I04, EXP-01): answer a question about a named book from memory, without retrieval | v1 |
 | `book-router` | `retrieval.books.filter: router` (I07, EXP-05): name the book a question is about, or `all` | v1 |
 | `rerank-listwise` | `retrieval.rerank.method: llm` (I07, EXP-06): order numbered passages by usefulness for a question | v1 |
+| `answer` | `answer.method: rag` (I08, EXP-07): a grounded answer from numbered passages, each sentence citing its paragraph ids; refusal (`answerable: false`) when the passages do not answer or contradict the question's premise | v1 |
+| `answer-closed-book` | `answer.method: closed-book` (I08, EXP-07): the same JSON answer from memory, without passages (the baseline of spec 06 §3) | v1 |
+| `judge-correctness` | `lab eval answers` (I08): grade an answer against the reference answer, 0 / 1 / 2, reason first | v1 |
+| `judge-faithfulness` | `lab eval answers` (I08): split an answer into claims and check each against the passages it was written from | v1 |

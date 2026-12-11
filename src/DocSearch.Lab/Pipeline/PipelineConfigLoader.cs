@@ -6,7 +6,7 @@ namespace DocSearch.Lab.Pipeline;
 /// <summary>
 /// Loads a configuration file (spec 02 §4). A file may name a <c>base</c> file (relative to itself); its values are
 /// merged over the base, objects key by key, other values replaced; an object with another <c>strategy</c> (chunking),
-/// <c>method</c> (fusion, rerank) or <c>filter</c> (books) replaces the base object. Then each <c>--set path=value</c> override is
+/// <c>method</c> (fusion, rerank, answer) or <c>filter</c> (books) replaces the base object. Then each <c>--set path=value</c> override is
 /// applied (<c>retrieval.k=8</c>, <c>index.chunking.size=256</c>; the value is JSON if it parses, else a string), and
 /// the name gets the overrides appended so two runs never share a name. Unknown keys are errors, so a typo cannot
 /// silently fall back to a default.
@@ -53,7 +53,12 @@ public static class PipelineConfigLoader
             Books = config.Retrieval.Books is { Filter: not BookFilters.None } books ? BookFilters.WithDefaults(books) : null,
             Rerank = config.Retrieval.Rerank is { Method: not RerankMethods.None } rerank ? RerankMethods.WithDefaults(rerank) : null,
         };
-        return config with { Index = config.Index with { Chunking = ChunkingStrategies.WithDefaults(config.Index.Chunking) }, Retrieval = retrieval };
+        return config with
+        {
+            Index = config.Index with { Chunking = ChunkingStrategies.WithDefaults(config.Index.Chunking) },
+            Retrieval = retrieval,
+            Answer = config.Answer is { } answer ? AnswerMethods.WithDefaults(answer) : null,
+        };
     }
 
     /// <summary>The effective configuration as JSON, defaults included: what a report stores.</summary>
@@ -110,6 +115,11 @@ public static class PipelineConfigLoader
         if (config.Retrieval.Rerank is { } rerank)
         {
             errors.AddRange(RerankMethods.Validate(rerank));
+        }
+
+        if (config.Answer is { } answer)
+        {
+            errors.AddRange(AnswerMethods.Validate(answer));
         }
 
         if (config.Index.Dimensions is { } dimensions && (dimensions < 1 || string.IsNullOrWhiteSpace(config.Index.Embedding)))

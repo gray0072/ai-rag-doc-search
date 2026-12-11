@@ -153,6 +153,10 @@ dotnet run --project src/DocSearch.Lab -- search "question" -c evals/configs/bas
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json [-s dev|test|all] [-l en] [-e EXP-02 --label x] [-b a] [--cold]
 dotnet run --project src/DocSearch.Lab -- eval diff <report.json>#<run> <report.json>#<run> [-m recall@B2000]
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30         # answers without retrieval
+dotnet run --project src/DocSearch.Lab -- ask "question" [-c evals/configs/baseline.json] [--set answer.profile=gemma-12b-qat] [--passages]  # cited answer
+dotnet run --project src/DocSearch.Lab -- eval answers -c a.json [-c b.json] [-s dev] [-l en] [-t multi-hop] [-j deepseek-flash | --no-judge] [-p 4] [-e EXP-07 --label x]
+dotnet run --project src/DocSearch.Lab -- eval labels -r <answers.json>#<run> [-r ...] -n 40   # answers to label by hand
+dotnet run --project src/DocSearch.Lab -- eval judge-agreement -j claude-haiku [-j deepseek-flash] [-e EXP-07]  # judge vs hand labels
 ```
 
 Configuration files, metrics and report layout: [evals/README.md](evals/README.md).
@@ -197,6 +201,18 @@ Pitfalls:
   `retrieval.rerank` (cross-encoder profile or LLM). Reranker scores are cached per (query, chunk) pair, LLM router and
   listwise answers as chat responses: a second run is a cache read. For latency use `eval retrieval --cold` (query-time
   calls skip the cache read; Gemini query embeddings then take 0.3–1 s each, so a cold run of 183 queries takes minutes).
+- `lms load` does not start LM Studio's HTTP server: a lab call then fails with "connection refused" on 127.0.0.1:1234
+  after its retries. Run `lms server start` first.
+- `lab eval answers` answers `-p` queries at a time. `StructuredChat` keeps its `JsonSerializerOptions` read-only with
+  the resolver set up front: schema creation on first use mutated shared options and threw under parallel calls.
+- The answer judge must be of another family than the answer model (spec 07 §5). The default judge is `claude-haiku`
+  (calibrated in I08); judge `claude-haiku` answers with `-j deepseek-flash`. The lab warns only when the judge profile
+  is the answer profile. Answers and verdicts are cached chat responses: a re-run (another judge, a metric fix) makes
+  no new answer calls.
+- Claude models on OpenRouter think adaptively by default, and the reasoning tokens count against `MaxOutputTokens`:
+  JSON answers were cut off. Top-level `reasoning_effort: none` does not stop it; the profile sends OpenRouter's
+  `"reasoning": {"effort": "none"}` through `ExtraBody` (JSON text per field, part of the cache key). Sonnet 5.5 refuses
+  `none` ("Reasoning is mandatory"): its profile uses `low`. `claude-haiku-think` keeps the old behavior for EXP-06.
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
 

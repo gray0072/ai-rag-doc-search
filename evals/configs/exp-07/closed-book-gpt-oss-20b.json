@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "name": "closed-book-gpt-oss-20b",
+  "description": "Closed-book baseline: gpt-oss-20b, reasoning low (LM Studio) answers from memory, no passages.",
+  "answer": {
+    "method": "closed-book",
+    "profile": "gpt-oss-20b"
+  }
+}

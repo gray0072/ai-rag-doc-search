@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "name": "deepseek-flash-book-order",
+  "description": "RAG answer by DeepSeek V4.1 Flash (OpenRouter), passages in the order of the book instead of rank.",
+  "answer": {
+    "profile": "deepseek-flash",
+    "order": "book"
+  }
+}

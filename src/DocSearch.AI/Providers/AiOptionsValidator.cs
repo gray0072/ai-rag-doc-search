@@ -70,6 +70,18 @@ public static class AiOptionsValidator
             {
                 errors.Add($"{path}:MaxOutputTokens must be positive.");
             }
+
+            foreach (var (field, json) in profile.ExtraBody)
+            {
+                try
+                {
+                    System.Text.Json.Nodes.JsonNode.Parse(json);
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    errors.Add($"{path}:ExtraBody:{field} must be JSON text, e.g. {{ \"effort\": \"none\" }} or \"none\".");
+                }
+            }
         }
 
         foreach (var (name, profile) in options.EmbeddingProfiles)

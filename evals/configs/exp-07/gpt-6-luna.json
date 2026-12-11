@@ -1,0 +1,8 @@
+{
+  "base": "base.json",
+  "name": "gpt-6-luna",
+  "description": "RAG answer by GPT-6 Luna (OpenRouter), 2000-token context in rank order.",
+  "answer": {
+    "profile": "gpt-6-luna"
+  }
+}

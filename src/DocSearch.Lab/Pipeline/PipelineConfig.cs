@@ -22,6 +22,10 @@ public sealed record PipelineConfig
 
     public required RetrievalConfig Retrieval { get; init; }
 
+    /// <summary>How an answer is written from the retrieved chunks (spec 06, I08); absent: retrieval only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnswerConfig? Answer { get; init; }
+
     /// <summary>
     /// True when building or searching the index calls a model: dense or hybrid retrieval, <c>semantic</c> chunking, an
     /// LLM book router or a reranker.
@@ -400,6 +404,79 @@ public static class RerankMethods
         if (c.Depth < 1)
         {
             errors.Add("The rerank depth must be ≥ 1.");
+        }
+
+        return errors;
+    }
+}
+
+/// <summary>
+/// The answer stage (spec 06, EXP-07): <c>rag</c> answers from the top <c>retrieval.k</c> chunks cut at
+/// <see cref="ContextBudget"/> tokens; <c>closed-book</c> answers from the model's memory (the baseline of spec 06 §3).
+/// </summary>
+public sealed record AnswerConfig
+{
+    /// <summary><c>rag</c> or <c>closed-book</c> (see <see cref="AnswerMethods"/>).</summary>
+    public string Method { get; init; } = AnswerMethods.Rag;
+
+    /// <summary>Chat profile of the answer model.</summary>
+    public required string Profile { get; init; }
+
+    /// <summary>Prompt id; default <c>answer.v1</c> (<c>rag</c>) or <c>answer-closed-book.v1</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Prompt { get; init; }
+
+    /// <summary>Tokens of the passage block, headers and ids included (<c>rag</c>; default 2000).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ContextBudget { get; init; }
+
+    /// <summary>Passage order: <c>rank</c> or <c>book</c> (<c>rag</c>; default rank).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Order { get; init; }
+}
+
+public static class AnswerMethods
+{
+    public const string Rag = "rag";
+    public const string ClosedBook = "closed-book";
+
+    public static IReadOnlyList<string> All { get; } = [Rag, ClosedBook];
+
+    public static AnswerConfig WithDefaults(AnswerConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return c.Method == Rag
+            ? c with { Prompt = c.Prompt ?? "answer.v1", ContextBudget = c.ContextBudget ?? 2000, Order = c.Order ?? Core.Answering.PassageOrders.Rank }
+            : c with { Prompt = c.Prompt ?? "answer-closed-book.v1" };
+    }
+
+    public static IReadOnlyList<string> Validate(AnswerConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if (!All.Contains(c.Method))
+        {
+            return [$"Unknown answer method '{c.Method}'; methods: {string.Join(", ", All)}."];
+        }
+
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(c.Profile))
+        {
+            errors.Add("The answer needs 'profile' (a chat profile).");
+        }
+
+        if (c.Method == ClosedBook && (c.ContextBudget is not null || c.Order is not null))
+        {
+            errors.Add("'contextBudget' and 'order' belong to the 'rag' answer method.");
+        }
+
+        if (c.ContextBudget is < 100)
+        {
+            errors.Add("'contextBudget' must be ≥ 100 tokens.");
+        }
+
+        if (c.Order is { } order && !Core.Answering.PassageOrders.All.Contains(order))
+        {
+            errors.Add($"Unknown passage order '{order}'; orders: {string.Join(", ", Core.Answering.PassageOrders.All)}.");
         }
 
         return errors;

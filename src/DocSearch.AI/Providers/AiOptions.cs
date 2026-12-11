@@ -124,6 +124,13 @@ public sealed class ChatProfileOptions : ModelProfileOptions
 
     /// <summary>Context window of the model, for budgets and long-context runs (I10). Informational.</summary>
     public int? ContextTokens { get; set; }
+
+    /// <summary>
+    /// Top-level fields added to every request body, values as JSON text: provider options the SDK does not know, e.g.
+    /// <c>"reasoning": "{ \"effort\": \"none\" }"</c> for OpenRouter, which switches Claude's thinking off where
+    /// <c>reasoning_effort</c> does not (I08). Part of the response cache key.
+    /// </summary>
+    public Dictionary<string, string> ExtraBody { get; set; } = [];
 }
 
 public sealed class EmbeddingProfileOptions : ModelProfileOptions

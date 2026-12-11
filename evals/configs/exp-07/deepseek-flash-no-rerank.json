@@ -1,0 +1,13 @@
+{
+  "base": "base.json",
+  "name": "deepseek-flash-no-rerank",
+  "description": "RAG answer by DeepSeek V4.1 Flash on dense retrieval without the reranker (the I07 baseline before EXP-06).",
+  "retrieval": {
+    "rerank": {
+      "method": "none"
+    }
+  },
+  "answer": {
+    "profile": "deepseek-flash"
+  }
+}

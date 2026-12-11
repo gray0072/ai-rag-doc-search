@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "name": "closed-book-gpt-6-luna",
+  "description": "Closed-book baseline: GPT-6 Luna (OpenRouter) answers from memory, no passages.",
+  "answer": {
+    "method": "closed-book",
+    "profile": "gpt-6-luna"
+  }
+}

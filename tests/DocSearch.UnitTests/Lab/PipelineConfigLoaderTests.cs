@@ -114,11 +114,18 @@ public sealed class PipelineConfigLoaderTests : IDisposable
             var config = PipelineConfigLoader.Load(file);
             config.Editions.ShouldNotBeEmpty();
 
-            // The baseline reranks since I07; the configurations of earlier experiments pin "rerank": none.
-            var reranks = Path.GetFileName(file) == "baseline.json" || file.Contains($"{Path.DirectorySeparatorChar}exp-06{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
-            (config.Retrieval.Rerank is not null).ShouldBe(reranks && Path.GetFileName(file) is not ("base.json" or "none.json"), file);
+            // The baseline reranks since I07; the configurations of earlier experiments pin "rerank": none. EXP-07
+            // answers on the reranked baseline, except the runs that measure retrieval without it.
+            var name = Path.GetFileName(file);
+            var reranks = name == "baseline.json"
+                || (InFolder(file, "exp-06") && name is not ("base.json" or "none.json"))
+                || (InFolder(file, "exp-07") && name is not ("deepseek-flash-no-rerank.json" or "deepseek-flash-oracle.json"));
+            (config.Retrieval.Rerank is not null).ShouldBe(reranks, file);
         }
     }
+
+    private static bool InFolder(string file, string folder) =>
+        file.Contains($"{Path.DirectorySeparatorChar}{folder}{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
 
     private static string Minimal(string name) =>
         $$"""{ "name": "{{name}}", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "bm25" } }""";

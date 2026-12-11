@@ -1,0 +1,14 @@
+{
+  "base": "base.json",
+  "name": "deepseek-flash-oracle",
+  "description": "RAG answer by DeepSeek V4.1 Flash on the oracle passages (the chunks that hold the evidence): the ceiling of retrieval.",
+  "retrieval": {
+    "mode": "oracle",
+    "rerank": {
+      "method": "none"
+    }
+  },
+  "answer": {
+    "profile": "deepseek-flash"
+  }
+}

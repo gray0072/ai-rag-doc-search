@@ -140,8 +140,11 @@ invented details (a bicycle, a "happy life"): that is what grounding (I08) is fo
 | `gemma-26b-a4b-qat` | `google/gemma-4-26b-a4b-qat` | LM Studio | 262144 / loaded with 32768 | Q4_0 (QAT), MoE 4B active | — | — | — | — | works; I03 drafting and translation of the golden set: ≈ 17 tokens/s with partial CPU offload (15.6 GB), 40–90 s per chapter |
 | `gpt-oss-20b` | `openai/gpt-oss-20b` | LM Studio | 131072 / 131072 | MXFP4 | 14.7 s | 2.2 s | 2.9 s (71 tokens) | 2.0 s | works; reasoning `Low` (it cannot be switched off; reasoning tokens count as output) |
 | `deepseek-flash` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter | 1048576 | — | — | — | — | — | works (I04: 30 closed-book answers in 24 s, 2.4k input / 0.8k output tokens, $0.0003); $0.045 / $0.25 per M |
-| `claude-haiku` | `anthropic/claude-haiku-5.5` | OpenRouter | 1000000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
-| `gpt-6-luna` | `openai/gpt-6-luna` | OpenRouter | 1050000 | — | — | — | — | — | listed, $0.1 / $0.5 per M |
+| `claude-haiku` | `anthropic/claude-haiku-5.5` | OpenRouter | 1000000 | — | — | — | — | — | works; thinking off through `ExtraBody` since I08; $0.1 / $0.5 per M |
+| `gpt-6-luna` | `openai/gpt-6-luna` | OpenRouter | 1050000 | — | — | — | — | — | works (I08), $0.1 / $0.5 per M |
+| `claude-sonnet` | `anthropic/claude-sonnet-5.5` | OpenRouter | 1000000 | — | — | — | — | — | works (I08 judge calibration), $2 / $10 per M; reasoning cannot be switched off: the profile sends effort `low` |
+| `claude-haiku-think` | `anthropic/claude-haiku-5.5` | OpenRouter | 1000000 | — | — | — | — | — | the provider's default adaptive thinking (I07 reranking runs); `claude-haiku` switches it off since I08 |
+| `deepseek-flash-think` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter | 1048576 | — | — | — | — | — | reasoning `Medium`, 8192 output tokens (I08, EXP-07 thinking runs) |
 
 Notes:
 - **I03 comparison** (drafting golden questions, one Oz chapter, prompt `dataset-draft.v1`): `gemma-12b-qat` 5 of 6
@@ -151,6 +154,15 @@ Notes:
   (I10) and tight for RAG prompts with a 4k budget plus parallel slots. Load with `lms load <model> -c 32768` (and
   `--parallel N` for parallel runs: the slots share one KV cache).
 - LM Studio reports prompt and completion tokens for chat (not for embeddings).
+- **Answer quality** (I08, EXP-07; [findings](findings.md)): `deepseek-flash`, `claude-haiku` and `gpt-6-luna` answer
+  equally well from retrieved passages; `gemma-12b-qat` is as correct locally (~15 s per answer); `gemma-e4b` and
+  `gpt-oss-20b` are clearly worse.
+- **Claude thinking on OpenRouter** (I08). Claude Haiku 5.5 thinks adaptively unless told otherwise; the reasoning
+  tokens count against `max_tokens`, so with 1024 output tokens 12 of 183 JSON answers were cut off (finish reason
+  `length`). The OpenAI-style `reasoning_effort: none` still left ~560 reasoning tokens; OpenRouter's
+  `"reasoning": {"effort": "none"}` gives 0. Chat profiles can send such provider fields with `ExtraBody` (field name →
+  JSON text; part of the response cache key). Claude Sonnet 5.5 rejects `none` with "Reasoning is mandatory for this
+  endpoint".
 - The OpenRouter profiles were not called in I02: the lab has no OpenRouter key yet
   (`dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab`). Their ids, context
   lengths and prices are from OpenRouter's model lists on 2026-12-10.

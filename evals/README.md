@@ -41,6 +41,7 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 | `retrieval.books` | absent (all books) | Book filter: `{ "filter": "oracle" }` (the evidence's book: upper bound), `{ "filter": "vote", "votes": 5, "share": 0.6 }` (the book of the top hits), `{ "filter": "router", "profile": "<chat profile>", "prompt": "book-router.v1" }` (an LLM names the book or `all`) |
 | `retrieval.rerank` | absent (none) | `{ "method": "cross-encoder", "profile": "<AI:RerankProfiles>", "depth": 20 }` or `{ "method": "llm", "profile": "<chat profile>", "depth": 20, "prompt": "rerank-listwise.v1" }`; the first `depth` candidates are reordered, the rest follow |
 | `retrieval.seed` | 1 | Seed of `random` |
+| `answer` | absent (retrieval only) | The answer stage (I08): `{ "method": "rag", "profile": "<chat profile>", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank" }` answers from the top `retrieval.k` chunks cut at `contextBudget` tokens (passages rendered with their paragraph ids, headers included; the first chunk that does not fit ends the list), `order` `rank` or `book`; `{ "method": "closed-book", "profile": "…", "prompt": "answer-closed-book.v1" }` answers from memory |
 
 Chunking strategies ([spec 04](../docs/spec/04-chunking.md#2-strategies)); a parameter left out gets the default
 shown, a parameter of another strategy is an error, and a `chunking` object with another `strategy` replaces the one
@@ -70,6 +71,28 @@ dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/baseli
 dotnet run --project src/DocSearch.Lab -- eval diff evals/reports/<a>.json#dense evals/reports/<b>.json#hybrid [-m recall@B2000]
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30       # answers without retrieval, a sheet to grade
 ```
+
+Answers (I08, [spec 06](../docs/spec/06-answering.md), [07 §5](../docs/spec/07-evaluation.md#5-answer-metrics)):
+
+```bash
+dotnet run --project src/DocSearch.Lab -- ask "What did the Wizard give the Scarecrow?" [-c evals/configs/baseline.json] [--set answer.profile=gemma-12b-qat] [--passages]
+dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/exp-07/deepseek-flash.json -c evals/configs/exp-07/closed-book-deepseek-flash.json [-s dev] [-l en] [-t multi-hop] [-n 20] [-j deepseek-flash | --no-judge] [-p 4] [--cold] [-e EXP-07 --label x]
+dotnet run --project src/DocSearch.Lab -- eval labels -r evals/reports/<answers>.json#<run> [-r ...] -n 40 [-o evals/datasets/answer-labels.jsonl]
+dotnet run --project src/DocSearch.Lab -- eval judge-agreement [--labels evals/datasets/answer-labels.jsonl] -j claude-haiku -j deepseek-flash [-e EXP-07]
+```
+
+- `ask` retrieves, assembles the passages, answers with the configuration's answer model and prints the answer with
+  its citations as numbers, then the sources (book, chapter, paragraph id, first words); ids that were not in the
+  passages are shown as `[?]` and listed.
+- `eval answers` answers every question of the split in every language (unanswerable ones too), checks the
+  citations, and asks the judge (`-j`, default `claude-haiku`, calibrated in I08; another family than the answer models) for
+  correctness against the reference and for faithfulness against the passages. Answers and verdicts are cached, so a
+  second run, or a run with another judge, makes no new answer calls. `-p` answers that many queries at a time (time a
+  local model with `-p 1`); `--cold` skips the cache read of retrieval and answer calls.
+- `eval labels` draws answers (not refusals) from reports into a JSONL file, one per question, with the question, the
+  reference, the passages and the answer; a person fills in `correctness` (0, 1, 2), `faithful` (true, false) and
+  `labeler`. `eval judge-agreement` judges the labeled answers again and reports Cohen's kappa (correctness) and
+  accuracy (faithfulness) per judge; a judge below kappa 0.6 is not used for conclusions.
 
 - `index bench` embeds the chunks of a configuration and the questions of a split (one by one) for each profile
   without reading the cache (it writes it, so an evaluation afterwards is warm), and prints build time, chunks/s,
@@ -101,6 +124,21 @@ question's languages are averaged first, then the mean and its 95% bootstrap int
 | `tokens@k` | Tokens of the top k chunks: the cost side of recall |
 | `density@B2000` | Evidence characters / retrieved characters within 2000 tokens |
 | Latency | Per stage (`embed`, `search`), median and p95 over queries |
+
+Answer metrics ([07 §5](../docs/spec/07-evaluation.md#5-answer-metrics)); each is averaged over the queries it
+applies to:
+
+| Metric | Over | Meaning |
+|---|---|---|
+| `correctness` | answerable questions | Judge grade / 2 against the reference (2 correct and complete, 1 partly, 0 wrong); a refusal is 0 |
+| `correct` | answerable questions | Share graded 2 |
+| `faithfulness` | answers with passages | Share of the answer's claims that the passages support (judge); a true fact that is not in the passages is unsupported |
+| `citation-precision` | answers to answerable questions that cite | Share of cited ids that overlap an evidence span or that the judge names as support |
+| `citation-recall` | answers to answerable questions | Share of evidence spans whose paragraph is cited |
+| `refused-unanswerable` / `refused-answerable` | unanswerable / answerable questions | The refusal pair: high / low is good |
+| `language` | all queries | The answer (without citations) is in the language of the question (Cyrillic → ru; Swedish and English by function words) |
+| `context-recall` | answerable questions with passages | Share of evidence spans covered by the passages: the retrieval side of an answer |
+| `hallucinated`, `uncited`, `misquotes` | answers with passages | Cited ids not in the passages (removed); answers with no valid citation; quotes of 4+ words in English answers not found in the cited paragraphs |
 
 Paired comparisons (`lab eval diff`, and the comparison table of a report) take the difference per question and
 bootstrap it: an interval that contains 0 means **no difference**.

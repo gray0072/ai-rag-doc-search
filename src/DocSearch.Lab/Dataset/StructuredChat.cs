@@ -1,12 +1,19 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.AI;
 
 namespace DocSearch.Lab.Dataset;
 
 /// <summary>The result of a structured call: the last parsed value (if any), its problems, and how many calls it took.</summary>
 public sealed record StructuredResult<T>(T? Value, IReadOnlyList<string> Problems, int Attempts, string RawText)
-    where T : class;
+    where T : class
+{
+    /// <summary>Input tokens of all attempts, as the provider (or the cached response) reports them.</summary>
+    public long InputTokens { get; init; }
+
+    public long OutputTokens { get; init; }
+}
 
 /// <summary>
 /// Structured output as AGENTS.md asks: a JSON Schema made from a C# type, parse and validate the answer, send it back
@@ -17,13 +24,11 @@ public static class StructuredChat
 {
     public const int MaxAttempts = 2;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-        NumberHandling = JsonNumberHandling.AllowReadingFromString,
-    };
+    /// <summary>
+    /// Read-only with its resolver set up front: schema creation would otherwise set the resolver on first use, which
+    /// fails when another thread has already used the options (parallel answer runs).
+    /// </summary>
+    private static readonly JsonSerializerOptions Json = CreateOptions();
 
     public static ChatResponseFormat FormatFor<T>(string name, string description) =>
         ChatResponseFormat.ForJsonSchema(AIJsonUtilities.CreateJsonSchema(typeof(T), serializerOptions: Json), name, description);
@@ -44,10 +49,13 @@ public static class StructuredChat
         T? last = null;
         IReadOnlyList<string> problems = [];
         var text = "";
+        long input = 0, output = 0;
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             var response = await client.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
             text = response.Text;
+            input += response.Usage?.InputTokenCount ?? 0;
+            output += response.Usage?.OutputTokenCount ?? 0;
             var parsed = TryParse<T>(text, out var parseError);
             if (parsed is null)
             {
@@ -59,7 +67,7 @@ public static class StructuredChat
                 problems = validate(parsed);
                 if (problems.Count == 0)
                 {
-                    return new StructuredResult<T>(parsed, [], attempt, text);
+                    return new StructuredResult<T>(parsed, [], attempt, text) { InputTokens = input, OutputTokens = output };
                 }
             }
 
@@ -73,7 +81,21 @@ public static class StructuredChat
             }
         }
 
-        return new StructuredResult<T>(last, problems, MaxAttempts, text);
+        return new StructuredResult<T>(last, problems, MaxAttempts, text) { InputTokens = input, OutputTokens = output };
+    }
+
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            PropertyNameCaseInsensitive = true,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+            NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+        };
+        options.MakeReadOnly();
+        return options;
     }
 
     internal static T? TryParse<T>(string text, out string error)
