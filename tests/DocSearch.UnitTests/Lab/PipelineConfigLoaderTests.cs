@@ -54,6 +54,8 @@ public sealed class PipelineConfigLoaderTests : IDisposable
     [InlineData("""{ "name": "x", "editions": [], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "hybrid" } }""", "Unknown retrieval mode 'hybrid'")]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed", "size": 100, "overlap": 100 } }, "retrieval": { "mode": "bm25" } }""", "overlap < size")]
     [InlineData("""{ "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "bm25" } }""", "name")]
+    [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" }, "dimensions": 128 }, "retrieval": { "mode": "bm25" } }""", "'index.dimensions' needs")]
+    [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" }, "embedding": "e", "dimensions": 0 }, "retrieval": { "mode": "dense" } }""", "'index.dimensions' needs")]
     public void Invalid_files_fail_with_the_path_and_the_reason(string json, string reason)
     {
         var path = Write("bad.json", json);

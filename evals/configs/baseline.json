@@ -1,12 +1,12 @@
 {
   // The current best configuration (research plan, "Method"); experiments override parts of it with "base".
   "name": "baseline",
-  "description": "paragraph-pack 256 tokens, one paragraph of overlap (EXP-02/03) + EmbeddingGemma + dense, k = 10.",
+  "description": "paragraph-pack 256 tokens, one paragraph of overlap (EXP-02/03) + Gemini embedding via OpenRouter (EXP-04) + dense, k = 10.",
   "editions": ["oz/en", "alice/en", "jungle-book/en"],
   "index": {
     "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 1 },
     "headers": "none",
-    "embedding": "embeddinggemma"
+    "embedding": "gemini-embedding"
   },
   "retrieval": { "mode": "dense", "k": 10, "depth": 100 }
 }

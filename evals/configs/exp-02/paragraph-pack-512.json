@@ -2,5 +2,5 @@
   "base": "../baseline.json",
   "name": "paragraph-pack-512",
   "description": "Whole paragraphs packed up to 512 tokens; long paragraphs split by sentences.",
-  "index": { "chunking": { "strategy": "paragraph-pack", "maxTokens": 512, "overlapParagraphs": 0 } }
+  "index": { "chunking": { "strategy": "paragraph-pack", "maxTokens": 512, "overlapParagraphs": 0 }, "embedding": "embeddinggemma" }
 }

@@ -147,6 +147,7 @@ dotnet run --project src/DocSearch.Lab -- dataset stats | review | split      # 
 dotnet run --project src/DocSearch.Lab -- dataset draft -b oz -c 2-6 -p gemma-26b-a4b-qat  # LLM drafts into evals/datasets/drafts
 dotnet run --project src/DocSearch.Lab -- dataset translate -p gemma-26b-a4b-qat [--ids ...]  # fill ru/sv with the glossary
 dotnet run --project src/DocSearch.Lab -- index build -c evals/configs/baseline.json [--set index.chunking.size=256]
+dotnet run --project src/DocSearch.Lab -- index bench -c evals/configs/exp-04/base.json -p bge-m3 [-p ...] [-s dev] [-n 60]  # cold build, latency, USD
 dotnet run --project src/DocSearch.Lab -- chunks inspect -c evals/configs/exp-02/paragraph-pack-512.json --chapter oz/en/c05
 dotnet run --project src/DocSearch.Lab -- search "question" -c evals/configs/baseline.json [-k 5]
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json [-s dev|test|all] [-l en] [-e EXP-02 --label x] [-b a]
@@ -184,6 +185,13 @@ Pitfalls:
   configs of earlier experiments must pin what they were run with (`exp-01/*` pin `fixed-512` and depth 50). A
   `chunking` object with the same `strategy` as its base is merged key by key, so pin every parameter that matters.
 - Report JSON is compact (≈ 0.6 MB for 4 runs × 267 queries): read the `.md`, diff with `lab eval diff`.
+- Since I06 the baseline embeds with `gemini-embedding` through OpenRouter ([ADR-0005](docs/adr/0005-research-baseline-cloud-embedding.md)):
+  texts that are not in `.cache/ai-cache.db` need the OpenRouter key and the network. Configs of EXP-01..03 pin
+  `embeddinggemma`; a new experiment that must stay comparable with them pins it too.
+- Qwen3-Embedding retrieves better without its query instruction (EXP-04): use `"prefixes": false` with the `qwen3-*`
+  profiles. Matryoshka truncation (`index.dimensions`) is allowed only for profiles marked `Matryoshka`.
+- `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
+  (≤ $0.03 per profile for the English books).
 
 ## Git
 

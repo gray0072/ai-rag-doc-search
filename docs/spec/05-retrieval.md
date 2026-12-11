@@ -24,9 +24,13 @@ Every stage records its scores and timing per question, so reports can show wher
   takes well under a millisecond; FilmSearch measured HNSW in pgvector as practically exact at this scale, so an ANN
   index is not a research variable here.
 - Embedding prefixes (task instructions) belong to the model and are part of the embedding profile, as in FilmSearch
-  (`QueryPrefix`, `DocumentPrefix`). EXP-04 checks their effect.
-- Matryoshka models (EmbeddingGemma, Qwen3-Embedding, OpenAI text-embedding-3) can be truncated to fewer dimensions;
-  EXP-04 measures what truncation costs.
+  (`QueryPrefix`, `DocumentPrefix`); a configuration can switch them off (`index.prefixes: false`). EXP-04: they help
+  EmbeddingGemma and e5 a little, and **hurt Qwen3-Embedding** (served as GGUF by LM Studio) at every size, so Qwen3
+  runs without its instruction.
+- Matryoshka models (EmbeddingGemma, Qwen3-Embedding, OpenAI text-embedding-3, Gemini) can be truncated to fewer
+  dimensions (`index.dimensions`; the index renormalizes). EXP-04: 256 dimensions cost 4–9 points, mostly on Russian
+  and Swedish questions; Gemini at 768 loses nothing. The lab keeps full vectors (~1k chunks); truncation is a
+  storage choice for a service.
 
 ## 3. Keyword search (BM25)
 
@@ -89,6 +93,11 @@ for EXP-04 (exact ids, prefixes, speed and status from I02 in [models](../resear
 | multilingual-e5-large-instruct | LM Studio (GGUF) | 1024 | `query:` / `passage:` style prefixes; 512-token limit. |
 | OpenAI `text-embedding-3-small` / `-large` | OpenRouter | 1536 / 3072 (Matryoshka) | Cheap cloud baseline. |
 | Google Gemini embedding | OpenRouter | 3072 (Matryoshka) | Strong multilingual cloud candidate. |
+
+**Result of EXP-04** ([findings](../research/findings.md), [ADR-0005](../adr/0005-research-baseline-cloud-embedding.md)):
+the baseline uses `gemini-embedding` (test recall@B2000 0.82 vs 0.71 for EmbeddingGemma); EmbeddingGemma stays the
+offline default of the lab; Qwen3-Embedding-8B without the instruction is the best local model (0.85 on test, equal
+to Gemini; 4.7 GB of VRAM). nomic fails ru/sv; Qwen3-0.6B, OpenAI 3-small and e5 are clearly weaker.
 
 Selection criteria, in this order: test-split recall at a fixed token budget, cross-lingual recall (ru/sv questions),
 index build time on the laptop, query latency, cost, context length (must fit the largest chunk).

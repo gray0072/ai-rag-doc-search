@@ -1,0 +1,6 @@
+{
+  // The Qwen3-Embedding model card's default retrieval instruction instead of the book-specific one.
+  "base": "base.json",
+  "name": "qwen3-emb-8b-card",
+  "index": { "embedding": "qwen3-emb-8b-card" }
+}

@@ -2,5 +2,5 @@
   "base": "../baseline.json",
   "name": "fixed-256",
   "description": "Fixed windows of 256 tokens, cut anywhere.",
-  "index": { "chunking": { "strategy": "fixed", "size": 256, "overlap": 0 } }
+  "index": { "chunking": { "strategy": "fixed", "size": 256, "overlap": 0 }, "embedding": "embeddinggemma" }
 }

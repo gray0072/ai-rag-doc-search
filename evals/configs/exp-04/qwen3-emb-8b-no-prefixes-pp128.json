@@ -1,0 +1,6 @@
+{
+  "base": "base.json",
+  "name": "qwen3-emb-8b-no-prefixes-pp128",
+  "description": "Re-check of EXP-03: paragraph-pack 128 tokens, no overlap, with this model.",
+  "index": { "chunking": { "strategy": "paragraph-pack", "maxTokens": 128, "overlapParagraphs": 0 }, "embedding": "qwen3-emb-8b", "prefixes": false }
+}

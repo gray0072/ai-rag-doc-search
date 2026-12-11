@@ -13,14 +13,15 @@ records; here the source is long continuous text.
 | **Questions** | English, Russian, Swedish; answers in the language of the question, with paragraph citations, or "the book does not say" |
 | **Stack** | .NET 10, Microsoft.Extensions.AI, LM Studio (local) or OpenRouter (cloud), in-memory indexes, a console research lab |
 | **Method** | Golden set with evidence spans, recall at a token budget, LLM judge calibrated against hand labels, dev/test split, bootstrap confidence intervals |
-| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); golden set v1 with 150 questions in en/ru/sv, awaiting the owner's review ([I03](docs/plan/iterations/I03-golden-set.md), [datasets](evals/datasets/README.md)); retrieval evaluation runner and the first baselines ([I04](docs/plan/iterations/I04-retrieval-eval-baselines.md), [evaluations](evals/README.md), [findings](docs/research/findings.md)); chunking study: seven strategies measured, default `paragraph-pack` 256 ([I05](docs/plan/iterations/I05-chunking-study.md)); next: embedding model study ([I06](docs/plan/iterations/I06-embedding-study.md)) |
+| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); golden set v1 with 150 questions in en/ru/sv, awaiting the owner's review ([I03](docs/plan/iterations/I03-golden-set.md), [datasets](evals/datasets/README.md)); retrieval evaluation runner and the first baselines ([I04](docs/plan/iterations/I04-retrieval-eval-baselines.md), [evaluations](evals/README.md), [findings](docs/research/findings.md)); chunking study: seven strategies measured, default `paragraph-pack` 256 ([I05](docs/plan/iterations/I05-chunking-study.md)); embedding study: eleven models, prefixes and Matryoshka dimensions measured, baseline now Gemini embedding via OpenRouter ([I06](docs/plan/iterations/I06-embedding-study.md)); next: hybrid search and rerankers ([I07](docs/plan/iterations/I07-hybrid-rerank.md)) |
 
 ## Run
 
 Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). AI commands need
 [LM Studio](https://lmstudio.ai) with the server on (`lms server start`) and the model loaded
 (`lms load google/gemma-4-e4b`, `lms load text-embedding-embeddinggemma-300m`), or an OpenRouter key for the cloud
-profiles. Profiles and models: [docs/research/models.md](docs/research/models.md).
+profiles. The baseline configuration embeds with Gemini through OpenRouter (texts not yet cached need the key); the
+EXP-01..03 configurations use EmbeddingGemma locally. Profiles and models: [docs/research/models.md](docs/research/models.md).
 
 ```bash
 dotnet test                                                         # unit tests (no LM Studio, no network)

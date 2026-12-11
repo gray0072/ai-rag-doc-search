@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "embeddinggemma-no-prefixes",
+  "index": { "embedding": "embeddinggemma", "prefixes": false }
+}

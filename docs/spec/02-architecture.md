@@ -76,7 +76,7 @@ Microsoft.Extensions.AI abstractions. Provider details (endpoints, model ids, re
 - **Providers and profiles** live in `src/DocSearch.Lab/appsettings.json` (section `AI`). A provider is an
   OpenAI-compatible endpoint with its key, timeout and retries (`lmstudio`, `openrouter`, `llamacpp`); a profile is one
   model on a provider with its parameters: chat (temperature, output limit, reasoning effort, response cache), embedding
-  (dimensions, query and document prefixes, batch size, max input tokens), rerank. Unlike FilmSearch the key lives on
+  (dimensions, Matryoshka, query and document prefixes, batch size, max input tokens), rerank. Unlike FilmSearch the key lives on
   the provider, so the many OpenRouter profiles share it: `AI:Providers:openrouter:ApiKey` in the user secrets of the
   lab, never in files. Environment variables with the prefix `DOCSEARCH_` override any value
   (`DOCSEARCH_AI__DefaultChatProfile`). Prices per model id are in `AI:Pricing`. The candidate profiles and their
@@ -105,7 +105,9 @@ are errors, so a typo never falls back to a default silently. I04 has `editions`
 (`none`), `index.embedding` and `retrieval` (`mode` dense / bm25 / random / oracle, `k`, `depth`, `bm25.k1`, `bm25.b`,
 `seed`); I05 adds every strategy of [04 §2](04-chunking.md#2-strategies) with its own parameters. A chunking object
 with another `strategy` replaces the base object instead of being merged into it, and a parameter of another strategy
-is an error. The reference is [evals/README.md](../../evals/README.md).
+is an error. I06 adds `index.dimensions` (Matryoshka truncation, only for profiles marked `Matryoshka`) and
+`index.prefixes` (false embeds texts without the profile's prefixes). The reference is
+[evals/README.md](../../evals/README.md).
 
 ## 5. Tokens
 
@@ -117,7 +119,7 @@ tokens than Latin text); reports of cost use the counts returned by the provider
 
 | What | Key | Why |
 |---|---|---|
-| Embeddings | SHA-256 of endpoint + model id + dimensions + the input with its prefix | Re-indexing with other retrieval settings costs nothing; a chunking change embeds only new chunk texts. The endpoint keeps a model id served elsewhere (another quantization) from hitting. |
+| Embeddings | SHA-256 of endpoint + model id + dimensions + the input with its prefix | Re-indexing with other retrieval settings costs nothing; a chunking change embeds only new chunk texts. The endpoint keeps a model id served elsewhere (another quantization) from hitting. Matryoshka truncation happens after the cache, so every truncation of a model shares the full vectors; `lab index bench` writes without reading (a cold build for timing). |
 | Chunk contexts (contextual retrieval) | model id + prompt version + chunk hash + chapter/book hash | The most expensive index step; computed once per strategy. |
 | Chat completions (opt-in per profile) | hash of endpoint + model id + messages + output-changing options (temperature, output limit, reasoning effort, response format, …); temperature 0 and no tools only | Re-scoring answers with a new judge without generating them again. |
 

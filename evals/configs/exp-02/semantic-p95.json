@@ -2,5 +2,5 @@
   "base": "../baseline.json",
   "name": "semantic-p95",
   "description": "Split where neighboring sentences differ most (95th percentile of the chapter), fitted to 64..512 tokens.",
-  "index": { "chunking": { "strategy": "semantic", "breakpointPercentile": 95, "minTokens": 64, "maxTokens": 512 } }
+  "index": { "chunking": { "strategy": "semantic", "breakpointPercentile": 95, "minTokens": 64, "maxTokens": 512 }, "embedding": "embeddinggemma" }
 }

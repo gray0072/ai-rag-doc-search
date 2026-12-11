@@ -1,4 +1,3 @@
-using DocSearch.AI.Embeddings;
 using DocSearch.Core.Chunking;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Evaluation;
@@ -25,7 +24,9 @@ public sealed record IndexStats(
     string? EmbeddingProfile,
     string? EmbeddingModel,
     int Passages = 0,
-    int IndexedTokens = 0);
+    int IndexedTokens = 0,
+    int? Dimensions = null,
+    bool? Prefixes = null);
 
 public sealed record BuiltIndex(PipelineConfig Config, IReadOnlyList<Chunk> Chunks, IRetriever Retriever, IndexStats Stats)
 {
@@ -62,6 +63,7 @@ public static class IndexBuilder
         IRetriever retriever;
         double embedSeconds = 0;
         string? model = null;
+        IndexEmbedder? indexEmbedder = null;
         switch (config.Retrieval.Mode)
         {
             case RetrievalModes.Dense:
@@ -70,12 +72,12 @@ public static class IndexBuilder
                     throw new InvalidOperationException("The dense mode needs an AI session.");
                 }
 
-                var embedder = ai.Providers.CreateEmbedder(config.Index.Embedding);
-                model = embedder.Model;
+                indexEmbedder = IndexEmbedder.Create(config, ai);
+                model = indexEmbedder.Embedder.Model;
                 var embedStarted = timeProvider.GetTimestamp();
-                var vectors = await embedder.EmbedDocumentsAsync([.. chunks.Select(c => c.MatchText)], cancellationToken).ConfigureAwait(false);
+                var vectors = await indexEmbedder.EmbedDocumentsAsync([.. chunks.Select(c => c.MatchText)], cancellationToken).ConfigureAwait(false);
                 embedSeconds = timeProvider.GetElapsedTime(embedStarted).TotalSeconds;
-                retriever = new DenseRetriever($"{name} {embedder.Profile}", new DenseIndex(chunks, vectors), new EmbedderQueryEncoder(embedder), timeProvider);
+                retriever = new DenseRetriever($"{name} {indexEmbedder.Label}", new DenseIndex(chunks, vectors), indexEmbedder, timeProvider);
                 break;
             case RetrievalModes.Bm25:
                 retriever = new Bm25Retriever(name, chunks, config.Retrieval.Bm25.K1, config.Retrieval.Bm25.B, timeProvider);
@@ -103,7 +105,9 @@ public static class IndexBuilder
             config.Retrieval.Mode == RetrievalModes.Dense ? config.Index.Embedding : null,
             model,
             chunks.Count == 0 ? 0 : tokens.Count,
-            chunks.Sum(c => c.MatchTokens));
+            chunks.Sum(c => c.MatchTokens),
+            indexEmbedder?.Dimensions,
+            indexEmbedder?.Embedder.Prefixes);
         return new BuiltIndex(config, chunks, retriever, stats);
     }
 
@@ -126,7 +130,7 @@ public static class IndexBuilder
             throw new InvalidOperationException($"'{c.Strategy}' chunking needs an AI session and an embedding profile.");
         }
 
-        var embedder = ai.Providers.CreateEmbedder(config.Index.Embedding);
+        var embedder = IndexEmbedder.Create(config, ai);
         var texts = SemanticChunker.SentenceTexts(editions, O200kTokenCounter.Instance);
         var vectors = await embedder.EmbedDocumentsAsync(texts, cancellationToken).ConfigureAwait(false);
         var lookup = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
@@ -154,11 +158,5 @@ public static class IndexBuilder
             ChunkingStrategies.ParentChild => new ParentChildChunker(c.ChildTokens!.Value, c.ParentTokens!.Value, tokens),
             _ => throw new ArgumentException($"Chunking strategy '{c.Strategy}' needs a model or is not implemented."),
         };
-    }
-
-    private sealed class EmbedderQueryEncoder(TextEmbedder embedder) : IQueryEncoder
-    {
-        public Task<ReadOnlyMemory<float>> EncodeQueryAsync(string query, CancellationToken cancellationToken) =>
-            embedder.EmbedQueryAsync(query, cancellationToken);
     }
 }

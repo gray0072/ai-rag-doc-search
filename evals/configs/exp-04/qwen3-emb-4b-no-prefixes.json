@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "qwen3-emb-4b-no-prefixes",
+  "index": { "embedding": "qwen3-emb-4b", "prefixes": false }
+}

@@ -137,6 +137,14 @@ public sealed class EmbeddingProfileOptions : ModelProfileOptions
     /// </summary>
     public bool RequestDimensions { get; set; }
 
+    /// <summary>
+    /// The model is trained with Matryoshka representation learning: the first n dimensions of a vector are a usable
+    /// vector of their own once renormalized, so an index may keep fewer dimensions (<c>index.dimensions</c>).
+    /// Models without it (BGE-M3, e5) lose most of their quality when cut; nomic v1.5 needs a layer norm before the cut,
+    /// which an OpenAI-compatible endpoint does not do, so it is not marked either.
+    /// </summary>
+    public bool Matryoshka { get; set; }
+
     /// <summary>Text put before a search query. Many embedding models are trained with task prefixes.</summary>
     public string QueryPrefix { get; set; } = "";
 

@@ -2,5 +2,5 @@
   "base": "../baseline.json",
   "name": "parent-child-128-512",
   "description": "Children of 128 tokens indexed; a hit returns its paragraph-pack parent of 512.",
-  "index": { "chunking": { "strategy": "parent-child", "childTokens": 128, "parentTokens": 512 } }
+  "index": { "chunking": { "strategy": "parent-child", "childTokens": 128, "parentTokens": 512 }, "embedding": "embeddinggemma" }
 }

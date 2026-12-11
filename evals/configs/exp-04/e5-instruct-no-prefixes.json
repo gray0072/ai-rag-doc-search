@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "e5-instruct-no-prefixes",
+  "index": { "embedding": "e5-instruct", "prefixes": false }
+}

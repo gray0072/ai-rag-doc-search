@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "nomic-no-prefixes",
+  "index": { "embedding": "nomic", "prefixes": false }
+}

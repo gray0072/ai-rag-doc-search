@@ -58,6 +58,7 @@ public static partial class EvalCommands
 
         var index = new Command("index", "Build the in-memory index of a configuration.");
         index.Subcommands.Add(build);
+        index.Subcommands.Add(EmbeddingBench.CreateCommand(books, ai, output, error, timeProvider));
         return index;
     }
 
@@ -82,7 +83,7 @@ public static partial class EvalCommands
             var text = r.GetValue(query)!;
             var result = await index.Retriever.SearchAsync(new SearchQuery("query", text, "?"), r.GetValue(k) ?? pipeline.Retrieval.K, ct).ConfigureAwait(false);
 
-            output.WriteLine(Invariant($"{index.Retriever.Name}: {index.Stats.Chunks:N0} chunks; {string.Join(", ", result.Timings.Select(t => $"{t.Stage} {t.Elapsed.TotalMilliseconds:0.0} ms"))}"));
+            output.WriteLine(Invariant($"{index.Retriever.Name}: {index.Stats.Chunks:N0} chunks; {string.Join(", ", result.Timings.Select(t => Invariant($"{t.Stage} {t.Elapsed.TotalMilliseconds:0.0} ms")))}"));
             output.WriteLine();
             var rank = 0;
             foreach (var hit in result.Hits)

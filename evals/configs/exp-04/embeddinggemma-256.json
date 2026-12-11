@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "embeddinggemma-256",
+  "index": { "embedding": "embeddinggemma", "dimensions": 256 }
+}

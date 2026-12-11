@@ -47,6 +47,16 @@ public sealed record IndexConfig
     /// <summary>Embedding profile (<c>AI:EmbeddingProfiles</c>); needed by the dense mode.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Embedding { get; init; }
+
+    /// <summary>
+    /// Keep only the first n dimensions of every vector (Matryoshka truncation, spec 05 §2); the index renormalizes, so
+    /// cosine stays cosine. Only for profiles marked <c>Matryoshka</c>. Null: the profile's full length.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Dimensions { get; init; }
+
+    /// <summary>Add the profile's query and document prefixes (default). False embeds the bare texts: EXP-04 measures what the prefixes do.</summary>
+    public bool Prefixes { get; init; } = true;
 }
 
 /// <summary>

@@ -71,6 +71,40 @@ public sealed class EmbeddingCacheTests
     }
 
     [Fact]
+    public async Task Without_prefixes_the_bare_texts_are_embedded()
+    {
+        var fake = new FakeOpenAIProvider();
+        using var cache = SqliteAiCache.Open(":memory:");
+        using var providers = TestAi.Providers(fake, cache);
+        var embedder = providers.CreateEmbedder().WithoutPrefixes();
+
+        var document = await embedder.EmbedDocumentsAsync(["silver shoes"], Ct);
+        var query = await embedder.EmbedQueryAsync("silver shoes?", Ct);
+
+        embedder.Prefixes.ShouldBeFalse();
+        embedder.FormatQuery("x").ShouldBe("x");
+        document[0].ToArray().ShouldBe(FakeOpenAIProvider.VectorFor("silver shoes", 8));
+        query.ToArray().ShouldBe(FakeOpenAIProvider.VectorFor("silver shoes?", 8));
+        fake.Requests.Select(r => r.Body).ShouldAllBe(b => !b.Contains("passage: ", StringComparison.Ordinal) && !b.Contains("query: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_cold_embedder_sends_every_text_and_refreshes_the_cache()
+    {
+        var fake = new FakeOpenAIProvider();
+        using var cache = SqliteAiCache.Open(":memory:");
+        using var providers = TestAi.Providers(fake, cache);
+        await providers.CreateEmbedder().EmbedDocumentsAsync(["a", "b"], Ct);
+        var requests = fake.Count("/embeddings");
+
+        await providers.CreateEmbedder(readCache: false).EmbedDocumentsAsync(["a", "b", "c"], Ct);
+        fake.Count("/embeddings").ShouldBe(requests + 2); // BatchSize 2: a, b | c
+
+        await providers.CreateEmbedder().EmbedDocumentsAsync(["a", "b", "c"], Ct);
+        fake.Count("/embeddings").ShouldBe(requests + 2); // all three cached now
+    }
+
+    [Fact]
     public async Task Vectors_survive_reopening_the_cache_file()
     {
         using var folder = new TempDirectory();

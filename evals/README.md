@@ -31,6 +31,8 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 | `index.chunking` | — | A strategy and its parameters (tokens of `o200k_base`), see below |
 | `index.headers` | `none` | Header of the embedded text; `book-chapter` and `llm-context` come in I09 |
 | `index.embedding` | — | Embedding profile (`AI:EmbeddingProfiles`); needed by `dense` |
+| `index.dimensions` | profile's | Keep the first n dimensions (Matryoshka truncation; the index renormalizes). Only for profiles with `Matryoshka: true` |
+| `index.prefixes` | `true` | Add the profile's query and document prefixes; `false` embeds the bare texts (EXP-04) |
 | `retrieval.mode` | — | `dense` (cosine over embeddings), `bm25` (keywords, English Porter stemmer), `random` (floor), `oracle` (the chunks that hold the evidence: ceiling and harness check) |
 | `retrieval.k` | 10 | Chunks passed on (to the answer model, from I08) |
 | `retrieval.depth` | 100 | Chunks a search returns; the metrics use them all (recall@B4000 of chunks under 50 tokens needs more than 50) |
@@ -55,6 +57,7 @@ of its `base` file:
 
 ```bash
 dotnet run --project src/DocSearch.Lab -- index build -c evals/configs/baseline.json      # chunk + embed (cached), statistics
+dotnet run --project src/DocSearch.Lab -- index bench -c evals/configs/exp-04/base.json -p qwen3-emb-4b -p bge-m3   # cold build time, query latency, USD
 dotnet run --project src/DocSearch.Lab -- chunks inspect -c evals/configs/exp-02/paragraph-pack-512.json --chapter oz/en/c05 [-w 120]
 dotnet run --project src/DocSearch.Lab -- search "Who gave the Lion courage?" -c evals/configs/baseline.json -k 5
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-01/bm25.json -c evals/configs/exp-01/dense.json
@@ -65,6 +68,10 @@ dotnet run --project src/DocSearch.Lab -- eval diff evals/reports/<a>.json#dense
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30       # answers without retrieval, a sheet to grade
 ```
 
+- `index bench` embeds the chunks of a configuration and the questions of a split (one by one) for each profile
+  without reading the cache (it writes it, so an evaluation afterwards is warm), and prints build time, chunks/s,
+  query latency (median / p95), provider tokens and USD as a Markdown table. LM Studio loads a model on its first
+  request: that call is timed apart (`First call`).
 - `eval retrieval` runs each configuration over the questions of a split (`-s dev`, the default; `test`; `all`) in the
   languages of `-l` (default en ru sv) and prints the main table. With `-e EXP-NN` it writes the report to
   `evals/reports/`; `--label` names it, `-b` picks the baseline run (default: the first).

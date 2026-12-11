@@ -1,9 +1,11 @@
 using System.Text.Json;
 using DocSearch.AI.Caching;
+using DocSearch.AI.Providers;
 using DocSearch.Core.Evaluation;
 using DocSearch.Lab;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Eval;
+using DocSearch.Lab.Pipeline;
 using DocSearch.UnitTests.AI;
 using DocSearch.UnitTests.Evaluation;
 
@@ -98,6 +100,60 @@ public sealed class EvalCommandsTests : IDisposable
         output.ShouldContain("dense fixed-512 embed: ");
         output.ShouldContain(" 3. ");
         output.ShouldNotContain(" 4. ");
+    }
+
+    [Fact]
+    public async Task Truncation_needs_a_Matryoshka_profile_and_prefixes_can_be_switched_off()
+    {
+        var dense = WriteConfig("dense", "dense");
+        (await RunAsync("search", "x", "-c", dense, "--set", "index.dimensions=4")).ShouldBe(2);
+        _error.ToString().ShouldContain("is not a Matryoshka model");
+
+        var options = TestAi.Options();
+        options.EmbeddingProfiles["embed"].Matryoshka = true;
+        (await RunAsync(options, "search", "x", "-c", dense, "--set", "index.dimensions=16")).ShouldBe(2);
+        _error.ToString().ShouldContain("more than the 8 of profile 'embed'");
+
+        (await RunAsync(options, "search", "Where did the silver shoes come from?", "-c", dense, "-k", "3", "--set", "index.dimensions=4", "--set", "index.prefixes=false"))
+            .ShouldBe(0, _error.ToString());
+        _output.ToString().ShouldContain("dense fixed-512 embed 4d no-prefixes: ");
+        _fake.Requests.Select(r => r.Body).ShouldContain(b => b.Contains("\"Where did the silver shoes come from?\"", StringComparison.Ordinal));
+        _fake.Requests.Select(r => r.Body).ShouldAllBe(b => !b.Contains("query: ", StringComparison.Ordinal) && !b.Contains("passage: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_index_embedder_keeps_the_first_dimensions_of_queries_and_documents()
+    {
+        var options = TestAi.Options();
+        options.EmbeddingProfiles["embed"].Matryoshka = true;
+        using var session = LabAi.Open(options, SqliteAiCache.Open(":memory:"), TextWriter.Null, _fake.CreateHandler);
+        var config = PipelineConfigLoader.Load(WriteConfig("dense", "dense"), ["index.dimensions=3"]);
+
+        var embedder = IndexEmbedder.Create(config, session);
+        var query = await embedder.EncodeQueryAsync("Dorothy", TestContext.Current.CancellationToken);
+        var documents = await embedder.EmbedDocumentsAsync(["Toto"], TestContext.Current.CancellationToken);
+
+        embedder.Label.ShouldBe("embed 3d");
+        query.ToArray().ShouldBe(FakeOpenAIProvider.VectorFor("query: Dorothy", 8)[..3]);
+        documents[0].ToArray().ShouldBe(FakeOpenAIProvider.VectorFor("passage: Toto", 8)[..3]);
+    }
+
+    [Fact]
+    public async Task Index_bench_embeds_every_chunk_cold_and_times_single_queries()
+    {
+        var golden = await WriteGoldenSetAsync();
+        var dense = WriteConfig("dense", "dense");
+        (await RunAsync("index", "build", "-c", dense)).ShouldBe(0, _error.ToString());
+        var build = _fake.Count("/embeddings");
+        _output.GetStringBuilder().Clear();
+
+        (await RunAsync("index", "bench", "-c", dense, "--file", golden, "-s", "test", "-n", "4")).ShouldBe(0, _error.ToString());
+
+        _fake.Count("/embeddings").ShouldBe(build + 1 + build + 4); // warm-up, every chunk again (cache not read), 4 queries
+        var output = _output.ToString();
+        output.ShouldContain("4 queries of the test split");
+        output.ShouldContain("| embed | `fake-embed` | local | 8 | ");
+        output.ShouldContain(" | local |");
     }
 
     [Fact]
@@ -212,10 +268,12 @@ public sealed class EvalCommandsTests : IDisposable
         return path;
     }
 
-    private Task<int> RunAsync(params string[] args)
+    private Task<int> RunAsync(params string[] args) => RunAsync(TestAi.Options(), args);
+
+    private Task<int> RunAsync(AiOptions options, params string[] args)
     {
         var path = _folder.File("ai-cache.db");
-        LabAiFactory factory = log => LabAi.Open(TestAi.Options(), SqliteAiCache.Open(path), log, _fake.CreateHandler);
+        LabAiFactory factory = log => LabAi.Open(options, SqliteAiCache.Open(path), log, _fake.CreateHandler);
         return LabCli.Create(_output, _error, factory).Parse(args).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
     }
 }

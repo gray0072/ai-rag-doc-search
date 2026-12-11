@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "openai-3-large-1024",
+  "index": { "embedding": "openai-3-large", "dimensions": 1024 }
+}

@@ -2,5 +2,5 @@
   "base": "../baseline.json",
   "name": "sentence-pack-512",
   "description": "Whole sentences packed up to 512 tokens.",
-  "index": { "chunking": { "strategy": "sentence-pack", "maxTokens": 512 } }
+  "index": { "chunking": { "strategy": "sentence-pack", "maxTokens": 512 }, "embedding": "embeddinggemma" }
 }

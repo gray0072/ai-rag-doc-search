@@ -80,6 +80,11 @@ public static class PipelineConfigLoader
             errors.Add("The dense mode needs 'index.embedding' (an embedding profile).");
         }
 
+        if (config.Index.Dimensions is { } dimensions && (dimensions < 1 || string.IsNullOrWhiteSpace(config.Index.Embedding)))
+        {
+            errors.Add("'index.dimensions' needs an embedding profile and a value ≥ 1.");
+        }
+
         if (config.Retrieval.K < 1 || config.Retrieval.Depth < config.Retrieval.K)
         {
             errors.Add("Retrieval needs k ≥ 1 and depth ≥ k.");

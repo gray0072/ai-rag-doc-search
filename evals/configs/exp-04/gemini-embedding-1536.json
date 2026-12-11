@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "gemini-embedding-1536",
+  "index": { "embedding": "gemini-embedding", "dimensions": 1536 }
+}

@@ -97,8 +97,11 @@ public sealed class AiProviders : IDisposable
             .Build();
     }
 
-    /// <summary>An embedder of a profile (the default embedding profile when null).</summary>
-    public TextEmbedder CreateEmbedder(string? profileName = null)
+    /// <summary>
+    /// An embedder of a profile (the default embedding profile when null). With <paramref name="readCache"/> false every
+    /// text is sent to the model and the cache is overwritten: a cold run for timing.
+    /// </summary>
+    public TextEmbedder CreateEmbedder(string? profileName = null, bool readCache = true)
     {
         profileName = AiOptions.CanonicalName(Options.EmbeddingProfiles, profileName ?? Options.DefaultEmbeddingProfile);
         var profile = Options.GetEmbeddingProfile(profileName);
@@ -111,7 +114,7 @@ public sealed class AiProviders : IDisposable
         var generator = new EmbeddingGeneratorBuilder<string, Embedding<float>>(providerGenerator)
             .Use(inner => new CachingEmbeddingGenerator(
                 inner, _cache, profileName, NormalizeEndpoint(provider.Endpoint), profile.Model, profile.Dimensions, profile.BatchSize, Ledger,
-                _loggerFactory.CreateLogger<CachingEmbeddingGenerator>()))
+                _loggerFactory.CreateLogger<CachingEmbeddingGenerator>(), readCache))
             .Use(inner => new UsageTrackingEmbeddingGenerator(
                 inner, profileName, profile.Model, Options.FindPricing(profile.Model), Ledger, _timeProvider,
                 _loggerFactory.CreateLogger<UsageTrackingEmbeddingGenerator>()))

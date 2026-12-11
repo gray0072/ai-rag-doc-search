@@ -1,0 +1,12 @@
+{
+  // EXP-04 runs on the default chunking of EXP-02/03, pinned here so the runs stay reproducible when the baseline changes.
+  "base": "../baseline.json",
+  "name": "exp-04-base",
+  "index": {
+    "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 1 },
+    "headers": "none",
+    "embedding": "embeddinggemma",
+    "prefixes": true
+  },
+  "retrieval": { "mode": "dense", "k": 10, "depth": 100 }
+}

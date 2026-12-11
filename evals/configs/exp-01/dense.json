@@ -2,6 +2,6 @@
   "base": "../baseline.json",
   "name": "dense",
   "description": "Dense retrieval with EmbeddingGemma over fixed-512 chunks: the baseline.",
-  "index": { "chunking": { "strategy": "fixed", "size": 512, "overlap": 0 } },
+  "index": { "chunking": { "strategy": "fixed", "size": 512, "overlap": 0 }, "embedding": "embeddinggemma" },
   "retrieval": { "depth": 50 }
 }

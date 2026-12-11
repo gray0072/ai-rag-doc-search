@@ -67,7 +67,7 @@ public static class RetrievalReportWriter
                 : run.Mode == "bm25" ? $"search {RetrievalEvaluator.FormatMs(search.Median)} / {RetrievalEvaluator.FormatMs(search.P95)} ms" : "—";
             var i = run.Index;
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {run.Mode} | {i.Chunker} | {(i.EmbeddingModel is null ? "—" : $"{i.EmbeddingProfile} (`{i.EmbeddingModel}`)")} | {(i.Passages > 0 ? i.Passages : i.Chunks):N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.Chunks:N0} / {i.IndexedTokens:N0} | {i.ChunkSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
+                $"| `{run.Name}` | {run.Mode} | {i.Chunker} | {Embedding(i)} | {(i.Passages > 0 ? i.Passages : i.Chunks):N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.Chunks:N0} / {i.IndexedTokens:N0} | {i.ChunkSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
         }
 
         md.AppendLine();
@@ -175,6 +175,12 @@ public static class RetrievalReportWriter
 
         md.AppendLine();
     }
+
+    /// <summary>Profile and model, and the variant of EXP-04: truncated dimensions, no prefixes.</summary>
+    private static string Embedding(Pipeline.IndexStats i) =>
+        i.EmbeddingModel is null
+            ? "—"
+            : Invariant($"{i.EmbeddingProfile} (`{i.EmbeddingModel}`){(i.Dimensions is { } d ? $", {d} d" : "")}{(i.Prefixes == false ? ", no prefixes" : "")}");
 
     private static int Depth(RunResult run) => run.Config["retrieval"]?["depth"]?.GetValue<int>() ?? int.MaxValue;
 

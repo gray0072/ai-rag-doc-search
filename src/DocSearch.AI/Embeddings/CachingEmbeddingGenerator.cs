@@ -19,6 +19,10 @@ namespace DocSearch.AI.Embeddings;
 /// </para>
 /// Misses are de-duplicated and sent in batches of <c>batchSize</c>; every batch is stored as soon as it returns, so
 /// an index build that fails half-way keeps what it paid for.
+/// <para>
+/// With <c>readCache</c> false every text goes to the model and the results replace the cached ones: a cold build,
+/// for measuring build time and latency (<c>lab index bench</c>) without deleting the cache.
+/// </para>
 /// </summary>
 internal sealed partial class CachingEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>> innerGenerator,
@@ -29,7 +33,8 @@ internal sealed partial class CachingEmbeddingGenerator(
     int dimensions,
     int batchSize,
     AiUsageLedger ledger,
-    ILogger logger) : DelegatingEmbeddingGenerator<string, Embedding<float>>(innerGenerator)
+    ILogger logger,
+    bool readCache = true) : DelegatingEmbeddingGenerator<string, Embedding<float>>(innerGenerator)
 {
     public override async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default)
@@ -38,7 +43,9 @@ internal sealed partial class CachingEmbeddingGenerator(
         var requested = options?.Dimensions ?? dimensions;
         var keys = texts.Select(t => Key(endpoint, model, requested, t)).ToArray();
 
-        var cached = await cache.GetManyAsync(AiCacheKinds.Embedding, keys, cancellationToken).ConfigureAwait(false);
+        var cached = readCache
+            ? await cache.GetManyAsync(AiCacheKinds.Embedding, keys, cancellationToken).ConfigureAwait(false)
+            : new Dictionary<string, byte[]>();
         var vectors = new Dictionary<string, float[]>(StringComparer.Ordinal);
         foreach (var (key, bytes) in cached)
         {

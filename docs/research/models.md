@@ -29,10 +29,35 @@ unrelated sentence; the absolute level differs per model (e5 is high everywhere)
 | `qwen3-emb-8b` | `text-embedding-qwen3-embedding-8b` | LM Studio | 4096 | 40960 / 2048 | Q4_K_M | `Instruct: … \nQuery: ` / none | 0.74 / 0.71 / 0.59 | 1.73 s | works (≈ 4 min for the corpus) |
 | `bge-m3` | `text-embedding-bge-m3` | LM Studio | 1024 | 8192 / 2048 | Q8_0 | none / none | 0.73 / 0.90 / 0.46 | 0.56 s | works (dense only) |
 | `e5-instruct` | `text-embedding-multilingual-e5-large-instruct` | LM Studio | 1024 | 512 | Q8_0 | `Instruct: … \nQuery: ` / none | 0.89 / 0.94 / 0.79 | 0.49 s | works; 512-token limit |
-| `openai-3-small` | `openai/text-embedding-3-small` | OpenRouter | 1536 | 8192 | — | none | — | — | listed, $0.02 / M tokens |
-| `openai-3-large` | `openai/text-embedding-3-large` | OpenRouter | 3072 | 8192 | — | none | — | — | listed, $0.13 / M tokens |
-| `gemini-embedding` | `google/gemini-embedding-001` | OpenRouter | 3072 | 20000 | — | none | — | — | listed, $0.15 / M tokens |
-| `qwen3-emb-8b-cloud` | `qwen/qwen3-embedding-8b` | OpenRouter | 4096 | 40960 | — | as local | — | — | listed, $0.01 / M tokens |
+| `openai-3-small` | `openai/text-embedding-3-small` | OpenRouter | 1536 | 8192 | — | none | — | — | works (I06), $0.02 / M tokens |
+| `openai-3-large` | `openai/text-embedding-3-large` | OpenRouter | 3072 | 8192 | — | none | — | — | works (I06), $0.13 / M tokens |
+| `gemini-embedding` | `google/gemini-embedding-001` | OpenRouter | 3072 | 20000 | — | none | — | — | works (I06), $0.15 / M tokens; **baseline** |
+| `qwen3-emb-8b-cloud` | `qwen/qwen3-embedding-8b` | OpenRouter | 4096 | 40960 | — | as local | — | — | works (I06), $0.01 / M tokens; slow tail (p95 36–50 s per query) |
+
+Profiles `qwen3-emb-0.6b-card` and `qwen3-emb-8b-card` are the same models with the model card's default instruction
+(`Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:`), added in I06 to
+check the wording. Profiles marked `Matryoshka` in the configuration (EmbeddingGemma, Qwen3, OpenAI 3, Gemini) may be
+truncated with `index.dimensions`.
+
+**EXP-04 (I06): quality, speed and cost** on the golden set, chunking `paragraph-pack-256-o1`. Recall@B2000 over
+en/ru/sv questions, test split; build: cold embedding of the 930 chunks of the English books (190k tokens); query:
+median / p95 of 183 single dev questions ([speed report](../../evals/reports/2026-12-11_EXP-04_speed-dev.md),
+[test report](../../evals/reports/2026-12-11_EXP-04_models-test.md)).
+
+| Profile | Recall@B2000 (test) | en / ru / sv | Build | Query | Corpus USD |
+|---|---:|---|---:|---|---:|
+| `qwen3-emb-8b`, no prefix | 0.85 | 0.85 / 0.86 / 0.84 | 120 s | 54 / 64 ms | local |
+| `gemini-embedding` | 0.82 | 0.86 / 0.81 / 0.79 | 49 s | 327 / 986 ms | 0.028 |
+| `qwen3-emb-8b` (instruction) | 0.81 | | 120 s | 54 / 64 ms | local |
+| `qwen3-emb-8b-cloud` (instruction) | 0.81 | | 94 s | 951 ms / 36 s | 0.002 |
+| `openai-3-large` | 0.79 | | 11 s | 365 / 462 ms | 0.025 |
+| `qwen3-emb-4b` (instruction) | 0.76 | | 74 s | 37 / 42 ms | local |
+| `bge-m3` | 0.73 | | 17 s | 19 / 26 ms | local |
+| `embeddinggemma` | 0.71 | 0.78 / 0.77 / 0.58 | 16 s | 24 / 34 ms | local |
+| `e5-instruct` | 0.69 | | 17 s | 18 / 24 ms | local |
+| `openai-3-small` | 0.62 | | 7 s | 383 / 533 ms | 0.004 |
+| `qwen3-emb-0.6b` (instruction) | 0.56 | | 22 s | 29 / 38 ms | local |
+| `nomic` | 0.30 | | 9 s | 15 / 19 ms | local |
 
 Also on disk, not candidates: `text-embedding-mxbai-embed-large-v1` (English, 512 tokens). Also on OpenRouter:
 `cohere/embed-v4`, `cohere/embed-5-*`, `mistralai/mistral-embed-2312`, `perplexity/pplx-embed-*`,
@@ -46,7 +71,8 @@ Notes:
   reports count tokens with the lab's own tokenizer.
 - **Qwen3-Embedding** pools the last token; the model card asks for `<|endoftext|>` at the end of the input. Adding it
   by hand changes the vector a little (cosine 0.992 to the vector without it) and does not change the weak Russian pair
-  of the 0.6B model (0.53). Check in I06 whether the 0.6B model is weak on Russian questions or only on this pair.
+  of the 0.6B model (0.53). I06: the 0.6B model is weak on Russian and Swedish questions too (dev recall@B2000 en 0.65,
+  ru 0.53, sv 0.39), and all Qwen3 sizes retrieve better **without** the query instruction (EXP-04).
 - **Instruction prefix** of the Qwen3 and e5 query profiles: `Instruct: Given a question about a book, retrieve
   passages of the book that answer the question\nQuery: ` (Qwen3) and `Instruct: Given a question, retrieve passages
   that answer the question\nQuery: ` (e5). Documents get no prefix. The instruction is in English for questions in
