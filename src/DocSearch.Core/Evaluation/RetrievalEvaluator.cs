@@ -49,6 +49,8 @@ public sealed class RetrievalEvaluator(EvidenceSpans evidence)
                     TimingsMs = result.Timings
                         .GroupBy(t => t.Stage, StringComparer.Ordinal)
                         .ToDictionary(g => g.Key, g => Math.Round(g.Sum(t => t.Elapsed.TotalMilliseconds), 3), StringComparer.Ordinal),
+                    Books = result.Books,
+                    Problems = result.Problems,
                 });
             }
         }
@@ -56,11 +58,14 @@ public sealed class RetrievalEvaluator(EvidenceSpans evidence)
         return outcomes;
     }
 
-    /// <summary>Median and 95th percentile of a stage's time over the queries, in milliseconds.</summary>
-    public static (double Median, double P95) Latency(IEnumerable<QueryOutcome> outcomes, string stage)
+    /// <summary>
+    /// Median and 95th percentile of a stage's time over the queries, in milliseconds; a null stage is the total of
+    /// all stages of a query.
+    /// </summary>
+    public static (double Median, double P95) Latency(IEnumerable<QueryOutcome> outcomes, string? stage)
     {
         ArgumentNullException.ThrowIfNull(outcomes);
-        var values = outcomes.Select(o => o.TimingsMs.GetValueOrDefault(stage)).Order().ToArray();
+        var values = outcomes.Select(o => stage is null ? o.TimingsMs.Values.Sum() : o.TimingsMs.GetValueOrDefault(stage)).Order().ToArray();
         if (values.Length == 0)
         {
             return (0, 0);

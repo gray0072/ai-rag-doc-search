@@ -2,16 +2,34 @@ using DocSearch.Core.Chunking;
 
 namespace DocSearch.Core.Retrieval;
 
-/// <summary>A query of a run: <c>oz-017/ru</c> with its text and language.</summary>
-public sealed record SearchQuery(string Id, string Text, string Language);
+/// <summary>
+/// A query of a run: <c>oz-017/ru</c> with its text and language. <see cref="Books"/> limits the search to chunks of
+/// these books (spec 05 §7); null searches all.
+/// </summary>
+public sealed record SearchQuery(string Id, string Text, string Language, IReadOnlySet<string>? Books = null)
+{
+    /// <summary>True when the chunk may be returned for this query.</summary>
+    public bool Includes(Chunk chunk)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
+        return Books is null || Books.Contains(chunk.Book);
+    }
+}
 
 public sealed record SearchHit(Chunk Chunk, double Score);
 
 /// <summary>Time spent in one stage of the pipeline (spec 05 §1: every stage records its timing).</summary>
 public readonly record struct StageTiming(string Stage, TimeSpan Elapsed);
 
-/// <summary>Ranked hits, best first, and the time of each stage.</summary>
-public sealed record RetrievalResult(IReadOnlyList<SearchHit> Hits, IReadOnlyList<StageTiming> Timings);
+/// <summary>
+/// Ranked hits, best first, and the time of each stage. <see cref="Books"/> are the books the search was limited to
+/// (null: all); <see cref="Problems"/> are failures that the pipeline survived with a fallback (an invalid LLM answer).
+/// </summary>
+public sealed record RetrievalResult(
+    IReadOnlyList<SearchHit> Hits,
+    IReadOnlyList<StageTiming> Timings,
+    IReadOnlyList<string>? Books = null,
+    IReadOnlyList<string>? Problems = null);
 
 /// <summary>A retrieval pipeline over one index: the question goes in, ranked chunks come out (spec 05 §1).</summary>
 public interface IRetriever

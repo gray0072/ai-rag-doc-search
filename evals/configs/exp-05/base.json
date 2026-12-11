@@ -1,0 +1,13 @@
+{
+  // EXP-05 runs on the baseline of I06 (paragraph-pack 256 + 1 paragraph overlap, Gemini embedding), pinned here so the
+  // runs stay reproducible when the baseline changes.
+  "base": "../baseline.json",
+  "name": "exp-05-base",
+  "index": {
+    "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 1 },
+    "headers": "none",
+    "embedding": "gemini-embedding",
+    "prefixes": true
+  },
+  "retrieval": { "rerank": { "method": "none" }, "mode": "dense", "k": 10, "depth": 100, "bm25": { "k1": 1.2, "b": 0.75 } }
+}

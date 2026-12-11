@@ -29,6 +29,10 @@ internal static class TestAi
                 Provider = "local", Model = "fake-embed", Dimensions = dimensions, QueryPrefix = "query: ", DocumentPrefix = "passage: ", BatchSize = 2,
             },
         },
+        RerankProfiles =
+        {
+            ["rerank"] = new RerankProfileOptions { Provider = "local", Model = "fake-rerank", BatchSize = 3 },
+        },
         Pricing = { ["fake-chat"] = new ModelPricing { InputPerMTokUsd = 1, OutputPerMTokUsd = 2 } },
     };
 

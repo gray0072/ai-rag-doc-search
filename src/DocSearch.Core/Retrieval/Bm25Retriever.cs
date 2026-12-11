@@ -8,7 +8,8 @@ namespace DocSearch.Core.Retrieval;
 /// it contains, <c>idf · tf·(k1+1) / (tf + k1·(1 − b + b·len/avglen))</c>, with the Lucene idf
 /// <c>ln(1 + (N − df + 0.5)/(df + 0.5))</c>. <c>k1</c> limits how much repeating a word helps, <c>b</c> how much long
 /// chunks are penalized. Terms come from <see cref="EnglishAnalyzer"/>. The indexed text is <see cref="Chunk.MatchText"/>. Chunks without any query term are not returned,
-/// so a list can be shorter than the depth (a Russian question against the English text finds almost nothing).
+/// so a list can be shorter than the depth (a Russian question against the English text finds almost nothing). Chunks of
+/// books outside <see cref="SearchQuery.Books"/> are skipped.
 /// </summary>
 public sealed class Bm25Retriever : IRetriever
 {
@@ -71,6 +72,7 @@ public sealed class Bm25Retriever : IRetriever
             }
         }
 
+        Ranking.Exclude(_chunks, scores, query);
         var hits = Ranking.Rank(_chunks, scores, depth, positiveOnly: true, _collapse);
         return Task.FromResult(new RetrievalResult(hits, [new StageTiming("search", _timeProvider.GetElapsedTime(started))]));
     }

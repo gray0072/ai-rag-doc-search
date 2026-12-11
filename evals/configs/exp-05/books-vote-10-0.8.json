@@ -1,0 +1,1 @@
+{ "base": "dense.json", "name": "books-vote-10-0.8", "retrieval": { "books": { "filter": "vote", "votes": 10, "share": 0.8 } } }

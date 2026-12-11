@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using DocSearch.Core.Chunking;
 using DocSearch.Core.Evaluation;
+using DocSearch.Lab.Pipeline;
 
 namespace DocSearch.Lab.Eval;
 
@@ -52,22 +53,22 @@ public static class RetrievalReportWriter
         md.AppendLine(Invariant($"| Tokens | `{report.Tokenizer}` (chunk sizes, budgets, tokens@k) |"));
         md.AppendLine(Invariant($"| Baseline | `{report.Baseline}` |"));
         md.AppendLine(Invariant($"| Statistics | mean over questions (a question's languages averaged first), 95% bootstrap CI, {Bootstrap.Resamples} resamples |"));
+        md.AppendLine(report.ColdQueries
+            ? "| Latency | cold: query embeddings, routers and rerankers were called for every query (`--cold`, after a warm-up) |"
+            : "| Latency | warm cache: model calls that were cached take a fraction of a millisecond (see Cost for how many) |");
         md.AppendLine();
 
         md.AppendLine("## Configurations");
         md.AppendLine();
-        md.AppendLine("| Run | Mode | Chunking | Embedding | Chunks | Tokens per chunk (min / avg / max) | Indexed (entries / tokens) | Index build | Query time (median / p95) |");
+        md.AppendLine("| Run | Retrieval | Chunking | Embedding | Chunks | Tokens per chunk (min / avg / max) | Indexed (entries / tokens) | Index build | Query time (median / p95) |");
         md.AppendLine("|---|---|---|---|---:|---|---|---:|---|");
         foreach (var run in report.Runs)
         {
-            var embed = RetrievalEvaluator.Latency(run.Queries, "embed");
-            var search = RetrievalEvaluator.Latency(run.Queries, "search");
-            var latency = run.Mode == "dense"
-                ? $"embed {RetrievalEvaluator.FormatMs(embed.Median)} / {RetrievalEvaluator.FormatMs(embed.P95)} ms, search {RetrievalEvaluator.FormatMs(search.Median)} / {RetrievalEvaluator.FormatMs(search.P95)} ms"
-                : run.Mode == "bm25" ? $"search {RetrievalEvaluator.FormatMs(search.Median)} / {RetrievalEvaluator.FormatMs(search.P95)} ms" : "—";
+            var total = RetrievalEvaluator.Latency(run.Queries, null);
+            var latency = RetrievalModes.IsReference(run.Mode) ? "—" : $"{RetrievalEvaluator.FormatMs(total.Median)} / {RetrievalEvaluator.FormatMs(total.P95)} ms";
             var i = run.Index;
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {run.Mode} | {i.Chunker} | {Embedding(i)} | {(i.Passages > 0 ? i.Passages : i.Chunks):N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.Chunks:N0} / {i.IndexedTokens:N0} | {i.ChunkSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
+                $"| `{run.Name}` | {run.Pipeline} | {i.Chunker} | {Embedding(i)} | {(i.Passages > 0 ? i.Passages : i.Chunks):N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.Chunks:N0} / {i.IndexedTokens:N0} | {i.ChunkSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
         }
 
         md.AppendLine();
@@ -83,7 +84,7 @@ public static class RetrievalReportWriter
         }
 
         md.AppendLine();
-        md.AppendLine("Query time is per query and stage. The embed stage includes the embedding cache: a cached query vector takes a fraction of a millisecond, a call to the model tens of milliseconds (see Cost for how many came from the cache).");
+        md.AppendLine("Query time is per query, all stages (see Latency per stage). A stage that calls a model includes its cache: a cached answer takes a fraction of a millisecond, a call to the model tens of milliseconds or more (see Cost for how many came from the cache).");
         md.AppendLine();
         md.AppendLine(Invariant($"With chunks of at most {baseline.Index.MaxTokens} tokens, the budgets {string.Join(" / ", RetrievalMetrics.Budgets)} fit at least {string.Join(" / ", RetrievalMetrics.Budgets.Select(b => (int)(b / Math.Max(1, baseline.Index.MaxTokens))))} chunks of the baseline (chunks are taken in rank order while they fit, so a budget smaller than one chunk retrieves nothing)."));
         md.AppendLine();
@@ -133,6 +134,9 @@ public static class RetrievalReportWriter
         WriteBreakdown(md, report, "Per book", RetrievalMetrics.Recall(10), o => o.Book, books);
         WriteBreakdown(md, report, "Per book", RetrievalMetrics.RecallAtBudget(1000), o => o.Book, books);
         WriteBreakdown(md, report, "Per book", RetrievalMetrics.RecallAtBudget(2000), o => o.Book, books);
+        WriteRouting(md, report, byId);
+        WriteLatency(md, report);
+        WriteProblems(md, report);
         WriteFailures(md, report, baseline, byId, chunks);
         WriteUsage(md, report);
 
@@ -155,6 +159,116 @@ public static class RetrievalReportWriter
         md.AppendLine("_To be written after reading the numbers; copied into docs/research/findings.md._");
         return md.ToString().ReplaceLineEndings("\n");
     }
+
+    /// <summary>Stage order of the latency table (spec 05 §1); other stages follow.</summary>
+    private static readonly string[] StageOrder = ["route", "embed", "search", "bm25", "fusion", "rerank"];
+
+    /// <summary>Median and p95 of every stage and of the whole query, per run (EXP-05/06: latency next to quality).</summary>
+    private static void WriteLatency(StringBuilder md, RetrievalReport report)
+    {
+        var runs = report.Runs.Where(r => !RetrievalModes.IsReference(r.Mode)).ToList();
+        var stages = runs.SelectMany(r => r.Queries.SelectMany(q => q.TimingsMs.Keys)).Distinct(StringComparer.Ordinal)
+            .OrderBy(s => Array.IndexOf(StageOrder, s) is var i && i < 0 ? int.MaxValue : i).ThenBy(s => s, StringComparer.Ordinal).ToList();
+        if (runs.Count == 0 || stages.Count == 0)
+        {
+            return;
+        }
+
+        md.AppendLine("## Latency per stage");
+        md.AppendLine();
+        md.AppendLine(Invariant($"Milliseconds per query, median / p95 over {runs[0].Queries.Count} queries. {(report.ColdQueries ? "Cold: every model call was made." : "Warm cache: stages whose model calls were cached are not real latencies; run with `--cold` for those.")} route: book filter (a vote searches once more); embed: query embedding; search: dense scan; bm25: keyword search; fusion: merge; rerank: reranker."));
+        md.AppendLine();
+        md.AppendLine("| Run | " + string.Join(" | ", stages) + " | total |");
+        md.AppendLine("|---|" + string.Concat(stages.Select(_ => "---:|")) + "---:|");
+        foreach (var run in runs)
+        {
+            var cells = stages.Select(s => run.Queries.Any(q => q.TimingsMs.ContainsKey(s)) ? Latency(RetrievalEvaluator.Latency(run.Queries, s)) : "—");
+            md.AppendLine(Invariant($"| `{run.Name}` | {string.Join(" | ", cells)} | {Latency(RetrievalEvaluator.Latency(run.Queries, null))} |"));
+        }
+
+        md.AppendLine();
+    }
+
+    private static string Latency((double Median, double P95) l) => $"{RetrievalEvaluator.FormatMs(l.Median)} / {RetrievalEvaluator.FormatMs(l.P95)}";
+
+    /// <summary>
+    /// Book routing (EXP-05): per run with a book filter, the share of answerable queries routed to exactly the books of
+    /// the evidence, to all books (the safe fallback) and away from an evidence book (the evidence is lost).
+    /// </summary>
+    private static void WriteRouting(StringBuilder md, RetrievalReport report, Dictionary<string, GoldenQuestion> questions)
+    {
+        var routed = report.Runs.Where(r => r.Config["retrieval"]?["books"] is not null).ToList();
+        if (routed.Count == 0)
+        {
+            return;
+        }
+
+        md.AppendLine("## Book routing");
+        md.AppendLine();
+        md.AppendLine("Answerable queries. Right: searched exactly the book(s) of the evidence; all: searched all books (fallback); wrong: an evidence book was excluded, so its evidence cannot be found.");
+        md.AppendLine();
+        md.AppendLine("| Run | Language | Queries | Right | All books | Wrong |");
+        md.AppendLine("|---|---|---:|---:|---:|---:|");
+        foreach (var run in routed)
+        {
+            foreach (var language in report.Languages.Prepend("all"))
+            {
+                var outcomes = run.Queries.Where(q => q.Metrics is not null && (language == "all" || q.Language == language) && questions.ContainsKey(q.Question)).ToList();
+                var verdicts = outcomes.Select(o => RouteVerdict(o, questions[o.Question])).ToList();
+                double Share(string v) => verdicts.Count == 0 ? 0 : (double)verdicts.Count(x => x == v) / verdicts.Count;
+                md.AppendLine(Invariant($"| `{run.Name}` | {language} | {verdicts.Count} | {Share("right"):P0} | {Share("all"):P0} | {Share("wrong"):P0} |"));
+            }
+        }
+
+        md.AppendLine();
+        var wrong = routed.SelectMany(r => r.Queries.Where(q => q.Metrics is not null && questions.ContainsKey(q.Question) && RouteVerdict(q, questions[q.Question]) == "wrong").Select(q => (Run: r.Name, Query: q))).Take(20).ToList();
+        if (wrong.Count > 0)
+        {
+            md.AppendLine("Wrong routes (first 20):");
+            md.AppendLine();
+            foreach (var (run, q) in wrong)
+            {
+                md.AppendLine(Invariant($"- `{run}` {q.Query} ({q.Type}) → {string.Join(", ", q.Books ?? [])}, evidence in {string.Join(", ", OracleBookRouter.GoldBooks(questions[q.Question]))}: {questions[q.Question].Question.Get(q.Language)}"));
+            }
+
+            md.AppendLine();
+        }
+    }
+
+    private static string RouteVerdict(QueryOutcome outcome, GoldenQuestion question)
+    {
+        if (outcome.Books is null)
+        {
+            return "all";
+        }
+
+        var gold = OracleBookRouter.GoldBooks(question);
+        return gold.All(outcome.Books.Contains) ? (gold.Count == outcome.Books.Count ? "right" : "all") : "wrong";
+    }
+
+    /// <summary>Queries whose router or reranker fell back (an invalid LLM answer): counted, never a crash.</summary>
+    private static void WriteProblems(StringBuilder md, RetrievalReport report)
+    {
+        var runs = report.Runs.Where(r => r.Queries.Any(q => q.Problems is { Count: > 0 })).ToList();
+        if (runs.Count == 0)
+        {
+            return;
+        }
+
+        md.AppendLine("## Fallbacks");
+        md.AppendLine();
+        md.AppendLine("Queries where a model answer was invalid after one retry; the pipeline used what was valid (a ranking) or fell back (all books, the input order).");
+        md.AppendLine();
+        foreach (var run in runs)
+        {
+            var with = run.Queries.Where(q => q.Problems is { Count: > 0 }).ToList();
+            md.AppendLine(Invariant($"- `{run.Name}`: {with.Count} of {run.Queries.Count} queries. First: {string.Join(" · ", with.Take(3).Select(q => $"{q.Query}: {Truncate(string.Join("; ", q.Problems!), 160)}"))}"));
+        }
+
+        md.AppendLine();
+    }
+
+    private static string Truncate(string text, int length) => text.Length <= length ? text : text[..length] + "…";
 
     /// <summary>Recall at every token budget: the curve that compares chunk sizes fairly (spec 04 §5).</summary>
     private static void WriteCurve(StringBuilder md, RetrievalReport report)
@@ -324,7 +438,7 @@ public static class RetrievalReportWriter
         var lines = report.Runs.SelectMany(r => r.Usage.Select(u => (Run: r.Name, Usage: u))).ToList();
         md.AppendLine("## Cost");
         md.AppendLine();
-        md.AppendLine("Tokens sent to an answer model are the tokens@k above. AI calls of the runs (chunks and queries embedded; a cache hit costs nothing):");
+        md.AppendLine("Tokens sent to an answer model are the tokens@k above. AI calls of the runs (chunks and queries embedded, router and reranker calls; items: texts embedded, chat calls, documents reranked; a cache hit costs nothing; USD is the cost of the calls made in this run, so a warm run shows less than a cold one):");
         md.AppendLine();
         if (lines.Count == 0)
         {
@@ -333,12 +447,12 @@ public static class RetrievalReportWriter
             return;
         }
 
-        md.AppendLine("| Run | Profile | Model | Texts | From cache | Requests | Input tokens | USD | Provider time |");
-        md.AppendLine("|---|---|---|---:|---:|---:|---:|---:|---:|");
+        md.AppendLine("| Run | Operation | Profile | Model | Items | From cache | Requests | Input tokens | Output tokens | USD | Provider time |");
+        md.AppendLine("|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|");
         foreach (var (run, u) in lines)
         {
             md.AppendLine(Invariant(
-                $"| `{run}` | {u.Profile} | `{u.Model}` | {u.Items:N0} | {u.CachedItems:N0} | {u.Requests:N0} | {u.InputTokens:N0} | {(u.CostUsd is { } c ? c.ToString("0.######", CultureInfo.InvariantCulture) : "local")} | {u.Seconds:0.0} s |"));
+                $"| `{run}` | {u.Operation} | {u.Profile} | `{u.Model}` | {u.Items:N0} | {u.CachedItems:N0} | {u.Requests:N0} | {u.InputTokens:N0} | {u.OutputTokens:N0} | {(u.CostUsd is { } c ? c.ToString("0.######", CultureInfo.InvariantCulture) : "local")} | {u.Seconds:0.0} s |"));
         }
 
         md.AppendLine();

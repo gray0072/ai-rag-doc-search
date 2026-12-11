@@ -1,0 +1,6 @@
+{
+  // EXP-06 reranks the candidates of the EXP-05 winner: dense Gemini retrieval over paragraph-pack 256 + 1 overlap,
+  // all books (hybrid and book routing added nothing, EXP-05). Pinned so the runs stay reproducible.
+  "base": "../exp-05/dense.json",
+  "name": "exp-06-base"
+}

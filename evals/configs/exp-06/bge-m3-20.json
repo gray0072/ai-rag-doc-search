@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "bge-reranker-v2-m3-20", "retrieval": { "rerank": { "method": "cross-encoder", "profile": "bge-reranker-v2-m3", "depth": 20 } } }

@@ -25,11 +25,34 @@ public static class Ranking
         }
 
         var order = Enumerable.Range(0, scores.Length)
-            .Where(i => !positiveOnly || scores[i] > 0)
+            .Where(i => !float.IsNegativeInfinity(scores[i]) && (!positiveOnly || scores[i] > 0))
             .OrderByDescending(i => scores[i])
             .ThenBy(i => i)
             .Select(i => new SearchHit(chunks[i], scores[i]));
         return Collapse(order, depth);
+    }
+
+    /// <summary>
+    /// Sets the score of every chunk outside the query's books (<see cref="SearchQuery.Books"/>) to negative infinity, so
+    /// that <see cref="Rank"/> skips it: a filter applied before the top k is taken, not after.
+    /// </summary>
+    public static void Exclude(IReadOnlyList<Chunk> chunks, float[] scores, SearchQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(chunks);
+        ArgumentNullException.ThrowIfNull(scores);
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.Books is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < scores.Length; i++)
+        {
+            if (!query.Includes(chunks[i]))
+            {
+                scores[i] = float.NegativeInfinity;
+            }
+        }
     }
 
     /// <summary>True when some chunk is an expansion of a smaller match; computed once per index.</summary>

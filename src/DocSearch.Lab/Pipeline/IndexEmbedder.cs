@@ -12,9 +12,12 @@ namespace DocSearch.Lab.Pipeline;
 /// </summary>
 public sealed class IndexEmbedder : IQueryEncoder
 {
-    private IndexEmbedder(TextEmbedder embedder, int dimensions)
+    private readonly TextEmbedder _queries;
+
+    private IndexEmbedder(TextEmbedder embedder, TextEmbedder queries, int dimensions)
     {
         Embedder = embedder;
+        _queries = queries;
         Dimensions = dimensions;
     }
 
@@ -29,15 +32,21 @@ public sealed class IndexEmbedder : IQueryEncoder
     public string Label =>
         Embedder.Profile + (Truncated ? $" {Dimensions}d" : "") + (Embedder.Prefixes ? "" : " no-prefixes");
 
+    /// <param name="config">The configuration.</param>
+    /// <param name="ai">The AI session.</param>
+    /// <param name="readCache">False embeds the documents again (a cold build).</param>
+    /// <param name="readQueryCache">False embeds every query again (cold query latency); documents still come from the cache.</param>
     /// <exception cref="ArgumentException">The configuration asks for a truncation the profile does not allow.</exception>
-    public static IndexEmbedder Create(PipelineConfig config, LabAiSession ai, bool readCache = true)
+    public static IndexEmbedder Create(PipelineConfig config, LabAiSession ai, bool readCache = true, bool readQueryCache = true)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(ai);
         var embedder = ai.Providers.CreateEmbedder(config.Index.Embedding, readCache);
+        var queries = readQueryCache == readCache ? embedder : ai.Providers.CreateEmbedder(config.Index.Embedding, readQueryCache);
         if (!config.Index.Prefixes)
         {
             embedder = embedder.WithoutPrefixes();
+            queries = queries.WithoutPrefixes();
         }
 
         var dimensions = config.Index.Dimensions ?? embedder.Dimensions;
@@ -57,7 +66,7 @@ public sealed class IndexEmbedder : IQueryEncoder
             }
         }
 
-        return new IndexEmbedder(embedder, dimensions);
+        return new IndexEmbedder(embedder, queries, dimensions);
     }
 
     public async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedDocumentsAsync(IReadOnlyList<string> documents, CancellationToken cancellationToken)
@@ -68,7 +77,7 @@ public sealed class IndexEmbedder : IQueryEncoder
 
     public async Task<ReadOnlyMemory<float>> EncodeQueryAsync(string query, CancellationToken cancellationToken)
     {
-        var vector = await Embedder.EmbedQueryAsync(query, cancellationToken).ConfigureAwait(false);
+        var vector = await _queries.EmbedQueryAsync(query, cancellationToken).ConfigureAwait(false);
         return Truncated ? Truncate(vector) : vector;
     }
 

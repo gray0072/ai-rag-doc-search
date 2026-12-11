@@ -21,7 +21,7 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 {
   "base": "../baseline.json",
   "name": "bm25",
-  "retrieval": { "mode": "bm25" }      // dense | bm25 | random | oracle
+  "retrieval": { "mode": "bm25" }      // dense | bm25 | hybrid | random | oracle
 }
 ```
 
@@ -33,10 +33,13 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 | `index.embedding` | — | Embedding profile (`AI:EmbeddingProfiles`); needed by `dense` |
 | `index.dimensions` | profile's | Keep the first n dimensions (Matryoshka truncation; the index renormalizes). Only for profiles with `Matryoshka: true` |
 | `index.prefixes` | `true` | Add the profile's query and document prefixes; `false` embeds the bare texts (EXP-04) |
-| `retrieval.mode` | — | `dense` (cosine over embeddings), `bm25` (keywords, English Porter stemmer), `random` (floor), `oracle` (the chunks that hold the evidence: ceiling and harness check) |
+| `retrieval.mode` | — | `dense` (cosine over embeddings), `bm25` (keywords, English Porter stemmer), `hybrid` (dense + BM25, fused), `random` (floor), `oracle` (the chunks that hold the evidence: ceiling and harness check) |
 | `retrieval.k` | 10 | Chunks passed on (to the answer model, from I08) |
 | `retrieval.depth` | 100 | Chunks a search returns; the metrics use them all (recall@B4000 of chunks under 50 tokens needs more than 50) |
 | `retrieval.bm25` | `{ "k1": 1.2, "b": 0.75 }` | BM25 parameters |
+| `retrieval.fusion` | `{ "method": "rrf", "k": 60, "denseWeight": 0.5, "candidates": 50 }` | Only `hybrid`: `rrf` (Σ w / (k + rank)) or `weighted` (min-max normalized scores); `denseWeight` is the dense share (0.5 = plain RRF); `candidates` per list |
+| `retrieval.books` | absent (all books) | Book filter: `{ "filter": "oracle" }` (the evidence's book: upper bound), `{ "filter": "vote", "votes": 5, "share": 0.6 }` (the book of the top hits), `{ "filter": "router", "profile": "<chat profile>", "prompt": "book-router.v1" }` (an LLM names the book or `all`) |
+| `retrieval.rerank` | absent (none) | `{ "method": "cross-encoder", "profile": "<AI:RerankProfiles>", "depth": 20 }` or `{ "method": "llm", "profile": "<chat profile>", "depth": 20, "prompt": "rerank-listwise.v1" }`; the first `depth` candidates are reordered, the rest follow |
 | `retrieval.seed` | 1 | Seed of `random` |
 
 Chunking strategies ([spec 04](../docs/spec/04-chunking.md#2-strategies)); a parameter left out gets the default
@@ -72,6 +75,9 @@ dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 
   without reading the cache (it writes it, so an evaluation afterwards is warm), and prints build time, chunks/s,
   query latency (median / p95), provider tokens and USD as a Markdown table. LM Studio loads a model on its first
   request: that call is timed apart (`First call`).
+- `eval retrieval --cold` skips the cache read for query-time model calls (query embeddings, book router, reranker)
+  after a warm-up of three queries, so the "Latency per stage" table shows real calls; the index still comes from the
+  cache. Without it, cached stages show cache reads. Local rerankers run in llama.cpp's server (see AGENTS.md).
 - `eval retrieval` runs each configuration over the questions of a split (`-s dev`, the default; `test`; `all`) in the
   languages of `-l` (default en ru sv) and prints the main table. With `-e EXP-NN` it writes the report to
   `evals/reports/`; `--label` names it, `-b` picks the baseline run (default: the first).

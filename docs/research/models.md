@@ -112,6 +112,21 @@ English text (cross-lingual reranking works). OpenRouter also lists `cohere/rera
 `cohere/rerank-v3.5`, `mongodb/rerank-*`, `amazon/rerank-v1` and `nvidia/nemotron-3.5-rerank-8b:free` under
 `/rerank/models`. Jina reranker v2 was not tried.
 
+**EXP-06 (I07)**, dev split, reranking the top 20 of dense Gemini retrieval (recall@B2000 0.89, MRR 0.71 without a
+reranker), cold latency of the rerank stage (median / p95) and cost per 1000 queries
+([reports](../../evals/reports/), `2026-12-11_EXP-06_*-dev.md`):
+
+| Reranker | recall@B2000 | MRR | Rerank latency | USD / 1000 queries | Verdict |
+|---|---:|---:|---|---:|---|
+| `bge-reranker-v2-m3` (llama-server) | 0.79 | 0.63 | 293 / 327 ms | local | worse than none |
+| `qwen3-reranker-0.6b` (llama-server) | 0.80 | 0.59 | 439 / 478 ms | local | worse than none |
+| `cohere-rerank-5-fast` | 0.86 | 0.75 | 335 / 404 ms | 0.09 | no difference |
+| `qwen3-reranker-8b-cloud` | 0.91 | 0.79 | 375 / 903 ms | 1.2 | recall@5 +0.08, rest no difference |
+| LLM listwise `deepseek-flash` | 0.94 | 0.91 | 752 / 1749 ms | 0.24 | better on every metric |
+| LLM listwise `claude-haiku` | 0.94 | 0.89 | 1327 / 3097 ms | 0.79 | as good, slower and dearer |
+
+LLM listwise uses the chat profiles of [Chat models](#chat-models) with the prompt `rerank-listwise.v1`.
+
 ## Chat models
 
 **Check** (`lab chat`, prompt `lab-chat.v1`, temperature 0, warm model): "Say OK." and one closed-book question about

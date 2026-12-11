@@ -1,0 +1,6 @@
+{
+  "base": "base.json",
+  "name": "hybrid",
+  "description": "Gemini dense + BM25, reciprocal rank fusion (k 60, equal weights, 50 candidates each).",
+  "retrieval": { "mode": "hybrid", "fusion": { "method": "rrf", "k": 60, "denseWeight": 0.5, "candidates": 50 } }
+}

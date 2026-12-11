@@ -21,6 +21,9 @@ namespace DocSearch.Lab.Eval;
 /// </summary>
 public static partial class EvalCommands
 {
+    /// <summary>Questions searched once before a <c>--cold</c> run is timed.</summary>
+    private const int WarmUpQuestions = 3;
+
     public static IEnumerable<Command> Create(Option<string?> books, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
     {
         yield return CreateIndexCommand(books, ai, output, error, timeProvider);
@@ -84,6 +87,15 @@ public static partial class EvalCommands
             var result = await index.Retriever.SearchAsync(new SearchQuery("query", text, "?"), r.GetValue(k) ?? pipeline.Retrieval.K, ct).ConfigureAwait(false);
 
             output.WriteLine(Invariant($"{index.Retriever.Name}: {index.Stats.Chunks:N0} chunks; {string.Join(", ", result.Timings.Select(t => Invariant($"{t.Stage} {t.Elapsed.TotalMilliseconds:0.0} ms")))}"));
+            if (result.Books is not null)
+            {
+                output.WriteLine($"Books: {string.Join(", ", result.Books)}");
+            }
+
+            foreach (var problem in result.Problems ?? [])
+            {
+                output.WriteLine($"Problem: {problem}");
+            }
             output.WriteLine();
             var rank = 0;
             foreach (var hit in result.Hits)
@@ -129,9 +141,13 @@ public static partial class EvalCommands
         var experiment = new Option<string?>("--exp", "-e") { Description = "Experiment id (EXP-01). With it, the report is written to the report folder." };
         var label = new Option<string?>("--label") { Description = "Report label. Default: the run names and the split." };
         var baseline = new Option<string?>("--baseline", "-b") { Description = "Run to compare the others with. Default: the first." };
+        var cold = new Option<bool>("--cold")
+        {
+            Description = "Query-time model calls (query embeddings, book router, reranker) skip the cache read, after a warm-up of a few queries: real latency per stage. The index still comes from the cache.",
+        };
         var retrieval = new Command("retrieval", "Score each configuration over the golden questions: recall@k, full@k, recall@B, MRR, tokens, density, latency, with 95% CIs.")
         {
-            configs, set, split, languages, experiment, label, baseline,
+            configs, set, split, languages, experiment, label, baseline, cold,
         };
         retrieval.SetAction((r, ct) => RunAsync(error, async () =>
         {
@@ -160,7 +176,16 @@ public static partial class EvalCommands
             foreach (var pipeline in pipelines)
             {
                 var mark = session?.Ledger.Entries.Count ?? 0;
-                var index = await IndexBuilder.BuildAsync(pipeline, corpus, evidence, session, timeProvider, ct).ConfigureAwait(false);
+                var index = await IndexBuilder.BuildAsync(pipeline, corpus, evidence, session, timeProvider, ct, r.GetValue(cold)).ConfigureAwait(false);
+                var warmUp = (Start: 0, End: 0);
+                if (r.GetValue(cold))
+                {
+                    warmUp.Start = session?.Ledger.Entries.Count ?? 0;
+                    // Loads the models and compiles the GPU kernels of a local server (llama.cpp: 3–10 s for a new batch shape).
+                    await evaluator.RunAsync(index.Retriever, [.. questions.Skip(questions.Count / 2).Take(WarmUpQuestions)], [langs[0]], pipeline.Retrieval.Depth, ct).ConfigureAwait(false);
+                    warmUp.End = session?.Ledger.Entries.Count ?? 0;
+                }
+
                 var started = timeProvider.GetTimestamp();
                 var outcomes = await evaluator.RunAsync(index.Retriever, questions, langs, pipeline.Retrieval.Depth, ct).ConfigureAwait(false);
                 var querySeconds = timeProvider.GetElapsedTime(started).TotalSeconds;
@@ -171,7 +196,7 @@ public static partial class EvalCommands
                     Name = pipeline.Name,
                     Config = JsonNode.Parse(PipelineConfigLoader.ToJson(pipeline))!.AsObject(),
                     Index = index.Stats,
-                    Usage = session is null ? [] : Usage(session.Ledger.Entries.Skip(mark)),
+                    Usage = session is null ? [] : Usage(session.Ledger.Entries.Skip(mark).Where((_, i) => i + mark < warmUp.Start || i + mark >= warmUp.End)),
                     QuerySeconds = Math.Round(querySeconds, 3),
                     Summary = RetrievalMetrics.All.ToDictionary(m => m, m => Round(Outcomes.Estimate(outcomes, m)), StringComparer.Ordinal),
                     Queries = outcomes,
@@ -193,6 +218,7 @@ public static partial class EvalCommands
                 Languages = langs,
                 Tokenizer = O200kTokenCounter.Instance.Name,
                 Baseline = baselineName,
+                ColdQueries = r.GetValue(cold),
                 Runs = runs,
             };
 
@@ -306,6 +332,15 @@ public static partial class EvalCommands
             output.WriteLine(Invariant(
                 $"| {run.Name} | {string.Join(" | ", RetrievalReportWriter.Headline.Select(m => RetrievalReportWriter.FormatEstimate(run.Summary[m])))} | {run.Summary[RetrievalMetrics.Tokens(10)].Mean:N0} |"));
         }
+
+        output.WriteLine();
+        foreach (var run in report.Runs)
+        {
+            var total = RetrievalEvaluator.Latency(run.Queries, null);
+            var problems = run.Queries.Count(q => q.Problems is { Count: > 0 });
+            output.WriteLine(Invariant(
+                $"{run.Name}: query {RetrievalEvaluator.FormatMs(total.Median)} / {RetrievalEvaluator.FormatMs(total.P95)} ms (median / p95){(problems > 0 ? $", {problems} queries with problems" : "")}"));
+        }
     }
 
     private static void WriteIndexStats(IndexStats s, TextWriter output) =>
@@ -317,7 +352,7 @@ public static partial class EvalCommands
         foreach (var u in usage)
         {
             output.WriteLine(Invariant(
-                $"Usage {u.Profile} ({u.Model}) {u.Operation}: {u.Items:N0} texts, {u.CachedItems:N0} from cache, {u.Requests} requests, {u.InputTokens:N0} input tokens, {AiUsageLedger.FormatCost(u.CostUsd)}, {u.Seconds:0.0} s"));
+                $"Usage {u.Profile} ({u.Model}) {u.Operation}: {u.Items:N0} items, {u.CachedItems:N0} from cache, {u.Requests} requests, {u.InputTokens:N0} input tokens, {u.OutputTokens:N0} output tokens, {AiUsageLedger.FormatCost(u.CostUsd)}, {u.Seconds:0.0} s"));
         }
     }
 
@@ -334,7 +369,8 @@ public static partial class EvalCommands
                 g.Sum(e => e.Requests),
                 g.Sum(e => e.InputTokens),
                 g.Any(e => e.CostUsd is not null) ? g.Sum(e => e.CostUsd ?? 0) : null,
-                Math.Round(g.Sum(e => e.Elapsed.TotalSeconds), 2))),
+                Math.Round(g.Sum(e => e.Elapsed.TotalSeconds), 2),
+                g.Sum(e => e.OutputTokens))),
     ];
 
     /// <summary>Spec 07 §6: every run on the test split is logged, so that choosing parameters on test would show.</summary>

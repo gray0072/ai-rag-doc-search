@@ -26,7 +26,7 @@ public sealed class RandomRetriever(string name, IReadOnlyList<Chunk> chunks, in
             (order[i], order[j]) = (order[j], order[i]);
         }
 
-        var hits = order.Select(i => new SearchHit(chunks[i], 0));
+        var hits = order.Where(i => query.Includes(chunks[i])).Select(i => new SearchHit(chunks[i], 0));
         return Task.FromResult(new RetrievalResult(_collapse ? Ranking.Collapse(hits, depth) : [.. hits.Take(depth)], []));
     }
 }

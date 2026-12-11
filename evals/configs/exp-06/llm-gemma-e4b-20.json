@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "llm-gemma-e4b-20", "retrieval": { "rerank": { "method": "llm", "profile": "gemma-e4b", "depth": 20 } } }

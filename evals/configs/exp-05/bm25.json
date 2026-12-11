@@ -1,0 +1,5 @@
+{
+  "base": "base.json",
+  "name": "bm25",
+  "retrieval": { "mode": "bm25" }
+}

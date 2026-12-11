@@ -1,0 +1,1 @@
+{ "base": "bm25.json", "name": "bm25-k1.5-b0.5", "retrieval": { "bm25": { "k1": 1.5, "b": 0.5 } } }

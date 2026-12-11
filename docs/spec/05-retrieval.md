@@ -35,18 +35,25 @@ Every stage records its scores and timing per question, so reports can show wher
 ## 3. Keyword search (BM25)
 
 - BM25 (`k1`, `b` tunable) over tokens with lower-casing and stemming per language (English Porter/Snowball; Russian and
-  Swedish Snowball for EXP-11). Library or own implementation: decided in I07. I04 has an own implementation for the
-  baselines: Okapi BM25 with the Lucene idf, words of letters and digits, possessive `’s` removed, Lucene's 33 English
-  stop words, the original Porter stemmer (`Core/Text/EnglishAnalyzer`, `Core/Retrieval/Bm25Retriever`).
+  Swedish Snowball for EXP-11). **Own implementation** (decided in I07: it is 100 lines, exact and fast enough, ~0.1 ms
+  per query; a library such as Lucene.NET would add a large dependency for nothing EXP-05 needs): Okapi BM25 with the
+  Lucene idf, words of letters and digits, possessive `’s` removed, Lucene's 33 English stop words, the original Porter
+  stemmer (`Core/Text/EnglishAnalyzer`, `Core/Retrieval/Bm25Retriever`). Russian and Swedish analyzers come with EXP-11
+  if translated queries need them.
+- EXP-05: `k1` and `b` do not matter on this corpus (English dev recall@B2000 0.70–0.74 over k1 0.6–2.0 × b 0.3–1.0);
+  the Lucene defaults 1.2 / 0.75 stay.
 - Fiction has strong rare words (Kalidah, Hathi, Mock Turtle, Bandar-log) where keywords beat vectors, and paraphrased
   questions ("the cat that disappears leaving its grin") where vectors win. Hybrid should get both; EXP-05 measures it.
 - A Russian or Swedish question against the English text gets nothing from BM25 unless the query is translated first.
 
 ## 4. Hybrid
 
-- Reciprocal Rank Fusion: `score = Σ 1 / (k + rank)`; FilmSearch tuned `k` on its catalog. Here `k` and the candidate
-  depth are tuned again on the dev split.
-- Weighted fusion of normalized scores as the alternative.
+- Reciprocal Rank Fusion: `score = Σ wᵢ / (k + rank)`; FilmSearch tuned `k` on its catalog. Here `k`, the weights and
+  the candidate depth were tuned again on the dev split (`retrieval.mode: hybrid`, `retrieval.fusion`).
+- Weighted fusion of min-max normalized scores as the alternative.
+- **Result of EXP-05**: hybrid is worse than dense Gemini retrieval in every variant on dev (RRF k 60: −0.08
+  recall@B2000) and at best equal (weighted fusion, dense weight 0.7; equal on test too). Gemini already finds rare
+  names; BM25 adds noise, most for Swedish questions. The baseline has no BM25 ([ADR-0006](../adr/0006-llm-listwise-reranking.md)).
 
 ## 5. Reranking
 
@@ -59,8 +66,19 @@ A reranker reads the question and each candidate together, which a bi-encoder em
 | Cross-encoder, cloud | Cohere Rerank 5, Qwen3-Reranker-8B, others | OpenRouter's `/rerank` endpoint (same key as chat; list under `/rerank/models`), so no extra provider account. |
 | LLM listwise | The chat models of [06 §4](06-answering.md#4-chat-models) | The model gets the question and 20 numbered passages and returns the ids in order (JSON Schema). Slow, but needs no extra server. |
 
-Measured per reranker: retrieval gain, latency per question, cost. A reranker is adopted only if it beats hybrid
-without it on the test split by more than the confidence interval.
+Measured per reranker: retrieval gain, latency per question, cost. A reranker is adopted only if it beats the
+pipeline without it on the test split by more than the confidence interval.
+
+Configuration: `retrieval.rerank` with `method` `cross-encoder` (a rerank profile; scores cached per question and
+passage) or `llm` (a chat profile and the prompt `rerank-listwise.v1`: JSON Schema, one retry with the errors, then the
+usable part of the ranking followed by the rest in input order, counted in the report). The first `depth` candidates
+are reordered; the rest follow unchanged.
+
+**Result of EXP-06** ([findings](../research/findings.md), [ADR-0006](../adr/0006-llm-listwise-reranking.md)): the
+baseline reranks the top 20 with LLM listwise `deepseek-flash` (test recall@B2000 0.91 vs 0.82, MRR 0.86 vs 0.71;
+~0.75 s and $0.24 per 1000 queries). Both local cross-encoders make retrieval worse on top of Gemini, Cohere Rerank 5
+fast is equal to none, Qwen3-Reranker-8B helps only the top ranks; a small local LLM (Gemma 4 E4B) returns incomplete
+rankings. Depth 50 adds nothing over 20.
 
 ## 6. Query transformations
 
@@ -75,8 +93,12 @@ without it on the test split by more than the confidence interval.
 ## 7. Book routing
 
 Questions usually concern one book. Options: search all books (baseline), a given filter (upper bound: the evaluation
-knows the book), or routing by an LLM classifier or by the books of the top hits. Measured in EXP-05; it matters for the
-"Queen" type of ambiguous questions.
+knows the book), or routing by an LLM classifier or by the books of the top hits (`retrieval.books`: `oracle`, `router`
+with the prompt `book-router.v1`, `vote`). The filter is applied before the top k is taken.
+
+**Result of EXP-05**: even the oracle filter gains nothing with Gemini; the LLM router is right on 96–97% of queries and
+misroutes 2% on test. The baseline searches all books. Routing may matter again for a larger library or a weaker
+retriever.
 
 ## 8. Embedding model candidates
 

@@ -3,5 +3,5 @@
   "name": "random",
   "description": "Random chunks: the floor of every metric.",
   "index": { "chunking": { "strategy": "fixed", "size": 512, "overlap": 0 }, "embedding": "embeddinggemma" },
-  "retrieval": { "mode": "random", "depth": 50, "seed": 1 }
+  "retrieval": { "rerank": { "method": "none" }, "mode": "random", "depth": 50, "seed": 1 }
 }

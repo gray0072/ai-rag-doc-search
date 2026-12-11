@@ -150,7 +150,7 @@ dotnet run --project src/DocSearch.Lab -- index build -c evals/configs/baseline.
 dotnet run --project src/DocSearch.Lab -- index bench -c evals/configs/exp-04/base.json -p bge-m3 [-p ...] [-s dev] [-n 60]  # cold build, latency, USD
 dotnet run --project src/DocSearch.Lab -- chunks inspect -c evals/configs/exp-02/paragraph-pack-512.json --chapter oz/en/c05
 dotnet run --project src/DocSearch.Lab -- search "question" -c evals/configs/baseline.json [-k 5]
-dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json [-s dev|test|all] [-l en] [-e EXP-02 --label x] [-b a]
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json [-s dev|test|all] [-l en] [-e EXP-02 --label x] [-b a] [--cold]
 dotnet run --project src/DocSearch.Lab -- eval diff <report.json>#<run> <report.json>#<run> [-m recall@B2000]
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30         # answers without retrieval
 ```
@@ -188,8 +188,15 @@ Pitfalls:
 - Since I06 the baseline embeds with `gemini-embedding` through OpenRouter ([ADR-0005](docs/adr/0005-research-baseline-cloud-embedding.md)):
   texts that are not in `.cache/ai-cache.db` need the OpenRouter key and the network. Configs of EXP-01..03 pin
   `embeddinggemma`; a new experiment that must stay comparable with them pins it too.
+- Since I07 the baseline also reranks the top 20 with an LLM (`deepseek-flash`, [ADR-0006](docs/adr/0006-llm-listwise-reranking.md)):
+  a question that is not cached costs a chat call (~0.75 s). Configs of EXP-01..05 pin `"rerank": { "method": "none" }`;
+  a new experiment that must stay comparable with them pins it too. Offline, set the rerank method to `none`.
 - Qwen3-Embedding retrieves better without its query instruction (EXP-04): use `"prefixes": false` with the `qwen3-*`
   profiles. Matryoshka truncation (`index.dimensions`) is allowed only for profiles marked `Matryoshka`.
+- Retrieval stages since I07: `retrieval.mode: hybrid` with `retrieval.fusion`, `retrieval.books` (book filter) and
+  `retrieval.rerank` (cross-encoder profile or LLM). Reranker scores are cached per (query, chunk) pair, LLM router and
+  listwise answers as chat responses: a second run is a cache read. For latency use `eval retrieval --cold` (query-time
+  calls skip the cache read; Gemini query embeddings then take 0.3–1 s each, so a cold run of 183 queries takes minutes).
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
 

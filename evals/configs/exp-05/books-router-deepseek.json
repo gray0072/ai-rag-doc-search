@@ -1,0 +1,1 @@
+{ "base": "dense.json", "name": "books-router-deepseek", "description": "An LLM (DeepSeek V4.1 Flash) names the book of the question, or all.", "retrieval": { "books": { "filter": "router", "profile": "deepseek-flash" } } }

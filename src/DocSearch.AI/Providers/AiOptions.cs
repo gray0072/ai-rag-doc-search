@@ -166,6 +166,9 @@ public sealed class RerankProfileOptions : ModelProfileOptions
 {
     /// <summary>Path of the rerank endpoint relative to the provider endpoint (llama.cpp: <c>/rerank</c>).</summary>
     public string RerankPath { get; set; } = "/rerank";
+
+    /// <summary>Documents per request; more are sent in several requests.</summary>
+    public int BatchSize { get; set; } = 64;
 }
 
 /// <summary>USD per million tokens.</summary>

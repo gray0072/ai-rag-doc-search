@@ -32,6 +32,9 @@ public sealed record RetrievalReport
     /// <summary>The run the others are compared with.</summary>
     public required string Baseline { get; init; }
 
+    /// <summary>Query-time model calls skipped the cache read (<c>--cold</c>): the latencies are real calls.</summary>
+    public bool ColdQueries { get; init; }
+
     public required IReadOnlyList<RunResult> Runs { get; init; }
 
     /// <summary>Compact: a report holds every query of every run; the Markdown file is the readable view.</summary>
@@ -76,7 +79,46 @@ public sealed record RunResult
     public required IReadOnlyList<QueryOutcome> Queries { get; init; }
 
     public string Mode => Config["retrieval"]?["mode"]?.GetValue<string>() ?? "?";
+
+    /// <summary>Mode, fusion, book filter and reranker in a few words: <c>hybrid rrf k60 w0.5 n50; books vote-5-0.6; rerank cross-encoder bge @20</c>.</summary>
+    public string Pipeline
+    {
+        get
+        {
+            var r = Config["retrieval"];
+            var parts = new List<string> { Mode };
+            if (r?["fusion"] is JsonObject f)
+            {
+                parts[0] += FormattableString.Invariant(
+                    $" {f["method"]} {(f["method"]?.GetValue<string>() == "rrf" ? $"k{f["k"]} " : "")}w{f["denseWeight"]} n{f["candidates"]}");
+            }
+
+            if (r?["bm25"] is JsonObject b && Mode is "bm25" or "hybrid")
+            {
+                parts[0] += FormattableString.Invariant($" (bm25 k1 {b["k1"]}, b {b["b"]})");
+            }
+
+            if (r?["books"] is JsonObject books)
+            {
+                var filter = books["filter"]?.GetValue<string>();
+                parts.Add(filter switch
+                {
+                    "vote" => FormattableString.Invariant($"books vote {books["votes"]} @{books["share"]}"),
+                    "router" => $"books router {books["profile"]} {books["prompt"]}",
+                    _ => $"books {filter}",
+                });
+            }
+
+            if (r?["rerank"] is JsonObject rerank)
+            {
+                parts.Add(FormattableString.Invariant($"rerank {rerank["method"]} {rerank["profile"]} @{rerank["depth"]}{(rerank["prompt"] is { } p ? $" {p}" : "")}"));
+            }
+
+            return string.Join("; ", parts);
+        }
+    }
 }
 
 /// <summary>AI usage of a run: embedding the chunks and the queries.</summary>
-public sealed record UsageLine(string Profile, string Model, string Operation, int Items, int CachedItems, int Requests, long InputTokens, decimal? CostUsd, double Seconds);
+public sealed record UsageLine(
+    string Profile, string Model, string Operation, int Items, int CachedItems, int Requests, long InputTokens, decimal? CostUsd, double Seconds, long OutputTokens = 0);

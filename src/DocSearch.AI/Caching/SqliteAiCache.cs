@@ -7,6 +7,9 @@ public static class AiCacheKinds
 {
     public const string Embedding = "embedding";
     public const string Chat = "chat";
+
+    /// <summary>A cross-encoder score of one (query, document) pair.</summary>
+    public const string Rerank = "rerank";
 }
 
 /// <summary>

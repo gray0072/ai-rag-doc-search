@@ -6,6 +6,9 @@ public enum AiOperation
 {
     Chat,
     Embedding,
+
+    /// <summary>A cross-encoder call; <see cref="AiUsageEntry.Items"/> are scored documents.</summary>
+    Rerank,
 }
 
 /// <summary>

@@ -3,5 +3,5 @@
   "name": "bm25",
   "description": "BM25 (k1 1.2, b 0.75, English Porter stemmer) over the same fixed-512 chunks.",
   "index": { "chunking": { "strategy": "fixed", "size": 512, "overlap": 0 }, "embedding": "embeddinggemma" },
-  "retrieval": { "mode": "bm25", "depth": 50 }
+  "retrieval": { "rerank": { "method": "none" }, "mode": "bm25", "depth": 50 }
 }

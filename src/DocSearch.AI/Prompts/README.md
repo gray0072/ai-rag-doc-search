@@ -17,3 +17,5 @@ version; old versions stay, so a report can be reproduced with the prompt it use
 | `dataset-draft` | `lab dataset draft` (I03): candidate golden questions of one chapter with answer and exact quotes | v1 (examples in the prompt were copied by the model), v2 |
 | `dataset-translate` | `lab dataset translate` (I03): ru and sv variants of golden questions with the book's name glossary | v1 |
 | `closed-book` | `lab eval closed-book` (I04, EXP-01): answer a question about a named book from memory, without retrieval | v1 |
+| `book-router` | `retrieval.books.filter: router` (I07, EXP-05): name the book a question is about, or `all` | v1 |
+| `rerank-listwise` | `retrieval.rerank.method: llm` (I07, EXP-06): order numbered passages by usefulness for a question | v1 |

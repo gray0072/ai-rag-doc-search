@@ -8,5 +8,5 @@
     "embedding": "embeddinggemma",
     "prefixes": true
   },
-  "retrieval": { "mode": "dense", "k": 10, "depth": 100 }
+  "retrieval": { "rerank": { "method": "none" }, "mode": "dense", "k": 10, "depth": 100 }
 }

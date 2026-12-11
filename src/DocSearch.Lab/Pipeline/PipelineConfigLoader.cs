@@ -5,8 +5,8 @@ namespace DocSearch.Lab.Pipeline;
 
 /// <summary>
 /// Loads a configuration file (spec 02 §4). A file may name a <c>base</c> file (relative to itself); its values are
-/// merged over the base, objects key by key, other values replaced; an object with another <c>strategy</c> (chunking)
-/// replaces the base object. Then each <c>--set path=value</c> override is
+/// merged over the base, objects key by key, other values replaced; an object with another <c>strategy</c> (chunking),
+/// <c>method</c> (fusion, rerank) or <c>filter</c> (books) replaces the base object. Then each <c>--set path=value</c> override is
 /// applied (<c>retrieval.k=8</c>, <c>index.chunking.size=256</c>; the value is JSON if it parses, else a string), and
 /// the name gets the overrides appended so two runs never share a name. Unknown keys are errors, so a typo cannot
 /// silently fall back to a default.
@@ -42,9 +42,18 @@ public static class PipelineConfigLoader
         }
 
         var errors = Validate(config);
-        return errors.Count == 0
-            ? config with { Index = config.Index with { Chunking = ChunkingStrategies.WithDefaults(config.Index.Chunking) } }
-            : throw new InvalidDataException($"{path}: " + string.Join(" ", errors));
+        if (errors.Count > 0)
+        {
+            throw new InvalidDataException($"{path}: " + string.Join(" ", errors));
+        }
+
+        var retrieval = config.Retrieval with
+        {
+            Fusion = config.Retrieval.Mode == RetrievalModes.Hybrid ? config.Retrieval.Fusion ?? new FusionConfig() : null,
+            Books = config.Retrieval.Books is { Filter: not BookFilters.None } books ? BookFilters.WithDefaults(books) : null,
+            Rerank = config.Retrieval.Rerank is { Method: not RerankMethods.None } rerank ? RerankMethods.WithDefaults(rerank) : null,
+        };
+        return config with { Index = config.Index with { Chunking = ChunkingStrategies.WithDefaults(config.Index.Chunking) }, Retrieval = retrieval };
     }
 
     /// <summary>The effective configuration as JSON, defaults included: what a report stores.</summary>
@@ -75,9 +84,32 @@ public static class PipelineConfigLoader
             errors.Add($"Unknown retrieval mode '{config.Retrieval.Mode}'; modes: {string.Join(", ", RetrievalModes.All)}.");
         }
 
-        if (config.Retrieval.Mode == RetrievalModes.Dense && string.IsNullOrWhiteSpace(config.Index.Embedding))
+        if (RetrievalModes.UsesEmbeddings(config.Retrieval.Mode) && string.IsNullOrWhiteSpace(config.Index.Embedding))
         {
-            errors.Add("The dense mode needs 'index.embedding' (an embedding profile).");
+            errors.Add($"The {config.Retrieval.Mode} mode needs 'index.embedding' (an embedding profile).");
+        }
+
+        if (config.Retrieval.Fusion is { } fusion)
+        {
+            if (config.Retrieval.Mode != RetrievalModes.Hybrid)
+            {
+                errors.Add("'retrieval.fusion' belongs to the hybrid mode.");
+            }
+
+            if (fusion.Method is not ("rrf" or "weighted") || fusion.K < 0 || fusion.DenseWeight is < 0 or > 1 || fusion.Candidates < 1)
+            {
+                errors.Add("Fusion needs method 'rrf' or 'weighted', k ≥ 0, 0 ≤ denseWeight ≤ 1 and candidates ≥ 1.");
+            }
+        }
+
+        if (config.Retrieval.Books is { } books)
+        {
+            errors.AddRange(BookFilters.Validate(books));
+        }
+
+        if (config.Retrieval.Rerank is { } rerank)
+        {
+            errors.AddRange(RerankMethods.Validate(rerank));
         }
 
         if (config.Index.Dimensions is { } dimensions && (dimensions < 1 || string.IsNullOrWhiteSpace(config.Index.Embedding)))
@@ -147,14 +179,18 @@ public static class PipelineConfigLoader
         }
     }
 
+    /// <summary>Keys that select a kind of object: a chunking <c>strategy</c>, a fusion or rerank <c>method</c>, a book <c>filter</c>.</summary>
+    private static readonly string[] KindKeys = ["strategy", "method", "filter"];
+
     /// <summary>
-    /// A chunking object with another strategy replaces the base object instead of being merged into it: the parameters
-    /// of one strategy mean nothing to another (spec 02 §4).
+    /// An object of another kind (another chunking strategy, rerank method, book filter) replaces the base object instead
+    /// of being merged into it: the parameters of one kind mean nothing to another (spec 02 §4).
     /// </summary>
     private static bool ChangesStrategy(JsonObject existing, JsonObject child) =>
-        child["strategy"] is JsonValue strategy && existing["strategy"] is JsonValue old
-        && strategy.GetValueKind() == JsonValueKind.String && old.GetValueKind() == JsonValueKind.String
-        && strategy.GetValue<string>() != old.GetValue<string>();
+        KindKeys.Any(key =>
+            child[key] is JsonValue kind && existing[key] is JsonValue old
+            && kind.GetValueKind() == JsonValueKind.String && old.GetValueKind() == JsonValueKind.String
+            && kind.GetValue<string>() != old.GetValue<string>());
 
     private static void Apply(JsonObject root, string assignment)
     {

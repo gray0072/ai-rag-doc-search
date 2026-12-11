@@ -2,5 +2,6 @@
   "base": "../baseline.json",
   "name": "parent-child-256-1024",
   "description": "Children of 256 tokens indexed; parents of 1024 returned.",
-  "index": { "chunking": { "strategy": "parent-child", "childTokens": 256, "parentTokens": 1024 }, "embedding": "embeddinggemma" }
+  "index": { "chunking": { "strategy": "parent-child", "childTokens": 256, "parentTokens": 1024 }, "embedding": "embeddinggemma" },
+  "retrieval": { "rerank": { "method": "none" } }
 }

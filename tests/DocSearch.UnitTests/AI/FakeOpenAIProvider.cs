@@ -103,7 +103,28 @@ internal sealed class FakeOpenAIProvider
             }.ToJsonString());
         }
 
+        if (path.EndsWith("/rerank", StringComparison.Ordinal))
+        {
+            var query = json["query"]!.GetValue<string>();
+            var documents = json["documents"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+            var results = new JsonArray([
+                .. documents.Select((d, i) => (Index: i, Score: RerankScore(query, d)))
+                    .OrderByDescending(r => r.Score)
+                    .Select(r => (JsonNode)new JsonObject { ["index"] = r.Index, ["relevance_score"] = r.Score }),
+            ]);
+            var tokens = documents.Sum(d => (query.Length + d.Length) / 4);
+            return Json(new JsonObject { ["results"] = results, ["usage"] = new JsonObject { ["prompt_tokens"] = tokens } }.ToJsonString());
+        }
+
         return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>The fake cross-encoder: the share of the query's words (lower case, 3+ letters) that the document contains.</summary>
+    public static double RerankScore(string query, string document)
+    {
+        var words = query.ToLowerInvariant().Split([' ', '?', '.', ','], StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).Distinct().ToList();
+        var text = document.ToLowerInvariant();
+        return words.Count == 0 ? 0 : (double)words.Count(text.Contains) / words.Count;
     }
 
     private static HttpResponseMessage Json(string json) =>

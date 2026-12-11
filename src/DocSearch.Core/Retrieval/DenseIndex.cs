@@ -43,9 +43,9 @@ public sealed class DenseIndex
 
     /// <summary>
     /// The <paramref name="k"/> chunks with the highest cosine similarity to <paramref name="query"/>; expanded chunks are
-    /// collapsed (<see cref="Ranking"/>).
+    /// collapsed (<see cref="Ranking"/>). <paramref name="filter"/> limits the search to its books.
     /// </summary>
-    public IReadOnlyList<SearchHit> Search(ReadOnlySpan<float> query, int k)
+    public IReadOnlyList<SearchHit> Search(ReadOnlySpan<float> query, int k, SearchQuery? filter = null)
     {
         if (query.Length != Dimensions)
         {
@@ -58,6 +58,11 @@ public sealed class DenseIndex
         for (var i = 0; i < scores.Length; i++)
         {
             scores[i] = TensorPrimitives.Dot(normalized, _matrix.AsSpan(i * Dimensions, Dimensions));
+        }
+
+        if (filter is not null)
+        {
+            Ranking.Exclude(Chunks, scores, filter);
         }
 
         return Ranking.Rank(Chunks, scores, k, positiveOnly: false, _collapse);

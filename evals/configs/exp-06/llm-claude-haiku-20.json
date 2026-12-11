@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "llm-claude-haiku-20", "retrieval": { "rerank": { "method": "llm", "profile": "claude-haiku", "depth": 20 } } }

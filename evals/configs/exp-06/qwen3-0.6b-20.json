@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "qwen3-reranker-0.6b-20", "retrieval": { "rerank": { "method": "cross-encoder", "profile": "qwen3-reranker-0.6b", "depth": 20 } } }

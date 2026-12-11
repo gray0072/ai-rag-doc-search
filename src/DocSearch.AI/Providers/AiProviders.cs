@@ -3,6 +3,7 @@ using System.ClientModel.Primitives;
 using DocSearch.AI.Caching;
 using DocSearch.AI.Chat;
 using DocSearch.AI.Embeddings;
+using DocSearch.AI.Rerank;
 using DocSearch.AI.Usage;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -60,9 +61,10 @@ public sealed class AiProviders : IDisposable
 
     /// <summary>
     /// A chat client of a profile (the default chat profile when null). <c>cacheResponses</c> overrides the profile's
-    /// <see cref="ChatProfileOptions.CacheResponses"/>.
+    /// <see cref="ChatProfileOptions.CacheResponses"/>; with <paramref name="readCache"/> false a cached response is
+    /// not read (but a new one is written): a cold run for timing.
     /// </summary>
-    public IChatClient CreateChatClient(string? profileName = null, bool? cacheResponses = null)
+    public IChatClient CreateChatClient(string? profileName = null, bool? cacheResponses = null, bool readCache = true)
     {
         profileName = AiOptions.CanonicalName(Options.ChatProfiles, profileName ?? Options.DefaultChatProfile);
         var profile = Options.GetChatProfile(profileName);
@@ -87,7 +89,7 @@ public sealed class AiProviders : IDisposable
         if (cacheResponses ?? profile.CacheResponses)
         {
             builder.Use(inner => new ResponseCachingChatClient(
-                inner, _cache, profileName, endpoint, profile.Model, Ledger, _loggerFactory.CreateLogger<ResponseCachingChatClient>()));
+                inner, _cache, profileName, endpoint, profile.Model, Ledger, _loggerFactory.CreateLogger<ResponseCachingChatClient>(), readCache));
         }
 
         return builder
@@ -121,6 +123,21 @@ public sealed class AiProviders : IDisposable
             .Build();
 
         return new TextEmbedder(profileName, profile, generator);
+    }
+
+    /// <summary>
+    /// A cross-encoder of a rerank profile (<c>AI:RerankProfiles</c>). With <paramref name="readCache"/> false every pair
+    /// is sent to the model (and the cache overwritten): a cold run for timing.
+    /// </summary>
+    public RerankClient CreateReranker(string profileName, bool readCache = true)
+    {
+        profileName = AiOptions.CanonicalName(Options.RerankProfiles, profileName);
+        var profile = Options.GetRerankProfile(profileName);
+        var (providerName, provider) = GetProvider(profile);
+        var http = CreateHttpClient(providerName, provider, TimeSpan.FromSeconds(profile.TimeoutSeconds ?? provider.TimeoutSeconds));
+        return new RerankClient(
+            profileName, profile, provider, http, _cache, Ledger, Options.FindPricing(profile.Model), _timeProvider,
+            _loggerFactory.CreateLogger<RerankClient>(), readCache);
     }
 
     /// <summary>The models a provider offers, from each of its <see cref="ProviderOptions.ModelsPaths"/> (no retries of a refused connection: the caller only asks whether it is up).</summary>

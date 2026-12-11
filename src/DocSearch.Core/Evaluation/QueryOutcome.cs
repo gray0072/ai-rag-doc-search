@@ -28,6 +28,12 @@ public sealed record QueryOutcome
     public required IReadOnlyList<string> Hits { get; init; }
 
     public required IReadOnlyDictionary<string, double> TimingsMs { get; init; }
+
+    /// <summary>The books the search was limited to by a book filter; null: all books.</summary>
+    public IReadOnlyList<string>? Books { get; init; }
+
+    /// <summary>Failures the pipeline survived with a fallback (an invalid router or reranker answer); null: none.</summary>
+    public IReadOnlyList<string>? Problems { get; init; }
 }
 
 /// <summary>Aggregation of query outcomes: per question first (the bootstrap unit), then over questions.</summary>

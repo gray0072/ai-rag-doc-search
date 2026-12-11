@@ -1,0 +1,1 @@
+{ "base": "hybrid-weighted.json", "name": "hybrid-weighted-embeddinggemma", "index": { "embedding": "embeddinggemma" } }

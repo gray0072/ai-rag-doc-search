@@ -11,7 +11,7 @@ public sealed class DenseRetriever(string name, DenseIndex index, IQueryEncoder 
         var started = timeProvider.GetTimestamp();
         var vector = await encoder.EncodeQueryAsync(query.Text, cancellationToken).ConfigureAwait(false);
         var embedded = timeProvider.GetTimestamp();
-        var hits = index.Search(vector.Span, depth);
+        var hits = index.Search(vector.Span, depth, query);
         return new RetrievalResult(hits,
         [
             new StageTiming("embed", timeProvider.GetElapsedTime(started, embedded)),

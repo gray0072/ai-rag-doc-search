@@ -1,0 +1,1 @@
+{ "base": "dense.json", "name": "books-vote", "description": "Search only the book of the top 5 hits when it has at least 60% of them.", "retrieval": { "books": { "filter": "vote", "votes": 5, "share": 0.6 } } }

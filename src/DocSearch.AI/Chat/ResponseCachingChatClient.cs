@@ -22,7 +22,7 @@ public static class ChatResponseCache
 /// <para>
 /// The key hashes the endpoint, the model, every message (so the rendered prompt and its version) and the options
 /// (temperature, output limit, reasoning effort, response format). It sits after the profile defaults, so it sees the
-/// options that are really sent.
+/// options that are really sent. Without <c>readCache</c> the cache is only written: a cold run for timing.
 /// </para>
 /// </summary>
 internal sealed partial class ResponseCachingChatClient(
@@ -32,7 +32,8 @@ internal sealed partial class ResponseCachingChatClient(
     string endpoint,
     string model,
     AiUsageLedger ledger,
-    ILogger logger) : DelegatingChatClient(innerClient)
+    ILogger logger,
+    bool readCache = true) : DelegatingChatClient(innerClient)
 {
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
@@ -45,7 +46,7 @@ internal sealed partial class ResponseCachingChatClient(
         var list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
         var key = Key(endpoint, model, list, options);
 
-        var found = await cache.GetManyAsync(AiCacheKinds.Chat, [key], cancellationToken).ConfigureAwait(false);
+        var found = readCache ? await cache.GetManyAsync(AiCacheKinds.Chat, [key], cancellationToken).ConfigureAwait(false) : new Dictionary<string, byte[]>();
         if (found.TryGetValue(key, out var bytes)
             && JsonSerializer.Deserialize<ChatResponse>(bytes, AIJsonUtilities.DefaultOptions) is { } cached)
         {

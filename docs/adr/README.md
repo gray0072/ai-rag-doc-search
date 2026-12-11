@@ -14,3 +14,4 @@ Template: [0000-template.md](0000-template.md).
 | [0003](0003-corpus-public-domain-editions.md) | Corpus: public-domain editions only, English originals as evidence | Accepted |
 | [0004](0004-ai-cache-sqlite.md) | On-disk AI cache in one SQLite file | Accepted |
 | [0005](0005-research-baseline-cloud-embedding.md) | Research baseline on a cloud embedding model, a local model as the offline default | Accepted |
+| [0006](0006-llm-listwise-reranking.md) | LLM listwise reranking in the research baseline; no hybrid search, no book routing | Accepted |

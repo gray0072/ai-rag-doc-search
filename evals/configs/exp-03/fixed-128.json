@@ -2,5 +2,6 @@
   "base": "../baseline.json",
   "name": "fixed-128",
   "description": "Fixed windows of 128 tokens.",
-  "index": { "chunking": { "strategy": "fixed", "size": 128, "overlap": 0 }, "embedding": "embeddinggemma" }
+  "index": { "chunking": { "strategy": "fixed", "size": 128, "overlap": 0 }, "embedding": "embeddinggemma" },
+  "retrieval": { "rerank": { "method": "none" } }
 }

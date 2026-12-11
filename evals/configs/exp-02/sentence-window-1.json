@@ -2,5 +2,6 @@
   "base": "../baseline.json",
   "name": "sentence-window-1",
   "description": "One sentence indexed; a hit returns it with one sentence on each side.",
-  "index": { "chunking": { "strategy": "sentence-window", "window": 1 }, "embedding": "embeddinggemma" }
+  "index": { "chunking": { "strategy": "sentence-window", "window": 1 }, "embedding": "embeddinggemma" },
+  "retrieval": { "rerank": { "method": "none" } }
 }

@@ -1,0 +1,1 @@
+{ "base": "hybrid.json", "name": "hybrid-weighted-w0.7", "retrieval": { "fusion": { "method": "weighted", "denseWeight": 0.7 } } }

@@ -22,9 +22,16 @@ public sealed record PipelineConfig
 
     public required RetrievalConfig Retrieval { get; init; }
 
-    /// <summary>True when building or searching the index calls a model: dense retrieval or <c>semantic</c> chunking.</summary>
+    /// <summary>
+    /// True when building or searching the index calls a model: dense or hybrid retrieval, <c>semantic</c> chunking, an
+    /// LLM book router or a reranker.
+    /// </summary>
     [JsonIgnore]
-    public bool NeedsAi => Retrieval.Mode == RetrievalModes.Dense || ChunkingStrategies.NeedsEmbeddings(Index.Chunking);
+    public bool NeedsAi =>
+        RetrievalModes.UsesEmbeddings(Retrieval.Mode)
+        || ChunkingStrategies.NeedsEmbeddings(Index.Chunking)
+        || Retrieval.Books?.Filter == BookFilters.Router
+        || (Retrieval.Rerank is { } r && r.Method != RerankMethods.None);
 
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -219,7 +226,7 @@ public static class ChunkingStrategies
 
 public sealed record RetrievalConfig
 {
-    /// <summary><c>dense</c>, <c>bm25</c>, <c>random</c> or <c>oracle</c> (see <see cref="RetrievalModes"/>).</summary>
+    /// <summary><c>dense</c>, <c>bm25</c>, <c>hybrid</c>, <c>random</c> or <c>oracle</c> (see <see cref="RetrievalModes"/>).</summary>
     public required string Mode { get; init; }
 
     /// <summary>Chunks passed on (to the answer model, later); the metrics are computed at every k and budget anyway.</summary>
@@ -230,8 +237,173 @@ public sealed record RetrievalConfig
 
     public Bm25Config Bm25 { get; init; } = new();
 
+    /// <summary>How the hybrid mode merges dense and BM25 (spec 05 §4); filled with defaults for <c>hybrid</c>, else absent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FusionConfig? Fusion { get; init; }
+
+    /// <summary>Book filter before the search (spec 05 §7); absent: all books.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BooksConfig? Books { get; init; }
+
+    /// <summary>Reranker of the top candidates (spec 05 §5); absent: none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RerankConfig? Rerank { get; init; }
+
     /// <summary>Seed of the random mode.</summary>
     public int Seed { get; init; } = 1;
+}
+
+/// <summary>Fusion of the hybrid mode (EXP-05).</summary>
+public sealed record FusionConfig
+{
+    /// <summary><c>rrf</c> (reciprocal rank fusion) or <c>weighted</c> (min-max normalized scores).</summary>
+    public string Method { get; init; } = "rrf";
+
+    /// <summary>The <c>k</c> of RRF: <c>Σ w / (k + rank)</c>; ignored by <c>weighted</c>.</summary>
+    public double K { get; init; } = 60;
+
+    /// <summary>Share of the dense list, 0..1; BM25 gets the rest. 0.5: plain RRF, or an even mix of the scores.</summary>
+    public double DenseWeight { get; init; } = 0.5;
+
+    /// <summary>Hits taken from each list before fusion (the N of spec 05 §1).</summary>
+    public int Candidates { get; init; } = 50;
+}
+
+/// <summary>Book filter (EXP-05). Parameters of another filter are errors; the loader fills the defaults of the filter.</summary>
+public sealed record BooksConfig
+{
+    /// <summary>One of <see cref="BookFilters.All"/>.</summary>
+    public required string Filter { get; init; }
+
+    /// <summary>Top hits that vote (<c>vote</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Votes { get; init; }
+
+    /// <summary>Share of the votes the leading book needs, else all books are searched (<c>vote</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Share { get; init; }
+
+    /// <summary>Chat profile of the classifier (<c>router</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Profile { get; init; }
+
+    /// <summary>Prompt id of the classifier (<c>router</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Prompt { get; init; }
+}
+
+public static class BookFilters
+{
+    public const string None = "none";
+    public const string Oracle = "oracle";
+    public const string Vote = "vote";
+    public const string Router = "router";
+
+    public static IReadOnlyList<string> All { get; } = [None, Oracle, Vote, Router];
+
+    public static BooksConfig WithDefaults(BooksConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return c.Filter switch
+        {
+            Vote => c with { Votes = c.Votes ?? 5, Share = c.Share ?? 0.6 },
+            Router => c with { Prompt = c.Prompt ?? "book-router.v1" },
+            _ => c,
+        };
+    }
+
+    public static IReadOnlyList<string> Validate(BooksConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if (!All.Contains(c.Filter))
+        {
+            return [$"Unknown book filter '{c.Filter}'; filters: {string.Join(", ", All)}."];
+        }
+
+        var errors = new List<string>();
+        if (c.Filter != Vote && (c.Votes is not null || c.Share is not null))
+        {
+            errors.Add("'votes' and 'share' belong to the 'vote' book filter.");
+        }
+
+        if (c.Filter != Router && (c.Profile is not null || c.Prompt is not null))
+        {
+            errors.Add("'profile' and 'prompt' belong to the 'router' book filter.");
+        }
+
+        var d = WithDefaults(c);
+        if (d.Filter == Vote && (d.Votes < 1 || d.Share is not (> 0 and <= 1)))
+        {
+            errors.Add("The 'vote' book filter needs votes ≥ 1 and 0 < share ≤ 1.");
+        }
+
+        if (d.Filter == Router && string.IsNullOrWhiteSpace(d.Profile))
+        {
+            errors.Add("The 'router' book filter needs 'profile' (a chat profile).");
+        }
+
+        return errors;
+    }
+}
+
+/// <summary>Reranker (EXP-06).</summary>
+public sealed record RerankConfig
+{
+    /// <summary>One of <see cref="RerankMethods.All"/>.</summary>
+    public required string Method { get; init; }
+
+    /// <summary>A rerank profile (<c>cross-encoder</c>, <c>AI:RerankProfiles</c>) or a chat profile (<c>llm</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Profile { get; init; }
+
+    /// <summary>Candidates reranked; the rest keep their order after them.</summary>
+    public int Depth { get; init; } = 20;
+
+    /// <summary>Prompt id (<c>llm</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Prompt { get; init; }
+}
+
+public static class RerankMethods
+{
+    public const string None = "none";
+    public const string CrossEncoder = "cross-encoder";
+    public const string Llm = "llm";
+
+    public static IReadOnlyList<string> All { get; } = [None, CrossEncoder, Llm];
+
+    public static RerankConfig WithDefaults(RerankConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return c.Method == Llm ? c with { Prompt = c.Prompt ?? "rerank-listwise.v1" } : c;
+    }
+
+    public static IReadOnlyList<string> Validate(RerankConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if (!All.Contains(c.Method))
+        {
+            return [$"Unknown rerank method '{c.Method}'; methods: {string.Join(", ", All)}."];
+        }
+
+        var errors = new List<string>();
+        if (c.Method != None && string.IsNullOrWhiteSpace(c.Profile))
+        {
+            errors.Add($"The '{c.Method}' reranker needs 'profile'.");
+        }
+
+        if (c.Method != Llm && c.Prompt is not null)
+        {
+            errors.Add("'prompt' belongs to the 'llm' reranker.");
+        }
+
+        if (c.Depth < 1)
+        {
+            errors.Add("The rerank depth must be ≥ 1.");
+        }
+
+        return errors;
+    }
 }
 
 /// <summary>BM25 parameters (Lucene defaults); tuned in I07.</summary>
@@ -246,10 +418,14 @@ public static class RetrievalModes
 {
     public const string Dense = "dense";
     public const string Bm25 = "bm25";
+    public const string Hybrid = "hybrid";
     public const string Random = "random";
     public const string Oracle = "oracle";
 
-    public static IReadOnlyList<string> All { get; } = [Dense, Bm25, Random, Oracle];
+    public static IReadOnlyList<string> All { get; } = [Dense, Bm25, Hybrid, Random, Oracle];
+
+    /// <summary>The mode embeds chunks and queries.</summary>
+    public static bool UsesEmbeddings(string mode) => mode is Dense or Hybrid;
 
     /// <summary>Reference points, not candidates: never the best value of a report.</summary>
     public static bool IsReference(string mode) => mode is Random or Oracle;

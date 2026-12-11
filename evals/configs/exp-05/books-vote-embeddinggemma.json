@@ -1,0 +1,1 @@
+{ "base": "books-vote.json", "name": "books-vote-embeddinggemma", "index": { "embedding": "embeddinggemma" } }

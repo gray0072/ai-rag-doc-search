@@ -51,7 +51,7 @@ public sealed class PipelineConfigLoaderTests : IDisposable
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed", "sise": 5 } }, "retrieval": { "mode": "bm25" } }""", "sise")]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "scene" } }, "retrieval": { "mode": "bm25" } }""", "Unknown chunking strategy")]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "dense" } }""", "needs 'index.embedding'")]
-    [InlineData("""{ "name": "x", "editions": [], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "hybrid" } }""", "Unknown retrieval mode 'hybrid'")]
+    [InlineData("""{ "name": "x", "editions": [], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "sparse" } }""", "Unknown retrieval mode 'sparse'")]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed", "size": 100, "overlap": 100 } }, "retrieval": { "mode": "bm25" } }""", "overlap < size")]
     [InlineData("""{ "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" } }, "retrieval": { "mode": "bm25" } }""", "name")]
     [InlineData("""{ "name": "x", "editions": ["oz/en"], "index": { "chunking": { "strategy": "fixed" }, "dimensions": 128 }, "retrieval": { "mode": "bm25" } }""", "'index.dimensions' needs")]
@@ -111,7 +111,12 @@ public sealed class PipelineConfigLoaderTests : IDisposable
         files.ShouldNotBeEmpty();
         foreach (var file in files)
         {
-            PipelineConfigLoader.Load(file).Editions.ShouldNotBeEmpty();
+            var config = PipelineConfigLoader.Load(file);
+            config.Editions.ShouldNotBeEmpty();
+
+            // The baseline reranks since I07; the configurations of earlier experiments pin "rerank": none.
+            var reranks = Path.GetFileName(file) == "baseline.json" || file.Contains($"{Path.DirectorySeparatorChar}exp-06{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
+            (config.Retrieval.Rerank is not null).ShouldBe(reranks && Path.GetFileName(file) is not ("base.json" or "none.json"), file);
         }
     }
 

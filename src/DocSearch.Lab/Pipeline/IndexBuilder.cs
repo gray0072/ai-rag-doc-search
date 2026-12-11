@@ -35,7 +35,8 @@ public sealed record BuiltIndex(PipelineConfig Config, IReadOnlyList<Chunk> Chun
 
 /// <summary>
 /// Builds the in-memory index of a configuration (ADR-0002): chunk the editions, embed the chunks through the cache
-/// (a warm cache makes this a SQLite read), and wrap the result in the retriever of the mode.
+/// (a warm cache makes this a SQLite read), and wrap the result in the retriever of the mode; a book filter or a
+/// reranker wraps that in a <see cref="RetrievalPipeline"/>.
 /// </summary>
 public static class IndexBuilder
 {
@@ -45,8 +46,10 @@ public static class IndexBuilder
     /// <param name="ai">The AI session; the dense mode needs it.</param>
     /// <param name="timeProvider">Clock for build and query timings.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
+    /// <param name="coldQueries">Query-time model calls (query embeddings, router, reranker) skip the cache read: real latency.</param>
     public static async Task<BuiltIndex> BuildAsync(
-        PipelineConfig config, BookCorpus corpus, EvidenceSpans? evidence, LabAiSession? ai, TimeProvider timeProvider, CancellationToken cancellationToken)
+        PipelineConfig config, BookCorpus corpus, EvidenceSpans? evidence, LabAiSession? ai, TimeProvider timeProvider, CancellationToken cancellationToken,
+        bool coldQueries = false)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(corpus);
@@ -67,17 +70,25 @@ public static class IndexBuilder
         switch (config.Retrieval.Mode)
         {
             case RetrievalModes.Dense:
+            case RetrievalModes.Hybrid:
                 if (ai is null)
                 {
-                    throw new InvalidOperationException("The dense mode needs an AI session.");
+                    throw new InvalidOperationException($"The {config.Retrieval.Mode} mode needs an AI session.");
                 }
 
-                indexEmbedder = IndexEmbedder.Create(config, ai);
+                indexEmbedder = IndexEmbedder.Create(config, ai, readQueryCache: !coldQueries);
                 model = indexEmbedder.Embedder.Model;
                 var embedStarted = timeProvider.GetTimestamp();
                 var vectors = await indexEmbedder.EmbedDocumentsAsync([.. chunks.Select(c => c.MatchText)], cancellationToken).ConfigureAwait(false);
                 embedSeconds = timeProvider.GetElapsedTime(embedStarted).TotalSeconds;
                 retriever = new DenseRetriever($"{name} {indexEmbedder.Label}", new DenseIndex(chunks, vectors), indexEmbedder, timeProvider);
+                if (config.Retrieval.Fusion is { } f)
+                {
+                    var bm25 = new Bm25Retriever($"bm25 {chunker.Name}", chunks, config.Retrieval.Bm25.K1, config.Retrieval.Bm25.B, timeProvider);
+                    var settings = new FusionSettings(f.Method == "weighted" ? FusionMethod.Weighted : FusionMethod.Rrf, f.K, f.DenseWeight, f.Candidates);
+                    retriever = new HybridRetriever($"{name} {indexEmbedder.Label} {f.Method}", retriever, bm25, settings, timeProvider);
+                }
+
                 break;
             case RetrievalModes.Bm25:
                 retriever = new Bm25Retriever(name, chunks, config.Retrieval.Bm25.K1, config.Retrieval.Bm25.B, timeProvider);
@@ -92,6 +103,8 @@ public static class IndexBuilder
                 throw new ArgumentException($"Unknown retrieval mode '{config.Retrieval.Mode}'.");
         }
 
+        retriever = WrapPipeline(config, retriever, editions, evidence, ai, timeProvider, coldQueries);
+
         var tokens = chunks.DistinctBy(c => (c.Edition, c.Start, c.End)).Select(c => c.Tokens).DefaultIfEmpty(0).ToList();
         var stats = new IndexStats(
             chunker.Name,
@@ -102,13 +115,50 @@ public static class IndexBuilder
             tokens.Max(),
             Math.Round(chunkSeconds, 3),
             Math.Round(embedSeconds, 3),
-            config.Retrieval.Mode == RetrievalModes.Dense ? config.Index.Embedding : null,
+            RetrievalModes.UsesEmbeddings(config.Retrieval.Mode) ? config.Index.Embedding : null,
             model,
             chunks.Count == 0 ? 0 : tokens.Count,
             chunks.Sum(c => c.MatchTokens),
             indexEmbedder?.Dimensions,
             indexEmbedder?.Embedder.Prefixes);
         return new BuiltIndex(config, chunks, retriever, stats);
+    }
+
+    /// <summary>The book filter and the reranker of a configuration around its candidate retriever; the retriever itself without them.</summary>
+    private static IRetriever WrapPipeline(
+        PipelineConfig config, IRetriever candidates, IReadOnlyList<Edition> editions, EvidenceSpans? evidence, LabAiSession? ai, TimeProvider timeProvider, bool coldQueries)
+    {
+        var r = config.Retrieval;
+        if (r.Books is null && r.Rerank is null)
+        {
+            return candidates;
+        }
+
+        LabAiSession Ai() => ai ?? throw new InvalidOperationException("A book router or a reranker needs an AI session.");
+        IBookRouter? router = r.Books?.Filter switch
+        {
+            null or BookFilters.None => null,
+            BookFilters.Oracle => new OracleBookRouter(evidence ?? throw new InvalidOperationException("The oracle book filter needs the evidence of the golden set.")),
+            BookFilters.Vote => new VoteBookRouter(candidates, r.Books.Votes!.Value, r.Books.Share!.Value),
+            BookFilters.Router => new LlmBookRouter(
+                Ai().Providers.CreateChatClient(r.Books.Profile, cacheResponses: true, readCache: !coldQueries),
+                Ai().Prompts.GetById(r.Books.Prompt!),
+                editions,
+                r.Books.Profile!),
+            _ => throw new ArgumentException($"Unknown book filter '{r.Books.Filter}'."),
+        };
+        IReranker? reranker = r.Rerank?.Method switch
+        {
+            null or RerankMethods.None => null,
+            RerankMethods.CrossEncoder => new CrossEncoderReranker(Ai().Providers.CreateReranker(r.Rerank.Profile!, readCache: !coldQueries)),
+            RerankMethods.Llm => new LlmListwiseReranker(
+                Ai().Providers.CreateChatClient(r.Rerank.Profile, cacheResponses: true, readCache: !coldQueries),
+                Ai().Prompts.GetById(r.Rerank.Prompt!),
+                r.Rerank.Profile!),
+            _ => throw new ArgumentException($"Unknown rerank method '{r.Rerank.Method}'."),
+        };
+        var name = string.Join(" | ", new[] { router?.Name, candidates.Name, reranker is null ? null : $"{reranker.Name} @{r.Rerank!.Depth}" }.OfType<string>());
+        return new RetrievalPipeline(name, candidates, router, reranker, r.Rerank?.Depth ?? 0, timeProvider);
     }
 
     /// <summary>
