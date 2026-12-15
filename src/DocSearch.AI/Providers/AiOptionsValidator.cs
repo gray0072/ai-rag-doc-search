@@ -107,7 +107,7 @@ public static class AiOptionsValidator
 
         foreach (var (model, pricing) in options.Pricing)
         {
-            if (pricing.InputPerMTokUsd < 0 || pricing.OutputPerMTokUsd < 0)
+            if (pricing.InputPerMTokUsd < 0 || pricing.OutputPerMTokUsd < 0 || pricing.CachedInputPerMTokUsd < 0)
             {
                 errors.Add($"AI:Pricing:{model} prices must not be negative.");
             }

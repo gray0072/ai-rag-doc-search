@@ -55,14 +55,15 @@ internal sealed partial class UsageTrackingChatClient(
     {
         var input = usage?.InputTokenCount ?? 0;
         var output = usage?.OutputTokenCount ?? 0;
-        var cost = pricing?.Estimate(input, output);
-        ledger.Record(new AiUsageEntry(profile, model, AiOperation.Chat, 1, 1, 0, input, output, cost, elapsed));
+        var cached = Math.Min(input, usage?.CachedInputTokenCount ?? 0);
+        var cost = pricing?.Estimate(input, output, cached);
+        ledger.Record(new AiUsageEntry(profile, model, AiOperation.Chat, 1, 1, 0, input, output, cost, elapsed, cached));
         var costText = AiUsageLedger.FormatCost(cost);
-        LogUsage(logger, profile, responseModel ?? model, input, output, costText, elapsed.TotalMilliseconds);
+        LogUsage(logger, profile, responseModel ?? model, input, cached, output, costText, elapsed.TotalMilliseconds);
     }
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "chat {Profile} ({Model}): {InputTokens} input tokens, {OutputTokens} output tokens, cost {Cost}, {ElapsedMs:0} ms")]
+        Message = "chat {Profile} ({Model}): {InputTokens} input tokens ({CachedInputTokens} cached by the provider), {OutputTokens} output tokens, cost {Cost}, {ElapsedMs:0} ms")]
     private static partial void LogUsage(
-        ILogger logger, string profile, string model, long inputTokens, long outputTokens, string cost, double elapsedMs);
+        ILogger logger, string profile, string model, long inputTokens, long cachedInputTokens, long outputTokens, string cost, double elapsedMs);
 }

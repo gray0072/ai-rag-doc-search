@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "llm-context-gemma-e4b-dense", "editions": ["alice/en"], "index": { "context": { "profile": "gemma-e4b", "prompt": "chunk-context.v1", "parallel": 1 } }, "retrieval": { "rerank": { "method": "none" } } }

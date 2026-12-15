@@ -27,13 +27,15 @@ public sealed record PipelineConfig
     public AnswerConfig? Answer { get; init; }
 
     /// <summary>
-    /// True when building or searching the index calls a model: dense or hybrid retrieval, <c>semantic</c> chunking, an
-    /// LLM book router or a reranker.
+    /// True when building or searching the index calls a model: dense or hybrid retrieval, <c>semantic</c> chunking, LLM
+    /// chunk contexts, a query transformation, an LLM book router or a reranker.
     /// </summary>
     [JsonIgnore]
     public bool NeedsAi =>
         RetrievalModes.UsesEmbeddings(Retrieval.Mode)
         || ChunkingStrategies.NeedsEmbeddings(Index.Chunking)
+        || Index.Context is not null
+        || (Retrieval.Query is { } q && q.Method != QueryMethods.None)
         || Retrieval.Books?.Filter == BookFilters.Router
         || (Retrieval.Rerank is { } r && r.Method != RerankMethods.None);
 
@@ -52,8 +54,15 @@ public sealed record IndexConfig
 {
     public required ChunkingConfig Chunking { get; init; }
 
-    /// <summary>Header added to the embedded text (spec 04 §3): only <c>none</c> until I09.</summary>
+    /// <summary>Header line added before the indexed text (spec 04 §3): <c>none</c> or <c>book-chapter</c> (<see cref="Core.Chunking.ChunkHeaders"/>).</summary>
     public string Headers { get; init; } = "none";
+
+    /// <summary>
+    /// Contextual retrieval (spec 04 §3, <c>llm-context</c>): an LLM reads the chapter of each chunk and writes one or two
+    /// sentences that place it there; they are indexed before the chunk (after the header). Absent: none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ContextConfig? Context { get; init; }
 
     /// <summary>Embedding profile (<c>AI:EmbeddingProfiles</c>); needed by the dense mode.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -68,6 +77,22 @@ public sealed record IndexConfig
 
     /// <summary>Add the profile's query and document prefixes (default). False embeds the bare texts: EXP-04 measures what the prefixes do.</summary>
     public bool Prefixes { get; init; } = true;
+}
+
+/// <summary>The writer of chunk contexts (EXP-08). Contexts are cached chat responses: a second build reads them.</summary>
+public sealed record ContextConfig
+{
+    /// <summary>Chat profile of the writer.</summary>
+    public required string Profile { get; init; }
+
+    /// <summary>Prompt id; default <c>chunk-context.v1</c>.</summary>
+    public string Prompt { get; init; } = "chunk-context.v1";
+
+    /// <summary>Chapters written at a time; the chunks of one chapter go one after another, so the provider can reuse the chapter prefix.</summary>
+    public int Parallel { get; init; } = 8;
+
+    /// <summary>Output limit of one context.</summary>
+    public int MaxTokens { get; init; } = 160;
 }
 
 /// <summary>
@@ -245,6 +270,10 @@ public sealed record RetrievalConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FusionConfig? Fusion { get; init; }
 
+    /// <summary>Query transformation before the search (spec 05 §6); absent: the question as asked.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public QueryConfig? Query { get; init; }
+
     /// <summary>Book filter before the search (spec 05 §7); absent: all books.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BooksConfig? Books { get; init; }
@@ -271,6 +300,93 @@ public sealed record FusionConfig
 
     /// <summary>Hits taken from each list before fusion (the N of spec 05 §1).</summary>
     public int Candidates { get; init; } = 50;
+}
+
+/// <summary>
+/// A query transformation (EXP-09): an LLM turns the question into search texts; each is searched and the lists are fused
+/// with RRF. The book router and the reranker still read the question as asked.
+/// </summary>
+public sealed record QueryConfig
+{
+    /// <summary>One of <see cref="QueryMethods.All"/>.</summary>
+    public required string Method { get; init; }
+
+    /// <summary>Chat profile of the transformation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Profile { get; init; }
+
+    /// <summary>Prompt id; default <c>query-rewrite.v1</c>, <c>query-multi.v1</c>, <c>query-hyde.v1</c>, <c>query-step-back.v1</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Prompt { get; init; }
+
+    /// <summary>Queries written (<c>multi-query</c>, default 3).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Count { get; init; }
+
+    /// <summary>Search the question as asked too and fuse it with the rest; default true for <c>multi-query</c> and <c>step-back</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Original { get; init; }
+
+    /// <summary>The <c>k</c> of the RRF fusion of the searches.</summary>
+    public double FusionK { get; init; } = 60;
+}
+
+public static class QueryMethods
+{
+    public const string None = "none";
+    public const string Rewrite = "rewrite";
+    public const string MultiQuery = "multi-query";
+    public const string Hyde = "hyde";
+    public const string StepBack = "step-back";
+
+    public static IReadOnlyList<string> All { get; } = [None, Rewrite, MultiQuery, Hyde, StepBack];
+
+    public static QueryConfig WithDefaults(QueryConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return c with
+        {
+            Prompt = c.Prompt ?? c.Method switch
+            {
+                MultiQuery => "query-multi.v1",
+                _ => $"query-{c.Method}.v1",
+            },
+            Count = c.Method == MultiQuery ? c.Count ?? 3 : 1,
+            Original = c.Original ?? c.Method is MultiQuery or StepBack,
+        };
+    }
+
+    public static IReadOnlyList<string> Validate(QueryConfig c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if (!All.Contains(c.Method))
+        {
+            return [$"Unknown query method '{c.Method}'; methods: {string.Join(", ", All)}."];
+        }
+
+        var errors = new List<string>();
+        if (c.Method != None && string.IsNullOrWhiteSpace(c.Profile))
+        {
+            errors.Add($"The '{c.Method}' query transformation needs 'profile' (a chat profile).");
+        }
+
+        if (c.Method != MultiQuery && c.Count is not null)
+        {
+            errors.Add("'count' belongs to the 'multi-query' transformation.");
+        }
+
+        if (c.Count is < 1 or > 10)
+        {
+            errors.Add("'count' must be 1..10.");
+        }
+
+        if (c.FusionK < 0)
+        {
+            errors.Add("'fusionK' must be ≥ 0.");
+        }
+
+        return errors;
+    }
 }
 
 /// <summary>Book filter (EXP-05). Parameters of another filter are errors; the loader fills the defaults of the filter.</summary>
@@ -433,6 +549,13 @@ public sealed record AnswerConfig
     /// <summary>Passage order: <c>rank</c> or <c>book</c> (<c>rag</c>; default rank).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Order { get; init; }
+
+    /// <summary>
+    /// Paragraphs of the chapter added before and after each passage (spec 04 §3, <c>neighbors</c>; <c>rag</c>; default
+    /// 0). They count against the budget.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Neighbors { get; init; }
 }
 
 public static class AnswerMethods
@@ -446,7 +569,7 @@ public static class AnswerMethods
     {
         ArgumentNullException.ThrowIfNull(c);
         return c.Method == Rag
-            ? c with { Prompt = c.Prompt ?? "answer.v1", ContextBudget = c.ContextBudget ?? 2000, Order = c.Order ?? Core.Answering.PassageOrders.Rank }
+            ? c with { Prompt = c.Prompt ?? "answer.v1", ContextBudget = c.ContextBudget ?? 2000, Order = c.Order ?? Core.Answering.PassageOrders.Rank, Neighbors = c.Neighbors ?? 0 }
             : c with { Prompt = c.Prompt ?? "answer-closed-book.v1" };
     }
 
@@ -464,9 +587,14 @@ public static class AnswerMethods
             errors.Add("The answer needs 'profile' (a chat profile).");
         }
 
-        if (c.Method == ClosedBook && (c.ContextBudget is not null || c.Order is not null))
+        if (c.Method == ClosedBook && (c.ContextBudget is not null || c.Order is not null || c.Neighbors is not null))
         {
-            errors.Add("'contextBudget' and 'order' belong to the 'rag' answer method.");
+            errors.Add("'contextBudget', 'order' and 'neighbors' belong to the 'rag' answer method.");
+        }
+
+        if (c.Neighbors is < 0 or > 10)
+        {
+            errors.Add("'neighbors' must be 0..10.");
         }
 
         if (c.ContextBudget is < 100)

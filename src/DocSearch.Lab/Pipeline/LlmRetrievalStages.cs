@@ -15,6 +15,78 @@ public sealed record BookChoice(string Book);
 /// <summary>The answer of the listwise reranker: passage numbers, best first.</summary>
 public sealed record PassageRanking(IReadOnlyList<int> Ranking);
 
+/// <summary>The answer of a query transformation: the texts to search.</summary>
+public sealed record SearchTexts(IReadOnlyList<string> Texts);
+
+/// <summary>
+/// LLM query transformations of spec 05 §6 (EXP-09): <c>rewrite</c>, <c>multi-query</c>, <c>hyde</c>, <c>step-back</c>,
+/// one prompt each. The model gets the list of books in the prompt and the question in the user message (untrusted
+/// data) and answers with <c>{"texts": [...]}</c>, exactly <c>count</c> non-empty texts (JSON Schema, one retry with the
+/// errors). After the retry the usable texts are kept; none at all falls back to the question, counted as a problem.
+/// Responses are cached chat responses: a second run is a cache read.
+/// </summary>
+public sealed class LlmQueryTransformer : IQueryTransformer
+{
+    private readonly IChatClient _client;
+    private readonly string _system;
+    private readonly int _count;
+
+    public LlmQueryTransformer(IChatClient client, PromptTemplate prompt, IReadOnlyList<Edition> editions, string method, string profile, int count)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        ArgumentNullException.ThrowIfNull(editions);
+        _client = client;
+        _count = count;
+        var values = new Dictionary<string, string>
+        {
+            ["books"] = string.Join("\n", editions.DistinctBy(e => e.Book).Select(e => $"- {e.Book}: {e.Title}{(e.Author is null ? "" : $", {e.Author}")}")),
+        };
+        if (method == QueryMethods.MultiQuery)
+        {
+            values["count"] = count.ToString(CultureInfo.InvariantCulture);
+        }
+
+        _system = prompt.Render(values);
+        Name = $"{method}{(method == QueryMethods.MultiQuery ? count.ToString(CultureInfo.InvariantCulture) : "")} {profile} {prompt.Id}";
+    }
+
+    public string Name { get; }
+
+    public async Task<QueryExpansion> TransformAsync(SearchQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        List<ChatMessage> messages = [new(ChatRole.System, _system), new(ChatRole.User, query.Text)];
+        var options = new ChatOptions
+        {
+            Temperature = 0,
+            ResponseFormat = StructuredChat.FormatFor<SearchTexts>("search_texts", "The texts to search the books with."),
+        };
+        var result = await StructuredChat.GetAsync<SearchTexts>(_client, messages, options, Check, cancellationToken).ConfigureAwait(false);
+        var texts = (result.Value?.Texts ?? []).Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct(StringComparer.Ordinal).Take(_count).ToList();
+        var problem = result.Problems.Count == 0 ? null : string.Join("; ", result.Problems);
+        return texts.Count == 0
+            ? new QueryExpansion([query.Text], problem ?? "no search text")
+            : new QueryExpansion(texts, problem);
+    }
+
+    private IReadOnlyList<string> Check(SearchTexts answer)
+    {
+        var texts = answer.Texts ?? [];
+        var problems = new List<string>();
+        if (texts.Any(string.IsNullOrWhiteSpace))
+        {
+            problems.Add("empty texts");
+        }
+
+        if (texts.Count != _count)
+        {
+            problems.Add($"{texts.Count} texts instead of {_count}");
+        }
+
+        return problems;
+    }
+}
+
 /// <summary>
 /// The LLM book router of spec 05 §7 (EXP-05): a chat model reads the question and the list of books and names one
 /// book or <c>all</c>. Structured output with one retry; an invalid answer routes to all books and is counted as a

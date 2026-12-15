@@ -68,11 +68,17 @@ public static class RetrievalReportWriter
             var latency = RetrievalModes.IsReference(run.Mode) ? "—" : $"{RetrievalEvaluator.FormatMs(total.Median)} / {RetrievalEvaluator.FormatMs(total.P95)} ms";
             var i = run.Index;
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {run.Pipeline} | {i.Chunker} | {Embedding(i)} | {(i.Passages > 0 ? i.Passages : i.Chunks):N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.Chunks:N0} / {i.IndexedTokens:N0} | {i.ChunkSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
+                $"| `{run.Name}` | {run.Pipeline} | {i.Chunker}{(i.Enrichment is { } e ? $"; enriched: {e}" : "")} | {Embedding(i)} | {(i.Passages > 0 ? i.Passages : i.Chunks):N0} | {i.MinTokens} / {i.AverageTokens:0} / {i.MaxTokens} | {i.Chunks:N0} / {i.IndexedTokens:N0} | {i.ChunkSeconds + i.EnrichSeconds + i.EmbedSeconds:0.0} s | {latency} |"));
+        }
+
+        foreach (var run in report.Runs.Where(r => r.Index.ContextProblems > 0))
+        {
+            md.AppendLine();
+            md.AppendLine(Invariant($"`{run.Name}`: {run.Index.ContextProblems} chunks got no context (empty answer of the writer)."));
         }
 
         md.AppendLine();
-        md.AppendLine("Chunks: distinct returned chunks (a parent of `parent-child` counts once). Indexed: entries that were embedded or scored and their tokens; `sentence-window` and `parent-child` index sentences or children and return windows or parents. Index build includes embedding (sentences too for `semantic`); with a warm cache it is a read.");
+        md.AppendLine("Chunks: distinct returned chunks (a parent of `parent-child` counts once). Indexed: entries that were embedded or scored and their tokens; `sentence-window` and `parent-child` index sentences or children and return windows or parents. Index build includes writing chunk contexts and embedding (sentences too for `semantic`); with a warm cache it is a read. Indexed tokens include the enrichment (header, context).");
         var shallow = report.Runs
             .Where(r => r.Index.AverageTokens > 0 && RetrievalMetrics.Budgets[^1] / r.Index.AverageTokens > Depth(r))
             .Select(r => $"`{r.Name}`")
@@ -452,7 +458,7 @@ public static class RetrievalReportWriter
         foreach (var (run, u) in lines)
         {
             md.AppendLine(Invariant(
-                $"| `{run}` | {u.Operation} | {u.Profile} | `{u.Model}` | {u.Items:N0} | {u.CachedItems:N0} | {u.Requests:N0} | {u.InputTokens:N0} | {u.OutputTokens:N0} | {(u.CostUsd is { } c ? c.ToString("0.######", CultureInfo.InvariantCulture) : "local")} | {u.Seconds:0.0} s |"));
+                $"| `{run}` | {u.Operation} | {u.Profile} | `{u.Model}` | {u.Items:N0} | {u.CachedItems:N0} | {u.Requests:N0} | {u.InputTokens:N0}{(u.CachedInputTokens > 0 ? Invariant($" ({u.CachedInputTokens:N0} cached)") : "")} | {u.OutputTokens:N0} | {(u.CostUsd is { } c ? c.ToString("0.######", CultureInfo.InvariantCulture) : "local")} | {u.Seconds:0.0} s |"));
         }
 
         md.AppendLine();

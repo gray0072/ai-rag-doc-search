@@ -185,6 +185,14 @@ public sealed class ModelPricing
 
     public decimal OutputPerMTokUsd { get; set; }
 
-    public decimal Estimate(long inputTokens, long outputTokens) =>
-        ((inputTokens * InputPerMTokUsd) + (outputTokens * OutputPerMTokUsd)) / 1_000_000m;
+    /// <summary>Price of input tokens read from the provider's prompt cache; null: the full input price.</summary>
+    public decimal? CachedInputPerMTokUsd { get; set; }
+
+    /// <param name="inputTokens">All input tokens, cached ones included.</param>
+    /// <param name="outputTokens">Output tokens (reasoning included).</param>
+    /// <param name="cachedInputTokens">The part of the input the provider read from its prompt cache.</param>
+    public decimal Estimate(long inputTokens, long outputTokens, long cachedInputTokens = 0) =>
+        (((inputTokens - cachedInputTokens) * InputPerMTokUsd)
+            + (cachedInputTokens * (CachedInputPerMTokUsd ?? InputPerMTokUsd))
+            + (outputTokens * OutputPerMTokUsd)) / 1_000_000m;
 }

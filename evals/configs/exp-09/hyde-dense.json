@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "hyde-dense", "retrieval": { "rerank": { "method": "none" }, "query": { "method": "hyde", "profile": "deepseek-flash" } } }

@@ -1,0 +1,7 @@
+{
+  // EXP-09: query transformations on top of the I08 baseline retrieval (pinned as in EXP-08). Each transformation is
+  // written by DeepSeek V4.1 Flash, in English (the indexed language); every text is searched and the lists are fused
+  // with RRF; the reranker reads the question as asked. The "-dense" runs switch the reranker off.
+  "base": "../exp-08/base.json",
+  "name": "exp-09-base"
+}

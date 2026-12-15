@@ -85,7 +85,8 @@ public static partial class AnswerLabels
                 if (o.Passages.Count > 0)
                 {
                     var ranked = o.Passages.Select(id => chunks![id]).ToList();
-                    context = ContextAssembler.Assemble(ranked, corpus.FindEdition, ranked.Count, int.MaxValue, PassageOrders.Rank, O200kTokenCounter.Instance).Render();
+                    context = ContextAssembler.Assemble(
+                        ranked, corpus.FindEdition, ranked.Count, int.MaxValue, PassageOrders.Rank, O200kTokenCounter.Instance, config.Answer?.Neighbors ?? 0).Render();
                 }
 
                 var question = byId.GetValueOrDefault(o.Question) ?? throw new InvalidDataException($"{source}: question {o.Question} is not in the golden set.");

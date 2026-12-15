@@ -90,6 +90,19 @@ rankings. Depth 50 adds nothing over 20.
 | `step-back` | An LLM writes a more general question first ("What happens in the Emerald City?"). | Context for multi-hop questions. |
 | `translate-to-en` | An LLM translates a ru or sv question to English. | Enables BM25 and maybe beats the multilingual embedding (EXP-11). |
 
+Implementation (I09): `retrieval.query` with a chat profile and a versioned prompt per method (`query-rewrite.v1`,
+`query-multi.v1`, `query-hyde.v1`, `query-step-back.v1`). The model writes the texts in English, the language of the
+index (so a ru or sv question is also translated: compare per language). Each text is searched on its own and the
+lists are fused with RRF (k 60); `original: true` (default for `multi-query` and `step-back`) adds the question as asked.
+The book router and the reranker read the question as asked. HyDE passages go through the query encoder (with
+Gemini, which has no prefixes, this is the same as the document encoder).
+
+**Result (EXP-09): the default stays "the question as asked".** On dev no transformation changed retrieval with the
+reranker (step-back and HyDE alone were slightly worse) and each costs 1–3 s per query. On test, `multi-query` (5,
+with the question) was better with the reranker (recall@B2000 +0.04, MRR +0.07) and HyDE with the question was better
+without it; dev, near its ceiling, did not show this, so it is a candidate for the final combination (I13), not a
+default ([findings](../research/findings.md)).
+
 ## 7. Book routing
 
 Questions usually concern one book. Options: search all books (baseline), a given filter (upper bound: the evaluation

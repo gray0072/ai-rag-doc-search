@@ -13,3 +13,5 @@ Written by `lab eval retrieval` and `lab eval answers` for every run with `--spl
 | 2026-12-11 | `7488af1+dirty` | EXP-06 | test | `none`, `llm-deepseek-flash-20`, `qwen3-reranker-8b-cloud-20`, `hybrid-weighted-w0.7`, `books-router-deepseek` |
 | 2026-12-11 | `88d2470+dirty` | EXP-07 | test | `deepseek-flash-b4000`, `deepseek-flash`, `closed-book-deepseek-flash` |
 | 2026-12-11 | `88d2470+dirty` | EXP-07 | test | `gemma-12b-qat`, `closed-book-gemma-12b-qat` |
+| 2026-12-15 | `04b3fe6+dirty` | EXP-08 | test | `none-dense`, `book-chapter-dense`, `llm-context-deepseek-dense`, `none`, `llm-context-deepseek` |
+| 2026-12-15 | `04b3fe6+dirty` | EXP-09 | test | `none`, `hyde+original`, `multi-query-5`, `none-dense`, `hyde+original-dense`, `multi-query-5-dense`, `rewrite-dense` |

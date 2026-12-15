@@ -1,13 +1,20 @@
 namespace DocSearch.Core.Retrieval;
 
+/// <summary>Searches the texts of a query transformation and fuses them (EXP-09).</summary>
+/// <param name="Transformer">Writes the search texts.</param>
+/// <param name="Original">Search the question as asked too, as the first list of the fusion.</param>
+/// <param name="FusionK">The <c>k</c> of RRF over the lists.</param>
+public sealed record QueryStage(IQueryTransformer Transformer, bool Original, double FusionK = 60);
+
 /// <summary>
 /// The retrieval pipeline of spec 05 §1 around a candidate retriever: route the question to its book(s) (stage
-/// <c>route</c>), search the candidates within them, rerank the first <c>rerankDepth</c> (stage <c>rerank</c>); the
-/// candidates below the rerank depth keep their order after the reranked ones, so every depth-based metric still sees
-/// the full list.
+/// <c>route</c>), transform it into search texts (stage <c>transform</c>), search the candidates within the books for
+/// each text and fuse the lists with RRF, rerank the first <c>rerankDepth</c> (stage <c>rerank</c>); the candidates
+/// below the rerank depth keep their order after the reranked ones, so every depth-based metric still sees the full
+/// list. The router and the reranker read the question as asked, not the transformed texts.
 /// </summary>
 public sealed class RetrievalPipeline(
-    string name, IRetriever candidates, IBookRouter? router, IReranker? reranker, int rerankDepth, TimeProvider timeProvider) : IRetriever
+    string name, IRetriever candidates, IBookRouter? router, IReranker? reranker, int rerankDepth, TimeProvider timeProvider, QueryStage? queryStage = null) : IRetriever
 {
     public string Name { get; } = name;
 
@@ -29,10 +36,7 @@ public sealed class RetrievalPipeline(
             AddProblem(problems, "route", route.Problem);
         }
 
-        var result = await Candidates.SearchAsync(query, depth, cancellationToken).ConfigureAwait(false);
-        timings.AddRange(result.Timings);
-        problems.AddRange(result.Problems ?? []);
-        var hits = result.Hits;
+        var hits = await SearchTextsAsync(query, depth, timings, problems, cancellationToken).ConfigureAwait(false);
         if (reranker is not null && hits.Count > 0)
         {
             var started = timeProvider.GetTimestamp();
@@ -43,6 +47,43 @@ public sealed class RetrievalPipeline(
         }
 
         return new RetrievalResult(hits, timings, books, problems.Count == 0 ? null : problems);
+    }
+
+    /// <summary>
+    /// The candidates of the question, or of each text of the transformation fused with RRF. The searches run at the
+    /// same time, so a stage's time is the longest of them.
+    /// </summary>
+    private async Task<IReadOnlyList<SearchHit>> SearchTextsAsync(
+        SearchQuery question, int depth, List<StageTiming> timings, List<string> problems, CancellationToken cancellationToken)
+    {
+        if (queryStage is not { } stage)
+        {
+            var single = await Candidates.SearchAsync(question, depth, cancellationToken).ConfigureAwait(false);
+            timings.AddRange(single.Timings);
+            problems.AddRange(single.Problems ?? []);
+            return single.Hits;
+        }
+
+        var started = timeProvider.GetTimestamp();
+        var expansion = await stage.Transformer.TransformAsync(question, cancellationToken).ConfigureAwait(false);
+        timings.Add(new StageTiming("transform", timeProvider.GetElapsedTime(started)));
+        AddProblem(problems, "transform", expansion.Problem);
+        var texts = new List<string>();
+        if (stage.Original || expansion.Texts.Count == 0)
+        {
+            texts.Add(question.Text);
+        }
+
+        texts.AddRange(expansion.Texts.Where(t => !string.IsNullOrWhiteSpace(t) && !texts.Contains(t, StringComparer.Ordinal)));
+        var results = await Task.WhenAll(texts.Select(t => Candidates.SearchAsync(question with { Text = t }, depth, cancellationToken))).ConfigureAwait(false);
+        timings.AddRange(results
+            .SelectMany(r => r.Timings)
+            .GroupBy(t => t.Stage, StringComparer.Ordinal)
+            .Select(g => new StageTiming(g.Key, g.Max(t => t.Elapsed))));
+        problems.AddRange(results.SelectMany(r => r.Problems ?? []).Distinct(StringComparer.Ordinal));
+        return results.Length == 1
+            ? results[0].Hits
+            : Fusion.Rrf([.. results.Select(r => r.Hits)], [.. results.Select(_ => 1.0)], stage.FusionK, depth);
     }
 
     private static void AddProblem(List<string> problems, string stage, string? problem)

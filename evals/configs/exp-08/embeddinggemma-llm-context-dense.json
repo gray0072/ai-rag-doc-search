@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "embeddinggemma-llm-context-deepseek-dense", "index": { "embedding": "embeddinggemma", "context": { "profile": "deepseek-flash", "prompt": "chunk-context.v1" } }, "retrieval": { "rerank": { "method": "none" } } }

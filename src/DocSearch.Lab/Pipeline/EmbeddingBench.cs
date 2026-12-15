@@ -47,7 +47,7 @@ public static class EmbeddingBench
             var chunks = pipeline.Editions
                 .Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus."))
                 .SelectMany(chunker.Split)
-                .Select(c => c.MatchText)
+                .Select(c => c.IndexText)
                 .ToList();
 
             using var session = ai(error);

@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "book-chapter+llm-context-deepseek-dense", "retrieval": { "rerank": { "method": "none" } }, "index": { "headers": "book-chapter", "context": { "profile": "deepseek-flash", "prompt": "chunk-context.v1" } } }

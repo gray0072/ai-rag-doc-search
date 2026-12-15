@@ -14,6 +14,8 @@ public enum AiOperation
 /// <summary>
 /// One line of the ledger. <see cref="Requests"/> are calls that reached the provider; <see cref="Items"/> are texts
 /// embedded or chat calls made, of which <see cref="CachedItems"/> came from the cache and cost nothing.
+/// <see cref="CachedInputTokens"/> are the part of <see cref="InputTokens"/> the provider read from its own prompt cache
+/// (a repeated prompt prefix, billed at a lower price): another cache than ours.
 /// </summary>
 public sealed record AiUsageEntry(
     string Profile,
@@ -25,7 +27,8 @@ public sealed record AiUsageEntry(
     long InputTokens,
     long OutputTokens,
     decimal? CostUsd,
-    TimeSpan Elapsed);
+    TimeSpan Elapsed,
+    long CachedInputTokens = 0);
 
 /// <summary>Totals of one profile and operation.</summary>
 public sealed record AiUsageTotal(
@@ -38,7 +41,8 @@ public sealed record AiUsageTotal(
     long InputTokens,
     long OutputTokens,
     decimal? CostUsd,
-    TimeSpan Elapsed);
+    TimeSpan Elapsed,
+    long CachedInputTokens = 0);
 
 /// <summary>
 /// Cost accounting of a run (research rule "report cost next to quality"): tokens as the provider reports them, cost
@@ -76,6 +80,7 @@ public sealed class AiUsageLedger
                 g.Sum(e => e.InputTokens),
                 g.Sum(e => e.OutputTokens),
                 g.Any(e => e.CostUsd is not null) ? g.Sum(e => e.CostUsd ?? 0) : null,
-                TimeSpan.FromTicks(g.Sum(e => e.Elapsed.Ticks)))),
+                TimeSpan.FromTicks(g.Sum(e => e.Elapsed.Ticks)),
+                g.Sum(e => e.CachedInputTokens))),
     ];
 }

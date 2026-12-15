@@ -115,7 +115,7 @@ public sealed class AnswerCommandsTests : IDisposable
     [Theory]
     [InlineData("""{ "profile": "chat", "method": "poem" }""", "Unknown answer method 'poem'")]
     [InlineData("""{ "profile": "" }""", "The answer needs 'profile'")]
-    [InlineData("""{ "profile": "chat", "method": "closed-book", "contextBudget": 1000 }""", "'contextBudget' and 'order' belong to the 'rag' answer method.")]
+    [InlineData("""{ "profile": "chat", "method": "closed-book", "contextBudget": 1000 }""", "'contextBudget', 'order' and 'neighbors' belong to the 'rag' answer method.")]
     [InlineData("""{ "profile": "chat", "contextBudget": 10 }""", "'contextBudget' must be ≥ 100 tokens.")]
     [InlineData("""{ "profile": "chat", "order": "random" }""", "Unknown passage order 'random'")]
     public void Invalid_answer_sections_are_refused(string answer, string message)
@@ -128,7 +128,7 @@ public sealed class AnswerCommandsTests : IDisposable
     public void An_answer_section_gets_its_defaults_and_another_method_replaces_the_base_object()
     {
         var rag = PipelineConfigLoader.Load(WriteConfig("rag", """{ "profile": "chat" }"""));
-        rag.Answer.ShouldBe(new AnswerConfig { Method = "rag", Profile = "chat", Prompt = "answer.v1", ContextBudget = 2000, Order = "rank" });
+        rag.Answer.ShouldBe(new AnswerConfig { Method = "rag", Profile = "chat", Prompt = "answer.v1", ContextBudget = 2000, Order = "rank", Neighbors = 0 });
 
         var child = _folder.File("closed.json");
         File.WriteAllText(child, """{ "base": "rag-config.json", "name": "closed", "answer": { "method": "closed-book", "profile": "chat" } }""");

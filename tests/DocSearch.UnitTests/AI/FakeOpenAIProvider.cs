@@ -19,6 +19,9 @@ internal sealed class FakeOpenAIProvider
 
     public string ChatAnswer { get; set; } = "Dorothy is a girl from Kansas.";
 
+    /// <summary>Prompt tokens the fake reports as read from its prompt cache (<c>prompt_tokens_details.cached_tokens</c>).</summary>
+    public int CachedPromptTokens { get; set; }
+
     /// <summary>Answers of the next chat calls, in order; <see cref="ChatAnswer"/> when it is empty.</summary>
     public ConcurrentQueue<string> ChatAnswers { get; } = new();
 
@@ -99,7 +102,13 @@ internal sealed class FakeOpenAIProvider
                     ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = ChatAnswers.TryDequeue(out var next) ? next : ChatAnswer },
                     ["finish_reason"] = "stop",
                 }),
-                ["usage"] = new JsonObject { ["prompt_tokens"] = 40, ["completion_tokens"] = 10, ["total_tokens"] = 50 },
+                ["usage"] = new JsonObject
+                {
+                    ["prompt_tokens"] = 40,
+                    ["completion_tokens"] = 10,
+                    ["total_tokens"] = 50,
+                    ["prompt_tokens_details"] = new JsonObject { ["cached_tokens"] = CachedPromptTokens },
+                },
             }.ToJsonString());
         }
 

@@ -23,3 +23,8 @@ version; old versions stay, so a report can be reproduced with the prompt it use
 | `answer-closed-book` | `answer.method: closed-book` (I08, EXP-07): the same JSON answer from memory, without passages (the baseline of spec 06 §3) | v1 |
 | `judge-correctness` | `lab eval answers` (I08): grade an answer against the reference answer, 0 / 1 / 2, reason first | v1 |
 | `judge-faithfulness` | `lab eval answers` (I08): split an answer into claims and check each against the passages it was written from | v1 |
+| `chunk-context` | `index.context` (I09, EXP-08): one or two sentences that place a chunk in its chapter (contextual retrieval); the chapter comes first in the user message, the chunk last, so calls of one chapter share a cacheable prefix | v1 |
+| `query-rewrite` | `retrieval.query.method: rewrite` (I09, EXP-09): one plain English search query for the question | v1 |
+| `query-multi` | `retrieval.query.method: multi-query` (I09, EXP-09): `{{count}}` different English search queries that together cover the question | v1 |
+| `query-hyde` | `retrieval.query.method: hyde` (I09, EXP-09): a hypothetical passage of the book that answers the question (HyDE) | v1 |
+| `query-step-back` | `retrieval.query.method: step-back` (I09, EXP-09): a more general question about the episode the question depends on | v1 |

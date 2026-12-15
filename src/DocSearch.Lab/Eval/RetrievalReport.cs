@@ -80,7 +80,7 @@ public sealed record RunResult
 
     public string Mode => Config["retrieval"]?["mode"]?.GetValue<string>() ?? "?";
 
-    /// <summary>Mode, fusion, book filter and reranker in a few words: <c>hybrid rrf k60 w0.5 n50; books vote-5-0.6; rerank cross-encoder bge @20</c>.</summary>
+    /// <summary>Mode, fusion, query transformation, book filter and reranker in a few words: <c>hybrid rrf k60 w0.5 n50; query hyde deepseek-flash query-hyde.v1; books vote-5-0.6; rerank cross-encoder bge @20</c>.</summary>
     public string Pipeline
     {
         get
@@ -96,6 +96,13 @@ public sealed record RunResult
             if (r?["bm25"] is JsonObject b && Mode is "bm25" or "hybrid")
             {
                 parts[0] += FormattableString.Invariant($" (bm25 k1 {b["k1"]}, b {b["b"]})");
+            }
+
+            if (r?["query"] is JsonObject query)
+            {
+                var method = query["method"]?.GetValue<string>();
+                parts.Add(FormattableString.Invariant(
+                    $"query {method}{(method == "multi-query" ? $" {query["count"]}" : "")} {query["profile"]} {query["prompt"]}{(query["original"]?.GetValue<bool>() == true ? " +original" : "")}"));
             }
 
             if (r?["books"] is JsonObject books)
@@ -121,4 +128,5 @@ public sealed record RunResult
 
 /// <summary>AI usage of a run: embedding the chunks and the queries.</summary>
 public sealed record UsageLine(
-    string Profile, string Model, string Operation, int Items, int CachedItems, int Requests, long InputTokens, decimal? CostUsd, double Seconds, long OutputTokens = 0);
+    string Profile, string Model, string Operation, int Items, int CachedItems, int Requests, long InputTokens, decimal? CostUsd, double Seconds, long OutputTokens = 0,
+    long CachedInputTokens = 0);

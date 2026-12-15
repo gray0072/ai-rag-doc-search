@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "llm-context-deepseek-dense", "retrieval": { "rerank": { "method": "none" } }, "index": { "context": { "profile": "deepseek-flash", "prompt": "chunk-context.v1" } } }

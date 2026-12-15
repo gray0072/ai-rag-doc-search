@@ -213,6 +213,15 @@ Pitfalls:
   JSON answers were cut off. Top-level `reasoning_effort: none` does not stop it; the profile sends OpenRouter's
   `"reasoning": {"effort": "none"}` through `ExtraBody` (JSON text per field, part of the cache key). Sonnet 5.5 refuses
   `none` ("Reasoning is mandatory"): its profile uses `low`. `claude-haiku-think` keeps the old behavior for EXP-06.
+- Enrichment (I09) is an index prefix of a chunk (`Chunk.IndexPrefix`, `IndexText`): embedded and scored by BM25,
+  never shown to the answer model or the reranker. Chunk contexts (`index.context`) are cached chat responses keyed by
+  chapter and chunk: changing the chunking writes them all again (~$0.13 with DeepSeek for the English corpus).
+- Query transformations (`retrieval.query`) write English texts: for ru/sv questions they also translate, so read
+  their per-language rows. A run that reuses another run's cached transformations (`hyde` then `hyde+original`) shows
+  cache-read latency; time them with `--cold`.
+- Provider-side prompt caching is counted: `(n cached)` in the cost tables, priced with
+  `AI:Pricing:<model>:CachedInputPerMTokUsd`. OpenRouter spreads DeepSeek calls over providers, so only part of a
+  repeated prefix hits the cache; put the long shared text first in the prompt.
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
 

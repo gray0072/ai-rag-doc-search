@@ -52,12 +52,13 @@ public static class PassageOrders
 /// budget (the first that does not fit ends the list, as in <c>recall@B</c>), then ordered by rank or by position in the
 /// book. A paragraph piece already shown by an earlier passage (chunks overlap by a paragraph) is not repeated, and a
 /// chunk with nothing new is skipped. The budget counts the rendered passages, headers and ids included: what the model
-/// is sent.
+/// is sent. With <c>neighbors</c> (spec 04 §3) each passage also shows that many whole paragraphs of the chapter before
+/// and after the chunk; they count against the budget.
 /// </summary>
 public static class ContextAssembler
 {
     public static AnswerContext Assemble(
-        IReadOnlyList<Chunk> ranked, Func<string, Edition?> editions, int k, int budget, string order, ITokenCounter tokens)
+        IReadOnlyList<Chunk> ranked, Func<string, Edition?> editions, int k, int budget, string order, ITokenCounter tokens, int neighbors = 0)
     {
         ArgumentNullException.ThrowIfNull(ranked);
         ArgumentNullException.ThrowIfNull(editions);
@@ -74,7 +75,7 @@ public static class ContextAssembler
         {
             var chunk = ranked[i];
             var edition = editions(chunk.Edition) ?? throw new ArgumentException($"No edition '{chunk.Edition}' for chunk {chunk.Id}.", nameof(editions));
-            var segments = Segments(chunk, edition)
+            var segments = Segments(chunk, edition, neighbors)
                 .Where(s => !shown.Any(x => x.Paragraph == s.Paragraph && x.Start <= s.Start && s.End <= x.End))
                 .ToList();
             if (segments.Count == 0)
@@ -108,12 +109,30 @@ public static class ContextAssembler
         return new AnswerContext(passages, passages.Sum(p => p.Tokens), budget, order);
     }
 
-    /// <summary>The paragraphs a chunk overlaps, each cut to the chunk's span.</summary>
-    public static IReadOnlyList<PassageSegment> Segments(Chunk chunk, Edition edition)
+    /// <summary>
+    /// The paragraphs a chunk overlaps, each cut to the chunk's span, with <paramref name="neighbors"/> whole paragraphs
+    /// of the same chapter before and after.
+    /// </summary>
+    public static IReadOnlyList<PassageSegment> Segments(Chunk chunk, Edition edition, int neighbors = 0)
     {
         ArgumentNullException.ThrowIfNull(chunk);
         ArgumentNullException.ThrowIfNull(edition);
+        ArgumentOutOfRangeException.ThrowIfNegative(neighbors);
         var segments = new List<PassageSegment>();
+        if (neighbors > 0 && chunk.Paragraphs.Count > 0)
+        {
+            var chapter = edition.Chapters[chunk.Chapter - 1].Paragraphs;
+            var first = IndexOf(chapter, chunk.Paragraphs[0]);
+            var last = IndexOf(chapter, chunk.Paragraphs[^1]);
+            if (first >= 0 && last >= first)
+            {
+                var before = chapter.Skip(Math.Max(0, first - neighbors)).Take(first - Math.Max(0, first - neighbors));
+                var after = chapter.Skip(last + 1).Take(neighbors);
+                var inner = Segments(chunk, edition);
+                return [.. before.Select(Whole), .. inner, .. after.Select(Whole)];
+            }
+        }
+
         foreach (var id in chunk.Paragraphs)
         {
             var paragraph = edition.FindParagraph(id);
@@ -132,6 +151,21 @@ public static class ContextAssembler
 
         return segments;
     }
+
+    private static int IndexOf(IReadOnlyList<Paragraph> paragraphs, ParagraphId id)
+    {
+        for (var i = 0; i < paragraphs.Count; i++)
+        {
+            if (paragraphs[i].Id == id)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static PassageSegment Whole(Paragraph p) => new(p.Id, p.Start, p.End, p.Text.Trim());
 
     private static string Render(int number, Edition edition, Chunk chunk, IReadOnlyList<PassageSegment> segments)
     {

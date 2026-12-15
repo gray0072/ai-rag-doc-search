@@ -50,6 +50,7 @@ public static class PipelineConfigLoader
         var retrieval = config.Retrieval with
         {
             Fusion = config.Retrieval.Mode == RetrievalModes.Hybrid ? config.Retrieval.Fusion ?? new FusionConfig() : null,
+            Query = config.Retrieval.Query is { Method: not QueryMethods.None } query ? QueryMethods.WithDefaults(query) : null,
             Books = config.Retrieval.Books is { Filter: not BookFilters.None } books ? BookFilters.WithDefaults(books) : null,
             Rerank = config.Retrieval.Rerank is { Method: not RerankMethods.None } rerank ? RerankMethods.WithDefaults(rerank) : null,
         };
@@ -79,9 +80,27 @@ public static class PipelineConfigLoader
             errors.Add($"'{config.Index.Chunking.Strategy}' chunking needs 'index.embedding' (it embeds every sentence).");
         }
 
-        if (config.Index.Headers != "none")
+        if (!Core.Chunking.ChunkHeaders.All.Contains(config.Index.Headers))
         {
-            errors.Add($"Headers '{config.Index.Headers}' are not implemented (only 'none' until I09).");
+            errors.Add($"Unknown headers '{config.Index.Headers}'; headers: {string.Join(", ", Core.Chunking.ChunkHeaders.All)}.");
+        }
+
+        if (config.Index.Context is { } context)
+        {
+            if (string.IsNullOrWhiteSpace(context.Profile))
+            {
+                errors.Add("'index.context' needs 'profile' (a chat profile).");
+            }
+
+            if (context.Parallel < 1 || context.MaxTokens < 16)
+            {
+                errors.Add("'index.context' needs parallel ≥ 1 and maxTokens ≥ 16.");
+            }
+        }
+
+        if (config.Retrieval.Query is { } query)
+        {
+            errors.AddRange(QueryMethods.Validate(query));
         }
 
         if (!RetrievalModes.All.Contains(config.Retrieval.Mode))

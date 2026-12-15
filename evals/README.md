@@ -29,7 +29,8 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 |---|---|---|
 | `editions` | — | Edition ids to index (`oz/en`, `alice/en`, `jungle-book/en`) |
 | `index.chunking` | — | A strategy and its parameters (tokens of `o200k_base`), see below |
-| `index.headers` | `none` | Header of the embedded text; `book-chapter` and `llm-context` come in I09 |
+| `index.headers` | `none` | Header line indexed before each chunk (I09): `book-chapter` (`The Wonderful Wizard of Oz › Chapter XV. …`). The answer model never sees it |
+| `index.context` | absent (none) | Contextual retrieval (I09): `{ "profile": "<chat profile>", "prompt": "chunk-context.v1", "parallel": 8, "maxTokens": 160 }`; the model reads the whole chapter and the chunk and writes 1–2 sentences that are indexed before the chunk (after the header). Cached per chunk; `parallel` chapters at a time, the chunks of a chapter one after another (the provider can reuse the chapter prefix) |
 | `index.embedding` | — | Embedding profile (`AI:EmbeddingProfiles`); needed by `dense` |
 | `index.dimensions` | profile's | Keep the first n dimensions (Matryoshka truncation; the index renormalizes). Only for profiles with `Matryoshka: true` |
 | `index.prefixes` | `true` | Add the profile's query and document prefixes; `false` embeds the bare texts (EXP-04) |
@@ -38,10 +39,11 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 | `retrieval.depth` | 100 | Chunks a search returns; the metrics use them all (recall@B4000 of chunks under 50 tokens needs more than 50) |
 | `retrieval.bm25` | `{ "k1": 1.2, "b": 0.75 }` | BM25 parameters |
 | `retrieval.fusion` | `{ "method": "rrf", "k": 60, "denseWeight": 0.5, "candidates": 50 }` | Only `hybrid`: `rrf` (Σ w / (k + rank)) or `weighted` (min-max normalized scores); `denseWeight` is the dense share (0.5 = plain RRF); `candidates` per list |
+| `retrieval.query` | absent (the question) | Query transformation (I09): `{ "method": "rewrite" \| "multi-query" \| "hyde" \| "step-back", "profile": "<chat profile>", "prompt": "query-<method>.v1", "count": 3, "original": false, "fusionK": 60 }`. The texts the model writes (in English) are searched one by one and fused with RRF; `original: true` (default for `multi-query` and `step-back`) searches the question too; `count` only for `multi-query` (prompt `query-multi.v1`). The book router and the reranker read the question as asked |
 | `retrieval.books` | absent (all books) | Book filter: `{ "filter": "oracle" }` (the evidence's book: upper bound), `{ "filter": "vote", "votes": 5, "share": 0.6 }` (the book of the top hits), `{ "filter": "router", "profile": "<chat profile>", "prompt": "book-router.v1" }` (an LLM names the book or `all`) |
 | `retrieval.rerank` | absent (none) | `{ "method": "cross-encoder", "profile": "<AI:RerankProfiles>", "depth": 20 }` or `{ "method": "llm", "profile": "<chat profile>", "depth": 20, "prompt": "rerank-listwise.v1" }`; the first `depth` candidates are reordered, the rest follow |
 | `retrieval.seed` | 1 | Seed of `random` |
-| `answer` | absent (retrieval only) | The answer stage (I08): `{ "method": "rag", "profile": "<chat profile>", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank" }` answers from the top `retrieval.k` chunks cut at `contextBudget` tokens (passages rendered with their paragraph ids, headers included; the first chunk that does not fit ends the list), `order` `rank` or `book`; `{ "method": "closed-book", "profile": "…", "prompt": "answer-closed-book.v1" }` answers from memory |
+| `answer` | absent (retrieval only) | The answer stage (I08): `{ "method": "rag", "profile": "<chat profile>", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank" }` answers from the top `retrieval.k` chunks cut at `contextBudget` tokens (passages rendered with their paragraph ids, headers included; the first chunk that does not fit ends the list), `order` `rank` or `book`, `neighbors` (default 0, I09) adds that many whole paragraphs of the chapter before and after each passage (they count against the budget); `{ "method": "closed-book", "profile": "…", "prompt": "answer-closed-book.v1" }` answers from memory |
 
 Chunking strategies ([spec 04](../docs/spec/04-chunking.md#2-strategies)); a parameter left out gets the default
 shown, a parameter of another strategy is an error, and a `chunking` object with another `strategy` replaces the one

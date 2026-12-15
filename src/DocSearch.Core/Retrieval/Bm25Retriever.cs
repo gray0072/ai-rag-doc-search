@@ -7,7 +7,7 @@ namespace DocSearch.Core.Retrieval;
 /// Okapi BM25 over the chunks (spec 05 §3), the classic keyword baseline. A chunk scores, for every distinct query term
 /// it contains, <c>idf · tf·(k1+1) / (tf + k1·(1 − b + b·len/avglen))</c>, with the Lucene idf
 /// <c>ln(1 + (N − df + 0.5)/(df + 0.5))</c>. <c>k1</c> limits how much repeating a word helps, <c>b</c> how much long
-/// chunks are penalized. Terms come from <see cref="EnglishAnalyzer"/>. The indexed text is <see cref="Chunk.MatchText"/>. Chunks without any query term are not returned,
+/// chunks are penalized. Terms come from <see cref="EnglishAnalyzer"/>. The indexed text is <see cref="Chunk.IndexText"/>. Chunks without any query term are not returned,
 /// so a list can be shorter than the depth (a Russian question against the English text finds almost nothing). Chunks of
 /// books outside <see cref="SearchQuery.Books"/> are skipped.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class Bm25Retriever : IRetriever
         _lengths = new int[chunks.Count];
         for (var i = 0; i < chunks.Count; i++)
         {
-            var terms = EnglishAnalyzer.Analyze(chunks[i].MatchText);
+            var terms = EnglishAnalyzer.Analyze(chunks[i].IndexText);
             _lengths[i] = terms.Count;
             foreach (var group in terms.GroupBy(t => t, StringComparer.Ordinal))
             {

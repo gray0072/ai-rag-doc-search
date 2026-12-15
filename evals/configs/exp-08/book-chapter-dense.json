@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "book-chapter-dense", "retrieval": { "rerank": { "method": "none" } }, "index": { "headers": "book-chapter" } }

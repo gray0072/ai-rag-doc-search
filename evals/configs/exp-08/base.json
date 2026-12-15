@@ -1,0 +1,13 @@
+{
+  // EXP-08: enrichment on top of the I08 baseline retrieval: paragraph-pack 256 + 1 overlap, Gemini embedding, dense
+  // over all books, DeepSeek listwise rerank of the top 20 (pinned, so later baseline changes do not move these runs).
+  // The "-dense" runs switch the reranker off to show what the enrichment does to the embedding search alone.
+  "base": "../baseline.json",
+  "name": "exp-08-base",
+  "index": {
+    "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 1 },
+    "headers": "none",
+    "embedding": "gemini-embedding"
+  },
+  "retrieval": { "mode": "dense", "k": 10, "depth": 100, "rerank": { "method": "llm", "profile": "deepseek-flash", "depth": 20, "prompt": "rerank-listwise.v1" } }
+}

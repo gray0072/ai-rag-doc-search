@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "hyde", "retrieval": { "query": { "method": "hyde", "profile": "deepseek-flash" } } }

@@ -11,7 +11,9 @@ namespace DocSearch.Core.Chunking;
 /// The span that is <em>indexed</em> (embedded, or scored by BM25) is the <see cref="MatchText"/>. For most strategies it is
 /// the chunk itself. <c>sentence-window</c> and <c>parent-child</c> index a small piece and return a larger one: the
 /// match is one sentence or a child chunk, the chunk is its window or its parent. Metrics and token budgets always use
-/// the returned chunk, because that is what an answer model reads.
+/// the returned chunk, because that is what an answer model reads. Enrichment (spec 04 §3) adds an
+/// <see cref="IndexPrefix"/> before the match when it is indexed: a header line or an LLM-written context. The prefix
+/// helps the search find the chunk; the answer model never sees it.
 /// </remarks>
 public sealed class Chunk
 {
@@ -76,6 +78,18 @@ public sealed class Chunk
     /// <summary>Tokens of <see cref="MatchText"/>: what indexing the chunk costs.</summary>
     public int MatchTokens { get; private init; }
 
+    /// <summary>Enrichment placed before <see cref="MatchText"/> when the chunk is indexed (spec 04 §3); empty: none.</summary>
+    public string IndexPrefix { get; private init; } = "";
+
+    /// <summary>Tokens of <see cref="IndexPrefix"/>.</summary>
+    public int IndexPrefixTokens { get; private init; }
+
+    /// <summary>What is embedded and scored by BM25: the prefix, an empty line, the match.</summary>
+    public string IndexText => IndexPrefix.Length == 0 ? MatchText : $"{IndexPrefix}\n\n{MatchText}";
+
+    /// <summary>Tokens of <see cref="IndexText"/> (the separator not counted): what indexing the chunk costs.</summary>
+    public int IndexTokens => MatchTokens + IndexPrefixTokens;
+
     /// <summary>True when the indexed span is smaller than the returned chunk (<c>sentence-window</c>, <c>parent-child</c>).</summary>
     public bool IsExpanded => MatchStart != Start || MatchEnd != End;
 
@@ -97,6 +111,23 @@ public sealed class Chunk
             MatchEnd = start + text.Length,
             MatchText = text,
             MatchTokens = tokens,
+            IndexPrefix = IndexPrefix,
+            IndexPrefixTokens = IndexPrefixTokens,
+        };
+    }
+
+    /// <summary>This chunk with an enrichment <paramref name="prefix"/> of <paramref name="tokens"/> tokens; empty removes it.</summary>
+    public Chunk WithIndexPrefix(string prefix, int tokens)
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+        return new Chunk(Id, Edition, Chapter, Start, End, Text, Tokens, Paragraphs)
+        {
+            MatchStart = MatchStart,
+            MatchEnd = MatchEnd,
+            MatchText = MatchText,
+            MatchTokens = MatchTokens,
+            IndexPrefix = prefix.Trim(),
+            IndexPrefixTokens = prefix.Trim().Length == 0 ? 0 : tokens,
         };
     }
 

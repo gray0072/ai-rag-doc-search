@@ -73,6 +73,19 @@ half the tokens@10 ([findings](../research/findings.md)). Small chunks matter mo
 | `llm-context` | Contextual retrieval: an LLM reads the chapter (or the book) and writes 1–2 sentences that place the chunk in it ("Dorothy and her friends meet the Wizard for the second time; the Scarecrow asks for brains"). Resolves pronouns and names that the chunk itself lacks. | One LLM call per chunk with a long prompt; prompt caching of the chapter helps with cloud models. Cached (FR-I4). |
 | `neighbors` | At answer time, the paragraphs before and after a hit are added (`expandParagraphs`). | More tokens in the answer prompt. |
 
+Implementation (I09): `index.headers` (`none`, `book-chapter`) and `index.context` (the writer's chat profile and the
+prompt `chunk-context.v1`) add an *index prefix* to every chunk: the header line, then the context. The prefix is
+embedded and scored by BM25 before the chunk text, and never shown to the answer model. The writer gets the whole
+chapter first and the chunk last in the user message, so all calls of a chapter share a prefix that providers with
+prompt caching bill at a fraction (DeepSeek: 68% of the input tokens came from its cache, $0.13 for the 930 chunks of
+the English corpus). `neighbors` is `answer.neighbors`: whole paragraphs of the chapter around each passage, counted
+against the budget.
+
+**Result (EXP-08): the default stays `none`.** Neither enrichment changed retrieval on dev or test, with Gemini or
+with EmbeddingGemma, with or without the reranker; neighbors did not change answer correctness. Contexts make the
+chunks of one scene alike, so the top 10 fills with one episode and an aggregation question loses its evidence from
+another chapter ([findings](../research/findings.md)).
+
 ## 4. Why this matters for fiction (and for work documents)
 
 - **Dialogue.** A large part of the books is short dialogue lines ("“Of course,” said the Scarecrow."). Paragraph-level

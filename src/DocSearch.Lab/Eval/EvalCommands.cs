@@ -103,6 +103,11 @@ public static partial class EvalCommands
             {
                 var c = hit.Chunk;
                 output.WriteLine(Invariant($"{++rank,2}. {hit.Score:0.0000}  {c.Id}  ({ChunkCommands.Paragraphs(c)}, {c.Tokens} tokens)"));
+                if (c.IndexPrefix.Length > 0)
+                {
+                    output.WriteLine("    indexed with: " + c.IndexPrefix.ReplaceLineEndings(" | "));
+                }
+
                 if (c.IsExpanded)
                 {
                     var match = c.MatchText.ReplaceLineEndings(" ");
@@ -357,7 +362,7 @@ public static partial class EvalCommands
         foreach (var u in usage)
         {
             output.WriteLine(Invariant(
-                $"Usage {u.Profile} ({u.Model}) {u.Operation}: {u.Items:N0} items, {u.CachedItems:N0} from cache, {u.Requests} requests, {u.InputTokens:N0} input tokens, {u.OutputTokens:N0} output tokens, {AiUsageLedger.FormatCost(u.CostUsd)}, {u.Seconds:0.0} s"));
+                $"Usage {u.Profile} ({u.Model}) {u.Operation}: {u.Items:N0} items, {u.CachedItems:N0} from cache, {u.Requests} requests, {u.InputTokens:N0} input tokens ({u.CachedInputTokens:N0} cached by the provider), {u.OutputTokens:N0} output tokens, {AiUsageLedger.FormatCost(u.CostUsd)}, {u.Seconds:0.0} s"));
         }
     }
 
@@ -375,7 +380,8 @@ public static partial class EvalCommands
                 g.Sum(e => e.InputTokens),
                 g.Any(e => e.CostUsd is not null) ? g.Sum(e => e.CostUsd ?? 0) : null,
                 Math.Round(g.Sum(e => e.Elapsed.TotalSeconds), 2),
-                g.Sum(e => e.OutputTokens))),
+                g.Sum(e => e.OutputTokens),
+                g.Sum(e => e.CachedInputTokens))),
     ];
 
     /// <summary>Spec 07 §6: every run on the test split is logged, so that choosing parameters on test would show.</summary>

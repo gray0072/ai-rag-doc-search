@@ -1,0 +1,8 @@
+{
+  // EXP-08, neighbors: answers of the I08 default (DeepSeek V4.1 Flash, answer.v1, 2000 tokens in rank order) over the
+  // EXP-08 baseline retrieval; the runs add whole paragraphs of the chapter around each passage (they count against
+  // the budget).
+  "base": "base.json",
+  "name": "exp-08-answer-base",
+  "answer": { "method": "rag", "profile": "deepseek-flash", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank", "neighbors": 0 }
+}

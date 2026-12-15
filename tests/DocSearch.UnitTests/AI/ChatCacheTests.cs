@@ -35,6 +35,23 @@ public sealed class ChatCacheTests
     }
 
     [Fact]
+    public async Task Input_tokens_from_the_providers_prompt_cache_are_counted_at_their_price()
+    {
+        var fake = new FakeOpenAIProvider { CachedPromptTokens = 30 };
+        using var cache = SqliteAiCache.Open(":memory:");
+        var options = TestAi.Options();
+        options.Pricing["fake-chat"].CachedInputPerMTokUsd = 0.1m;
+        using var providers = TestAi.Providers(fake, cache, options);
+
+        await providers.CreateChatClient().GetResponseAsync(Messages("Who is Toto?"), cancellationToken: Ct);
+
+        var total = providers.Ledger.Totals().ShouldHaveSingleItem();
+        (total.InputTokens, total.CachedInputTokens).ShouldBe((40L, 30L));
+        total.CostUsd.ShouldBe(((10 * 1m) + (30 * 0.1m) + (10 * 2m)) / 1_000_000m);
+        new DocSearch.AI.Providers.ModelPricing { InputPerMTokUsd = 1, OutputPerMTokUsd = 2 }.Estimate(40, 10, 30).ShouldBe(60m / 1_000_000m);
+    }
+
+    [Fact]
     public async Task Extra_body_fields_are_sent_and_are_part_of_the_cache_key()
     {
         var fake = new FakeOpenAIProvider();

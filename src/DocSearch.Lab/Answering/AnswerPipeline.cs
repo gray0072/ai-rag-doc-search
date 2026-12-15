@@ -73,7 +73,8 @@ public sealed class AnswerPipeline
             // The full depth, as in the retrieval suite: the reranker reorders the first rerank.depth of these.
             retrieval = await Index.Retriever.SearchAsync(query, Config.Retrieval.Depth, cancellationToken).ConfigureAwait(false);
             context = ContextAssembler.Assemble(
-                [.. retrieval.Hits.Select(h => h.Chunk)], _corpus.FindEdition, Config.Retrieval.K, Answer.ContextBudget!.Value, Answer.Order!, O200kTokenCounter.Instance);
+                [.. retrieval.Hits.Select(h => h.Chunk)], _corpus.FindEdition, Config.Retrieval.K, Answer.ContextBudget!.Value, Answer.Order!, O200kTokenCounter.Instance,
+                Answer.Neighbors ?? 0);
         }
 
         var answer = await Answerer.AnswerAsync(query.Text, context, cancellationToken).ConfigureAwait(false);

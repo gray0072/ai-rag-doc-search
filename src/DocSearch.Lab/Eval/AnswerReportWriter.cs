@@ -76,7 +76,7 @@ public static class AnswerReportWriter
             var closed = run.Method == AnswerMethods.ClosedBook;
             var k = run.Config["retrieval"]?["k"]?.GetValue<int>();
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {run.Method} | {run.AnswerProfile} (`{run.AnswerModel}`) | `{run.Prompt}` | {(closed ? "—" : Invariant($"{k} / {run.Budget:N0} / {run.Order}"))} | {(closed ? "—" : Retrieval(run))} |"));
+                $"| `{run.Name}` | {run.Method} | {run.AnswerProfile} (`{run.AnswerModel}`) | `{run.Prompt}` | {(closed ? "—" : Invariant($"{k} / {run.Budget:N0} / {run.Order}{(run.Config["answer"]?["neighbors"]?.GetValue<int>() is > 0 and var n ? $" / ±{n} paragraphs" : "")}"))} | {(closed ? "—" : Retrieval(run))} |"));
         }
 
         md.AppendLine();
@@ -320,6 +320,21 @@ public static class AnswerReportWriter
     {
         var r = run.Config["retrieval"];
         var parts = new List<string> { $"{r?["mode"]} {run.Config["index"]?["embedding"]}" };
+        if (run.Config["index"]?["headers"]?.GetValue<string>() is { } headers and not "none")
+        {
+            parts.Add($"headers {headers}");
+        }
+
+        if (run.Config["index"]?["context"] is { } context)
+        {
+            parts.Add($"context {context["profile"]} {context["prompt"]}");
+        }
+
+        if (r?["query"] is { } query)
+        {
+            parts.Add($"query {query["method"]} {query["profile"]}");
+        }
+
         if (r?["rerank"] is { } rerank)
         {
             parts.Add($"rerank {rerank["method"]} {rerank["profile"]} @{rerank["depth"]}");

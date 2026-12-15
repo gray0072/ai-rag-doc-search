@@ -31,7 +31,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | I06 | [Embedding model study](iterations/I06-embedding-study.md) | EXP-04 | I05 | 1–2 | done |
 | I07 | [Hybrid search, book routing, rerankers](iterations/I07-hybrid-rerank.md) | EXP-05, EXP-06 | I06 | 2 | done |
 | I08 | [Grounded answers and answer evaluation](iterations/I08-grounded-answers.md) | EXP-07 | I07 | 2 | done |
-| I09 | [Enrichment and query transformations](iterations/I09-enrichment-query.md) | EXP-08, EXP-09 | I08 | 1–2 | todo |
+| I09 | [Enrichment and query transformations](iterations/I09-enrichment-query.md) | EXP-08, EXP-09 | I08 | 1–2 | done |
 | I10 | [RAG versus long context](iterations/I10-rag-vs-long-context.md) | EXP-10 | I08 | 1 | todo |
 | I11 | [Cross-lingual retrieval](iterations/I11-cross-lingual.md) | EXP-11 | I08 | 1–2 | todo |
 | I12 | [Agentic multi-hop retrieval](iterations/I12-agentic.md) | EXP-12 | I09 | 1–2 | todo |
