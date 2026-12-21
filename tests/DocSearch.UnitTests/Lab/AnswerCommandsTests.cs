@@ -115,13 +115,16 @@ public sealed class AnswerCommandsTests : IDisposable
     [Theory]
     [InlineData("""{ "profile": "chat", "method": "poem" }""", "Unknown answer method 'poem'")]
     [InlineData("""{ "profile": "" }""", "The answer needs 'profile'")]
-    [InlineData("""{ "profile": "chat", "method": "closed-book", "contextBudget": 1000 }""", "'contextBudget', 'order' and 'neighbors' belong to the 'rag' answer method.")]
+    [InlineData("""{ "profile": "chat", "method": "closed-book", "contextBudget": 1000 }""", "'contextBudget' belongs to the 'rag' and 'agent' answer methods.")]
+    [InlineData("""{ "profile": "chat", "method": "agent", "order": "book" }""", "'order' and 'neighbors' belong to the 'rag' answer method.")]
+    [InlineData("""{ "profile": "chat", "method": "agent", "steps": 0 }""", "'steps' must be 1..12.")]
+    [InlineData("""{ "profile": "chat", "steps": 3 }""", "'steps' belongs to the 'agent' answer method.")]
     [InlineData("""{ "profile": "chat", "contextBudget": 10 }""", "'contextBudget' must be ≥ 100 tokens.")]
     [InlineData("""{ "profile": "chat", "order": "random" }""", "Unknown passage order 'random'")]
     [InlineData("""{ "profile": "chat", "method": "long-context" }""", "The 'long-context' answer method needs 'scope'")]
     [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "shelf" }""", "Unknown long-context scope 'shelf'")]
     [InlineData("""{ "profile": "chat", "scope": "book" }""", "'scope' belongs to the 'long-context' answer method.")]
-    [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "book", "contextBudget": 1000 }""", "belong to the 'rag' answer method.")]
+    [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "book", "contextBudget": 1000 }""", "'contextBudget' belongs to the 'rag' and 'agent' answer methods.")]
     public void Invalid_answer_sections_are_refused(string answer, string message)
     {
         var path = WriteConfig("bad", answer);

@@ -65,7 +65,12 @@ public static partial class AnswerCommands
             output.WriteLine();
             var stages = (result.Retrieval?.Timings ?? []).Select(t => Invariant($"{t.Stage} {t.Elapsed.TotalMilliseconds:0} ms"));
             output.WriteLine(Invariant(
-                $"{answers.Answerer.Name}: {result.Answer.Elapsed.TotalSeconds:0.0} s, {result.Answer.InputTokens:N0} input / {result.Answer.OutputTokens:N0} output tokens{(result.Answer.Attempts > 1 ? ", 1 retry" : "")}; {result.Context.Passages.Count} passages ({result.Context.Tokens:N0} tokens){(result.Retrieval is null ? "" : $"; retrieval {string.Join(", ", stages)}")}"));
+                $"{answers.AnswererName}: {result.Answer.Elapsed.TotalSeconds:0.0} s{(result.ToolTime is { } tools ? Invariant($" + tools {tools.TotalSeconds:0.0} s") : "")}, {result.Answer.InputTokens:N0} input / {result.Answer.OutputTokens:N0} output tokens{(result.Answer.Attempts > 1 ? ", 1 retry" : "")}; {result.Context.Passages.Count} passages ({result.Context.Tokens:N0} tokens){(result.Retrieval is null ? "" : $"; retrieval {string.Join(", ", stages)}")}"));
+            if (result.Agent is { } agent)
+            {
+                WriteTrace(agent, output);
+            }
+
             foreach (var problem in (result.Retrieval?.Problems ?? []).Concat(result.Answer.Problems))
             {
                 output.WriteLine($"Problem: {problem}");
@@ -74,6 +79,19 @@ public static partial class AnswerCommands
             return 0;
         }));
         return ask;
+    }
+
+    /// <summary>The agent's rounds: each tool call with its arguments and what it showed.</summary>
+    public static void WriteTrace(AgentTrace trace, TextWriter output)
+    {
+        ArgumentNullException.ThrowIfNull(trace);
+        ArgumentNullException.ThrowIfNull(output);
+        output.WriteLine(Invariant($"Agent: rounds {trace.Steps}, searches {trace.Searches}, reads {trace.Reads}{(trace.LimitHit ? ", stopped by the step limit" : "")}"));
+        foreach (var call in trace.ToolCalls)
+        {
+            var shown = call.Error is { } e ? $"error: {e}" : Invariant($"{call.Passages.Count} new passages, {call.Tokens:N0} tokens");
+            output.WriteLine(Invariant($"  {call.Step}. {call.Tool} {call.Arguments} -> {shown}"));
+        }
     }
 
     /// <summary>

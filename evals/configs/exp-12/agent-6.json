@@ -1,0 +1,8 @@
+{
+  // EXP-12: an agent with search(query, book?) and read(id, n) (spec 06 §6): DeepSeek V4.1 Flash decides what to
+  // search, up to 6 rounds of tool calls, then answers. A search runs the `rag` retrieval pipeline (reranker included)
+  // and shows at most k = 10 new passages within 2000 tokens; everything it saw is the answer's context.
+  "base": "rag.json",
+  "name": "agent-6",
+  "answer": { "method": "agent", "profile": "deepseek-flash", "prompt": "agent.v2", "contextBudget": 2000, "steps": 6 }
+}

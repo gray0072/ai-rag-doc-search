@@ -22,13 +22,22 @@ internal sealed class FakeOpenAIProvider
     /// <summary>Prompt tokens the fake reports as read from its prompt cache (<c>prompt_tokens_details.cached_tokens</c>).</summary>
     public int CachedPromptTokens { get; set; }
 
-    /// <summary>Answers of the next chat calls, in order; <see cref="ChatAnswer"/> when it is empty.</summary>
+    /// <summary>
+    /// Answers of the next chat calls, in order; <see cref="ChatAnswer"/> when it is empty. An answer made by
+    /// <see cref="ToolCalls"/> becomes a tool-call message (<c>tool_calls</c>, finish reason <c>tool_calls</c>).
+    /// </summary>
     public ConcurrentQueue<string> ChatAnswers { get; } = new();
 
     public string ModelList { get; set; } = """{"object":"list","data":[{"id":"fake-embed","type":"embeddings","state":"loaded","max_context_length":2048},{"id":"fake-chat","type":"llm"}]}""";
 
     /// <summary>Status codes returned (in order) before the provider starts answering.</summary>
     public ConcurrentQueue<HttpStatusCode> Failures { get; } = new();
+
+    /// <summary>A scripted answer with tool calls: (name, arguments as JSON) each.</summary>
+    public static string ToolCalls(params (string Name, string Arguments)[] calls) =>
+        ToolCallsPrefix + new JsonArray([.. calls.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["arguments"] = c.Arguments })]).ToJsonString();
+
+    private const string ToolCallsPrefix = "TOOL_CALLS:";
 
     public int Count(string pathSuffix) => Requests.Count(r => r.Path.EndsWith(pathSuffix, StringComparison.Ordinal));
 
@@ -99,8 +108,8 @@ internal sealed class FakeOpenAIProvider
                 ["choices"] = new JsonArray(new JsonObject
                 {
                     ["index"] = 0,
-                    ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = ChatAnswers.TryDequeue(out var next) ? next : ChatAnswer },
-                    ["finish_reason"] = "stop",
+                    ["message"] = Message(ChatAnswers.TryDequeue(out var next) ? next : ChatAnswer, out var finish),
+                    ["finish_reason"] = finish,
                 }),
                 ["usage"] = new JsonObject
                 {
@@ -134,6 +143,29 @@ internal sealed class FakeOpenAIProvider
         var words = query.ToLowerInvariant().Split([' ', '?', '.', ','], StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).Distinct().ToList();
         var text = document.ToLowerInvariant();
         return words.Count == 0 ? 0 : (double)words.Count(text.Contains) / words.Count;
+    }
+
+    private static JsonObject Message(string answer, out string finish)
+    {
+        if (!answer.StartsWith(ToolCallsPrefix, StringComparison.Ordinal))
+        {
+            finish = "stop";
+            return new JsonObject { ["role"] = "assistant", ["content"] = answer };
+        }
+
+        finish = "tool_calls";
+        var calls = JsonNode.Parse(answer[ToolCallsPrefix.Length..])!.AsArray();
+        return new JsonObject
+        {
+            ["role"] = "assistant",
+            ["content"] = null,
+            ["tool_calls"] = new JsonArray([.. calls.Select((c, i) => (JsonNode)new JsonObject
+            {
+                ["id"] = $"call_{i + 1}",
+                ["type"] = "function",
+                ["function"] = new JsonObject { ["name"] = c!["name"]!.GetValue<string>(), ["arguments"] = c["arguments"]!.GetValue<string>() },
+            })]),
+        };
     }
 
     private static HttpResponseMessage Json(string json) =>

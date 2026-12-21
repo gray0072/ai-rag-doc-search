@@ -1,0 +1,6 @@
+{
+  // EXP-12: the agent of agent-6 with at most 3 rounds of tool calls.
+  "base": "agent-6.json",
+  "name": "agent-3",
+  "answer": { "method": "agent", "profile": "deepseek-flash", "prompt": "agent.v2", "contextBudget": 2000, "steps": 3 }
+}

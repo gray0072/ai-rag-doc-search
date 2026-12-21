@@ -1,0 +1,6 @@
+{
+  // EXP-12: single-shot retrieval, the best RAG pipeline (the baseline: Gemini embedding, DeepSeek listwise rerank of
+  // the top 20, k = 10, DeepSeek V4.1 Flash answers from 2000 tokens in rank order), pinned as in EXP-10.
+  "base": "../exp-10/rag.json",
+  "name": "rag"
+}

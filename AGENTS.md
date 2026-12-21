@@ -161,6 +161,7 @@ dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 
 dotnet run --project src/DocSearch.Lab -- ask "question" [-c evals/configs/baseline.json] [--set answer.profile=gemma-12b-qat] [--passages]  # cited answer
 dotnet run --project src/DocSearch.Lab -- eval answers -c a.json [-c b.json] [-s dev] [-l en] [-t multi-hop] [-j deepseek-flash | --no-judge] [-p 4] [-e EXP-07 --label x]
 dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/exp-10/rag.json -c evals/configs/exp-10/book.json [-s test] [--cold]  # RAG vs whole book in context
+dotnet run --project src/DocSearch.Lab -- ask "question" -c evals/configs/exp-12/agent-3.json   # agent with search/read tools; prints its trace
 dotnet run --project src/DocSearch.Lab -- eval labels -r <answers.json>#<run> [-r ...] -n 40   # answers to label by hand
 dotnet run --project src/DocSearch.Lab -- eval judge-agreement -j claude-haiku [-j deepseek-flash] [-e EXP-07]  # judge vs hand labels
 ```
@@ -240,6 +241,11 @@ Pitfalls:
   `retrieval.editionLanguages: question` needs the question's language: `lab search` detects it from the text.
 - BM25 analyzes each chunk with the analyzer of its edition's language (English Porter, Russian and Swedish Snowball,
   own code in `Core/Text`); a query is analyzed once per language of the index.
+- Agent mode (I12, `answer.method: agent`, `AgentAnswerer`): each `search` runs the configuration's retrieval pipeline,
+  so each costs a rerank call (~$0.0002, in the usage table, not in "answer USD"). Chat calls with tools are cached too
+  (tool declarations in the key; keys of calls without tools did not change). Without a response format DeepSeek
+  often writes a line before a fenced JSON answer: `AgentAnswerer.JsonPart` takes the JSON out. The agent translates a
+  ru/sv question into its own English queries and can get it wrong ("белый котик" became "white kitten").
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
 

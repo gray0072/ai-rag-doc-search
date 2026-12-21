@@ -1,0 +1,7 @@
+{
+  // EXP-12: several searches without an agent: the question and 5 LLM-written queries fused with RRF (EXP-09
+  // multi-query-5, better on test than the question alone), then the same reranker and answer as `rag`.
+  "base": "rag.json",
+  "name": "multi-query",
+  "retrieval": { "query": { "method": "multi-query", "profile": "deepseek-flash", "count": 5 } }
+}

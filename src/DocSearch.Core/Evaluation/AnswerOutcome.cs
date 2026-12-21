@@ -1,3 +1,5 @@
+using DocSearch.Core.Answering;
+
 namespace DocSearch.Core.Evaluation;
 
 /// <summary>
@@ -60,10 +62,13 @@ public sealed record AnswerOutcome
     /// </summary>
     public double? EvidenceDepth { get; init; }
 
+    /// <summary>Agent mode (EXP-12): the steps and tool calls of the agent; null otherwise.</summary>
+    public AgentTrace? Agent { get; init; }
+
     /// <summary>Attempts of the structured answer call (2: one retry).</summary>
     public int Attempts { get; init; } = 1;
 
-    /// <summary>Milliseconds per stage: the retrieval stages, <c>answer</c>, <c>judge</c>.</summary>
+    /// <summary>Milliseconds per stage: the retrieval stages, <c>answer</c> (all model calls of an agent), <c>tools</c> (an agent's tool calls), <c>judge</c>.</summary>
     public required IReadOnlyDictionary<string, double> TimingsMs { get; init; }
 
     /// <summary>Failures survived with a fallback: invalid answer or judge output, retrieval problems; null: none.</summary>

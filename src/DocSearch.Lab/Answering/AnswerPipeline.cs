@@ -1,3 +1,4 @@
+using DocSearch.AI.Prompts;
 using DocSearch.Core.Answering;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Evaluation;
@@ -5,11 +6,19 @@ using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Pipeline;
+using Microsoft.Extensions.AI;
 
 namespace DocSearch.Lab.Answering;
 
 /// <summary>One question through the whole pipeline: what was retrieved, the passages, the answer and its checks.</summary>
-public sealed record AskResult(RetrievalResult? Retrieval, AnswerContext Context, AnswerResult Answer, CheckedAnswer Checked);
+public sealed record AskResult(RetrievalResult? Retrieval, AnswerContext Context, AnswerResult Answer, CheckedAnswer Checked)
+{
+    /// <summary>Agent mode: what the agent did; null otherwise.</summary>
+    public AgentTrace? Agent { get; init; }
+
+    /// <summary>Agent mode: wall time of the tool calls (searches and reads).</summary>
+    public TimeSpan? ToolTime { get; init; }
+}
 
 /// <summary>What the golden set knows about a question: its book and evidence (the oracle scopes of the long-context mode need them).</summary>
 public sealed record QuestionHint(string Book, IReadOnlyList<EvidenceSpan> Evidence);
@@ -17,7 +26,7 @@ public sealed record QuestionHint(string Book, IReadOnlyList<EvidenceSpan> Evide
 /// <summary>
 /// A configuration with an <c>answer</c> section, ready to answer (spec 06): the index and retrieval pipeline of the
 /// configuration (none in <c>closed-book</c> mode and for the long-context scopes that read whole books), context
-/// assembly, the answer model and the citation checks.
+/// assembly, the answer model and the citation checks. In <c>agent</c> mode the agent searches the index itself.
 /// </summary>
 public sealed class AnswerPipeline
 {
@@ -25,13 +34,19 @@ public sealed class AnswerPipeline
     private readonly IReadOnlyList<Edition> _editions;
     private readonly LongContextAssembler _long = new(O200kTokenCounter.Instance);
 
-    private AnswerPipeline(PipelineConfig config, BuiltIndex? index, LlmAnswerer answerer, BookCorpus corpus)
+    private AnswerPipeline(PipelineConfig config, BuiltIndex? index, LlmAnswerer answerer, BookCorpus corpus, IChatClient? agentClient, PromptTemplate? agentPrompt, TimeProvider timeProvider)
     {
         Config = config;
         Index = index;
         Answerer = answerer;
         _corpus = corpus;
         _editions = [.. config.Editions.Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus."))];
+        if (agentClient is not null)
+        {
+            var answer = config.Answer!;
+            Agent = new AgentAnswerer(
+                agentClient, agentPrompt!, answer.Profile, index!.Retriever, _editions, config.Retrieval.Depth, config.Retrieval.K, answer.ContextBudget!.Value, answer.Steps!.Value, timeProvider);
+        }
     }
 
     public PipelineConfig Config { get; }
@@ -42,6 +57,12 @@ public sealed class AnswerPipeline
     public BuiltIndex? Index { get; }
 
     public LlmAnswerer Answerer { get; }
+
+    /// <summary>The agent of the <c>agent</c> method; null otherwise.</summary>
+    public AgentAnswerer? Agent { get; }
+
+    /// <summary>The answerer's name for logs: method, profile, prompt.</summary>
+    public string AnswererName => Agent?.Name ?? Answerer.Name;
 
     public bool ClosedBook => Answer.Method == AnswerMethods.ClosedBook;
 
@@ -60,17 +81,20 @@ public sealed class AnswerPipeline
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(ai);
         var answer = config.Answer ?? throw new ArgumentException($"Configuration '{config.Name}' has no 'answer' section.");
-        var needsIndex = answer.Method == AnswerMethods.Rag || (answer.Method == AnswerMethods.LongContext && LongContextScopes.UsesRetrieval(answer.Scope!));
+        var agent = answer.Method == AnswerMethods.Agent;
+        if (agent && (config.Retrieval.Mode == RetrievalModes.Oracle || config.Retrieval.Books?.Filter == BookFilters.Oracle))
+        {
+            throw new ArgumentException("The agent writes its own searches: the oracle retrieval mode and book filter cannot serve them.");
+        }
+
+        var needsIndex = answer.Method is AnswerMethods.Rag or AnswerMethods.Agent || (answer.Method == AnswerMethods.LongContext && LongContextScopes.UsesRetrieval(answer.Scope!));
         var index = needsIndex
             ? await IndexBuilder.BuildAsync(config, corpus, evidence, ai, timeProvider, cancellationToken, cold).ConfigureAwait(false)
             : null;
-        var answerer = new LlmAnswerer(
-            ai.Providers.CreateChatClient(answer.Profile, cacheResponses: true, readCache: !cold),
-            ai.Prompts.GetById(answer.Prompt!),
-            answer.Profile,
-            answer.Method,
-            timeProvider);
-        return new AnswerPipeline(config, index, answerer, corpus);
+        var client = ai.Providers.CreateChatClient(answer.Profile, cacheResponses: true, readCache: !cold);
+        var prompt = ai.Prompts.GetById(answer.Prompt!);
+        var answerer = new LlmAnswerer(client, agent ? ai.Prompts.Get("answer") : prompt, answer.Profile, answer.Method, timeProvider);
+        return new AnswerPipeline(config, index, answerer, corpus, agent ? client : null, agent ? prompt : null, timeProvider);
     }
 
     /// <param name="query">The question.</param>
@@ -79,6 +103,16 @@ public sealed class AnswerPipeline
     public async Task<AskResult> AskAsync(SearchQuery query, CancellationToken cancellationToken, QuestionHint? hint = null)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (Agent is not null)
+        {
+            var agent = await Agent.AnswerAsync(query, cancellationToken).ConfigureAwait(false);
+            return new AskResult(null, agent.Context, agent.Answer, AnswerChecks.Check(agent.Answer.Answer, agent.Context, query.Language))
+            {
+                Agent = agent.Trace,
+                ToolTime = agent.ToolTime,
+            };
+        }
+
         RetrievalResult? retrieval = null;
         var context = AnswerContext.Empty;
         if (LongContext)
@@ -204,6 +238,10 @@ public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, A
             .GroupBy(t => t.Stage, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => Math.Round(g.Sum(t => t.Elapsed.TotalMilliseconds), 3), StringComparer.Ordinal);
         timings["answer"] = Math.Round(asked.Answer.Elapsed.TotalMilliseconds, 3);
+        if (asked.ToolTime is { } tools)
+        {
+            timings["tools"] = Math.Round(tools.TotalMilliseconds, 3);
+        }
         if (judged is not null)
         {
             timings["judge"] = Math.Round(judged.Elapsed.TotalMilliseconds, 3);
@@ -235,6 +273,7 @@ public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, A
             CachedInputTokens = asked.Answer.CachedInputTokens,
             OutputTokens = asked.Answer.OutputTokens,
             EvidenceDepth = pipeline.LongContext && asked.Context.Passages.Count > 1 && EvidencePosition.Depth(asked.Context, spans) is { } depth ? Math.Round(depth, 4) : null,
+            Agent = asked.Agent,
             Attempts = asked.Answer.Attempts,
             TimingsMs = timings,
             Problems = problems.Count > 0 ? problems : null,

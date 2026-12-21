@@ -64,3 +64,4 @@ Rules:
 | [S10](sessions/2026-12-15_S10_enrichment-query.md) | 2026-12-15 | I09 | Enrichment and query transformations |
 | [S11](sessions/2026-12-21_S11_rag-vs-long-context.md) | 2026-12-21 | I10 | RAG versus long context |
 | [S12](sessions/2026-12-21_S12_cross-lingual.md) | 2026-12-21 | I11 | Cross-lingual retrieval |
+| [S13](sessions/2026-12-21_S13_agentic.md) | 2026-12-21 | I12 | Agentic multi-hop retrieval |

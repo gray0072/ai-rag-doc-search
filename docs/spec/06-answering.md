@@ -118,6 +118,22 @@ The model gets a `search(query, book?)` tool and a `read(paragraph id, n)` tool 
 make, with a step limit. Compared with single-shot retrieval on multi-hop and aggregation questions, in quality,
 latency, tokens and steps.
 
+`answer.method: agent` (I12), prompt `agent.v1`, our own loop over `IChatClient` (as FilmSearch ADR-0006; no agent
+framework):
+
+| Part | Behavior |
+|---|---|
+| `search(query, book?)` | Runs the configuration's retrieval pipeline (embedding, reranker) with the model's query; `book` (`oz`, `alice`, `jungle-book`) limits it to one book. Shows the top `retrieval.k` chunks within `answer.contextBudget` tokens of *new* text, rendered as RAG passages with paragraph ids; paragraph pieces shown before are left out and counted ("3 more matches were shown before"). |
+| `read(id, n)` | The paragraph and `n` paragraphs after it in its chapter (default 3, at most 10; negative `n`: before it). Paragraphs shown whole before are left out; a paragraph a chunk showed in part is shown whole. |
+| Rounds | One model call with the tools is a round; it may call up to 4 tools, which run at the same time and are added in the model's order. `answer.steps` (default 6) limits the rounds. |
+| Answer | A reply without tool calls is the answer: the JSON of §1, parsed and checked. After the last round, or when the reply is not a valid answer, the answer is asked for once more without tools and with the JSON Schema (one retry with the errors), then the fallback refusal. |
+| Context | Every passage the tools showed, in the order shown: citations are checked against it, the judge reads it, `context-recall` and `context-full` measure it. |
+| Errors | Invalid arguments, an unknown tool, a fifth call in a round: an error text in the tool result the model can read, never an exception; counted in the trace. |
+| Trace | The report stores every model call (tokens, time, text) and every tool call (arguments, new passages, tokens, time, error) per query. |
+
+Tool results are book text, untrusted data: they go into tool messages, the rules into the system prompt. Agent calls
+are cached like other chat calls; the tool declarations are part of the key.
+
 ---
 
 **Previous:** [05 — Retrieval](05-retrieval.md) · **Next:** [07 — Evaluation](07-evaluation.md)

@@ -27,6 +27,7 @@ public static class AnswerReportWriter
         AnswerMetrics.Language,
         AnswerMetrics.Names,
         AnswerMetrics.ContextRecall,
+        AnswerMetrics.ContextFull,
     ];
 
     /// <summary>The metrics of the paired comparison.</summary>
@@ -70,7 +71,7 @@ public static class AnswerReportWriter
 
         md.AppendLine("## Configurations");
         md.AppendLine();
-        md.AppendLine("| Run | Method | Answer model | Prompt | k / budget / order (rag), scope (long-context) | Retrieval |");
+        md.AppendLine("| Run | Method | Answer model | Prompt | k / budget / order (rag), scope (long-context), steps (agent) | Retrieval |");
         md.AppendLine("|---|---|---|---|---|---|");
         foreach (var run in report.Runs)
         {
@@ -78,8 +79,10 @@ public static class AnswerReportWriter
             var k = run.Config["retrieval"]?["k"]?.GetValue<int>();
             var context = run.Method == AnswerMethods.LongContext
                 ? $"scope `{run.Scope}`"
+                : run.Method == AnswerMethods.Agent
+                ? Invariant($"≤ {run.Config["answer"]?["steps"]} rounds; per search ≤ {k} passages / {run.Budget:N0} new tokens")
                 : closed ? "—" : Invariant($"{k} / {run.Budget:N0} / {run.Order}{(run.Config["answer"]?["neighbors"]?.GetValue<int>() is > 0 and var n ? $" / ±{n} paragraphs" : "")}");
-            var retrieves = run.Method == AnswerMethods.Rag || (run.Method == AnswerMethods.LongContext && Core.Answering.LongContextScopes.UsesRetrieval(run.Scope ?? ""));
+            var retrieves = run.Method is AnswerMethods.Rag or AnswerMethods.Agent || (run.Method == AnswerMethods.LongContext && Core.Answering.LongContextScopes.UsesRetrieval(run.Scope ?? ""));
             md.AppendLine(Invariant(
                 $"| `{run.Name}` | {run.Method} | {run.AnswerProfile} (`{run.AnswerModel}`) | `{run.Prompt}` | {context} | {(retrieves ? Retrieval(run) : "—")} |"));
         }
@@ -113,7 +116,7 @@ public static class AnswerReportWriter
         }
 
         md.AppendLine();
-        md.AppendLine("Metrics (spec 07 §5): `correctness` judge grade / 2 (answerable questions; a refusal is 0), `correct` share graded 2, `faithfulness` share of claims the passages support (answers, not refusals), `citation-precision` share of cited ids that overlap the evidence or that the judge names as support, `citation-recall` share of evidence spans with a cited paragraph (both over answers to answerable questions), `refused-unanswerable` / `refused-answerable` the refusal pair (high / low is good), `language` the answer is in the language of the question, `context-recall` share of evidence spans in the passages (the retrieval side). Best value in bold.");
+        md.AppendLine("Metrics (spec 07 §5): `correctness` judge grade / 2 (answerable questions; a refusal is 0), `correct` share graded 2, `faithfulness` share of claims the passages support (answers, not refusals), `citation-precision` share of cited ids that overlap the evidence or that the judge names as support, `citation-recall` share of evidence spans with a cited paragraph (both over answers to answerable questions), `refused-unanswerable` / `refused-answerable` the refusal pair (high / low is good), `language` the answer is in the language of the question, `context-recall` share of evidence spans in the passages (the retrieval side; for an agent all passages its tools showed), `context-full` all evidence spans in the passages. Best value in bold.");
         md.AppendLine();
 
         md.AppendLine("## Checks, cost and latency");
@@ -194,10 +197,31 @@ public static class AnswerReportWriter
         }
 
         md.AppendLine();
+        md.AppendLine("Evidence in the passages per answerable type: `context-full` (every evidence span) / `context-recall`.");
+        md.AppendLine();
+        var answerableTypes = types.Where(t => t != QuestionTypes.Unanswerable).ToList();
+        md.AppendLine("| Run | " + string.Join(" | ", answerableTypes) + " |");
+        md.AppendLine("|---|" + string.Concat(answerableTypes.Select(_ => "---:|")));
+        foreach (var run in report.Runs)
+        {
+            md.AppendLine(Invariant($"| `{run.Name}` | ") + string.Join(" | ", answerableTypes.Select(t =>
+            {
+                var q = run.Queries.Where(o => o.Type == t).ToList();
+                return $"{Point(AnswerOutcomes.Estimate(q, AnswerMetrics.ContextFull))} / {Point(AnswerOutcomes.Estimate(q, AnswerMetrics.ContextRecall))}";
+            })) + " |");
+        }
+
+        md.AppendLine();
+        WriteAgent(md, report, types);
         WriteDepth(md, report);
         md.AppendLine("## Failures");
         md.AppendLine();
         WriteWorst(md, baseline, byId);
+        foreach (var run in report.Runs.Where(r => r != baseline && r.Queries.Any(q => q.Agent is not null)))
+        {
+            WriteWorst(md, run, byId);
+        }
+
         WriteUnrefused(md, baseline, byId);
         foreach (var run in report.Runs.Where(r => r != baseline))
         {
@@ -239,6 +263,47 @@ public static class AnswerReportWriter
         }
 
         return md.ToString();
+    }
+
+    /// <summary>What the agents did (EXP-12): rounds, tool calls, the step limit, tokens and time, overall and per type.</summary>
+    private static void WriteAgent(StringBuilder md, AnswerReport report, IReadOnlyList<string> types)
+    {
+        var runs = report.Runs.Where(r => r.Queries.Any(q => q.Agent is not null)).ToList();
+        if (runs.Count == 0)
+        {
+            return;
+        }
+
+        md.AppendLine("## Agent");
+        md.AppendLine();
+        md.AppendLine("| Run | Rounds per query (mean / max) | Searches | Reads | Tool errors | Stopped by the limit | Model calls | Context tokens (median / p95) | Model tokens in / out per query | Model time (median / p95) | Tool time (median / p95) |");
+        md.AppendLine("|---|---|---:|---:|---:|---:|---:|---|---|---|---|");
+        foreach (var run in runs)
+        {
+            var q = run.Queries.Where(o => o.Agent is not null).ToList();
+            var n = Math.Max(1, q.Count);
+            var tokens = Latency(q, o => o.ContextTokens);
+            md.AppendLine(Invariant(
+                $"| `{run.Name}` | {q.Average(o => o.Agent!.Steps):0.00} / {q.Max(o => o.Agent!.Steps)} | {q.Average(o => o.Agent!.Searches):0.00} | {q.Average(o => o.Agent!.Reads):0.00} | {q.Sum(o => o.Agent!.ToolCalls.Count(c => c.Error is not null))} | {q.Count(o => o.Agent!.LimitHit)} ({100.0 * q.Count(o => o.Agent!.LimitHit) / n:0}%) | {q.Average(o => o.Agent!.ModelCalls.Count):0.00} | {tokens.Median:N0} / {tokens.P95:N0} | {q.Sum(o => o.InputTokens) / n:N0} / {q.Sum(o => o.OutputTokens) / n:N0} | {Ms(Latency(q, o => o.TimingsMs.GetValueOrDefault("answer")))} | {Ms(Latency(q, o => o.TimingsMs.GetValueOrDefault("tools")))} |"));
+        }
+
+        md.AppendLine();
+        md.AppendLine("Per value a mean over queries. Rounds: model calls that asked for tools (several calls in one round run at the same time). Searches run the configuration's retrieval pipeline (embedding and reranker calls are in the usage table). Model calls: the rounds and the answer call(s).");
+        md.AppendLine();
+        md.AppendLine("Rounds / searches / reads per query by type:");
+        md.AppendLine();
+        md.AppendLine("| Run | " + string.Join(" | ", types) + " |");
+        md.AppendLine("|---|" + string.Concat(types.Select(_ => "---:|")));
+        foreach (var run in runs)
+        {
+            md.AppendLine(Invariant($"| `{run.Name}` | ") + string.Join(" | ", types.Select(t =>
+            {
+                var q = run.Queries.Where(o => o.Type == t && o.Agent is not null).ToList();
+                return q.Count == 0 ? "—" : Invariant($"{q.Average(o => o.Agent!.Steps):0.0} / {q.Average(o => o.Agent!.Searches):0.0} / {q.Average(o => o.Agent!.Reads):0.0}");
+            })) + " |");
+        }
+
+        md.AppendLine();
     }
 
     /// <summary>"Lost in the middle": correctness by where the evidence sits in a long context (runs that record it).</summary>
@@ -347,7 +412,27 @@ public static class AnswerReportWriter
     {
         var verdict = o.Refused ? "refused" : o.Grade is { } g ? Invariant($"grade {g}: {Cell(o.GradeReason ?? "", 300)}") : "not graded";
         var context = o.Metrics.TryGetValue(AnswerMetrics.ContextRecall, out var recall) ? Invariant($"; evidence in the passages {recall:0.00}") : "";
-        return Invariant($"\"{Cell(o.Answer, 400)}\" — {verdict}{context}");
+        return Invariant($"\"{Cell(o.Answer, 400)}\" — {verdict}{context}{Trace(o.Agent)}");
+    }
+
+    /// <summary>The tool calls of an agent answer, in one line: <c>1 search "…" [oz] +6</c>.</summary>
+    private static string Trace(Core.Answering.AgentTrace? trace)
+    {
+        if (trace is null)
+        {
+            return "";
+        }
+
+        var calls = trace.ToolCalls.Select(c =>
+        {
+            var args = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(c.Arguments) ?? [];
+            string Arg(string name) => args.TryGetValue(name, out var v) ? (v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.GetRawText()) : "";
+            var what = c.Tool == Core.Answering.AgentTools.Search
+                ? $"search \"{Arg("query")}\"{(Arg("book") is { Length: > 0 } b ? $" [{b}]" : "")}"
+                : c.Tool == Core.Answering.AgentTools.Read ? $"read {Arg("id")} {Arg("n")}".TrimEnd() : c.Tool;
+            return Invariant($"{c.Step} {what} {(c.Error is null ? $"+{c.Passages.Count}" : "error")}");
+        });
+        return Cell($"; agent: {string.Join(", ", calls)}{(trace.LimitHit ? " (step limit)" : "")}", 600);
     }
 
     private static string Retrieval(AnswerRun run)

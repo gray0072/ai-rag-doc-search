@@ -539,21 +539,25 @@ public static class RerankMethods
 /// <summary>
 /// The answer stage (spec 06, EXP-07): <c>rag</c> answers from the top <c>retrieval.k</c> chunks cut at
 /// <see cref="ContextBudget"/> tokens; <c>closed-book</c> answers from the model's memory (the baseline of spec 06 §3);
-/// <c>long-context</c> answers from whole chapters or books (<see cref="Scope"/>, spec 06 §5, EXP-10).
+/// <c>long-context</c> answers from whole chapters or books (<see cref="Scope"/>, spec 06 §5, EXP-10); <c>agent</c> lets
+/// the model search and read with tools for up to <see cref="Steps"/> rounds, then answer (spec 06 §6, EXP-12).
 /// </summary>
 public sealed record AnswerConfig
 {
-    /// <summary><c>rag</c>, <c>closed-book</c> or <c>long-context</c> (see <see cref="AnswerMethods"/>).</summary>
+    /// <summary><c>rag</c>, <c>closed-book</c>, <c>long-context</c> or <c>agent</c> (see <see cref="AnswerMethods"/>).</summary>
     public string Method { get; init; } = AnswerMethods.Rag;
 
     /// <summary>Chat profile of the answer model.</summary>
     public required string Profile { get; init; }
 
-    /// <summary>Prompt id; default <c>answer.v1</c> (<c>rag</c>) or <c>answer-closed-book.v1</c>.</summary>
+    /// <summary>Prompt id; default <c>answer.v1</c> (<c>rag</c>, <c>long-context</c>), <c>answer-closed-book.v1</c> or <c>agent.v1</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Prompt { get; init; }
 
-    /// <summary>Tokens of the passage block, headers and ids included (<c>rag</c>; default 2000).</summary>
+    /// <summary>
+    /// Tokens of the passage block, headers and ids included (<c>rag</c>; default 2000); for <c>agent</c> the new passages
+    /// one search may show (default 2000: a first search with the question shows what RAG answers from).
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ContextBudget { get; init; }
 
@@ -574,6 +578,10 @@ public sealed record AnswerConfig
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Scope { get; init; }
+
+    /// <summary>The most rounds of tool calls of an <c>agent</c> answer (default 6, 1..12); then the model must answer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Steps { get; init; }
 }
 
 public static class AnswerMethods
@@ -581,8 +589,9 @@ public static class AnswerMethods
     public const string Rag = "rag";
     public const string ClosedBook = "closed-book";
     public const string LongContext = "long-context";
+    public const string Agent = "agent";
 
-    public static IReadOnlyList<string> All { get; } = [Rag, ClosedBook, LongContext];
+    public static IReadOnlyList<string> All { get; } = [Rag, ClosedBook, LongContext, Agent];
 
     public static AnswerConfig WithDefaults(AnswerConfig c)
     {
@@ -591,6 +600,7 @@ public static class AnswerMethods
         {
             Rag => c with { Prompt = c.Prompt ?? "answer.v1", ContextBudget = c.ContextBudget ?? 2000, Order = c.Order ?? Core.Answering.PassageOrders.Rank, Neighbors = c.Neighbors ?? 0 },
             LongContext => c with { Prompt = c.Prompt ?? "answer.v1" },
+            Agent => c with { Prompt = c.Prompt ?? "agent.v1", ContextBudget = c.ContextBudget ?? 2000, Steps = c.Steps ?? 6 },
             _ => c with { Prompt = c.Prompt ?? "answer-closed-book.v1" },
         };
     }
@@ -609,9 +619,19 @@ public static class AnswerMethods
             errors.Add("The answer needs 'profile' (a chat profile).");
         }
 
-        if (c.Method != Rag && (c.ContextBudget is not null || c.Order is not null || c.Neighbors is not null))
+        if (c.Method != Rag && (c.Order is not null || c.Neighbors is not null))
         {
-            errors.Add("'contextBudget', 'order' and 'neighbors' belong to the 'rag' answer method.");
+            errors.Add("'order' and 'neighbors' belong to the 'rag' answer method.");
+        }
+
+        if (c.Method is not (Rag or Agent) && c.ContextBudget is not null)
+        {
+            errors.Add("'contextBudget' belongs to the 'rag' and 'agent' answer methods.");
+        }
+
+        if (c.Steps is { } steps && (c.Method != Agent || steps is < 1 or > 12))
+        {
+            errors.Add(c.Method != Agent ? "'steps' belongs to the 'agent' answer method." : "'steps' must be 1..12.");
         }
 
         if (c.Method == LongContext && c.Scope is null)

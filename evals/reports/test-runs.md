@@ -18,3 +18,4 @@ Written by `lab eval retrieval` and `lab eval answers` for every run with `--spl
 | 2026-12-21 | `31b2fd9+dirty` | EXP-10 | test | `rag`, `long-oracle-chapter`, `long-retrieved-chapter`, `long-book`, `long-all` |
 | 2026-12-21 | `3ed22c9+dirty` | EXP-11 | test | `en`, `translate`, `translate+original`, `en-dense`, `translate-dense`, `translate+original-dense`, `bm25-translate` |
 | 2026-12-21 | `3ed22c9+dirty` | EXP-11 | test | `en`, `translate`, `native` |
+| 2026-12-21 | `9971d88+dirty` | EXP-12 | test | `rag`, `multi-query`, `agent-3`, `agent-6` |

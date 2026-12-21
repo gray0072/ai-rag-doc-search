@@ -31,6 +31,7 @@ public sealed record JudgedClaim(string Claim, bool Supported, IReadOnlyList<str
 /// <item><c>language</c>: the answer is in the language of the question; all queries.</item>
 /// <item><c>names</c>: of the glossary names the question uses, the share the answer repeats in the same form (<see cref="NameForms"/>); answers to questions with such names.</item>
 /// <item><c>context-recall</c>: share of evidence spans covered by the passages (the retrieval side); answerable questions with passages.</item>
+/// <item><c>context-full</c>: 1 when the passages cover every evidence span (an aggregation question needs all of them); the same queries.</item>
 /// <item><c>hallucinated</c> (cited ids not in the passages), <c>uncited</c> (an answer without a valid citation), <c>misquotes</c>: per answer.</item>
 /// </list>
 /// </summary>
@@ -46,6 +47,7 @@ public static class AnswerMetrics
     public const string Language = "language";
     public const string Names = "names";
     public const string ContextRecall = "context-recall";
+    public const string ContextFull = "context-full";
     public const string Hallucinated = "hallucinated";
     public const string Uncited = "uncited";
     public const string Misquotes = "misquotes";
@@ -53,7 +55,7 @@ public static class AnswerMetrics
     public static IReadOnlyList<string> All { get; } =
     [
         Correctness, Correct, Faithfulness, CitationPrecision, CitationRecall, RefusedUnanswerable, RefusedAnswerable,
-        Language, Names, ContextRecall, Hallucinated, Uncited, Misquotes,
+        Language, Names, ContextRecall, ContextFull, Hallucinated, Uncited, Misquotes,
     ];
 
     /// <param name="question">The golden question.</param>
@@ -87,7 +89,9 @@ public static class AnswerMetrics
 
         if (context is not null && answerable)
         {
-            m[ContextRecall] = (double)spans.Count(s => context.Chunks.Any(s.IsCoveredBy)) / spans.Count;
+            var covered = spans.Count(s => context.Chunks.Any(s.IsCoveredBy));
+            m[ContextRecall] = (double)covered / spans.Count;
+            m[ContextFull] = covered == spans.Count ? 1 : 0;
         }
 
         if (answerable && verdict is not null && (answer.Refused || verdict.Grade is not null))
