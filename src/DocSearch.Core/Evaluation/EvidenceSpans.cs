@@ -2,10 +2,12 @@ using DocSearch.Core.Chunking;
 
 namespace DocSearch.Core.Evaluation;
 
-/// <summary>An evidence quote resolved to characters of its edition's normalized text.</summary>
-public sealed record EvidenceSpan(string Edition, int Start, int Length)
+/// <summary>An evidence quote resolved to characters of its edition's normalized text; <see cref="Chapter"/> is its chapter number (0: unknown).</summary>
+public sealed record EvidenceSpan(string Edition, int Start, int Length, int Chapter = 0)
 {
     public int End => Start + Length;
+
+    public string Book => Edition[..Edition.IndexOf('/', StringComparison.Ordinal)];
 
     /// <summary>
     /// Spec 07 §3: a chunk covers a span when it contains at least half of the span's characters, so a chunk boundary in
@@ -30,7 +32,7 @@ public sealed class EvidenceSpans
             .GroupBy(e => e.QuestionId, StringComparer.Ordinal)
             .ToDictionary(
                 g => g.Key,
-                g => (IReadOnlyList<EvidenceSpan>)[.. g.Select(e => new EvidenceSpan(e.Match.Edition.Id, e.Match.Start, e.Match.Length))],
+                g => (IReadOnlyList<EvidenceSpan>)[.. g.Select(e => new EvidenceSpan(e.Match.Edition.Id, e.Match.Start, e.Match.Length, e.Match.Paragraph.Id.Chapter))],
                 StringComparer.Ordinal);
     }
 

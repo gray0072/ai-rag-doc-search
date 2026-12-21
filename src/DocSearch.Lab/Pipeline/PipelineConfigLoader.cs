@@ -131,6 +131,11 @@ public static class PipelineConfigLoader
             errors.AddRange(BookFilters.Validate(books));
         }
 
+        if (config.Retrieval.EditionLanguages is { } languages && !Core.Retrieval.EditionLanguages.All.Contains(languages))
+        {
+            errors.Add($"Unknown 'retrieval.editionLanguages' '{languages}'; values: {string.Join(", ", Core.Retrieval.EditionLanguages.All)}.");
+        }
+
         if (config.Retrieval.Rerank is { } rerank)
         {
             errors.AddRange(RerankMethods.Validate(rerank));

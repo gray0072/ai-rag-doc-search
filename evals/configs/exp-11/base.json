@@ -1,0 +1,8 @@
+{
+  // EXP-11: Russian and Swedish questions. The I10 baseline (paragraph-pack 256, Gemini embedding, LLM listwise
+  // reranking with DeepSeek V4.1 Flash) over the English originals; the other configs translate the question first
+  // (translate-to-en), search the translations in the question's language (native: Alice and Jungle Book only) or both
+  // editions. The "-dense" runs switch the reranker off.
+  "base": "../baseline.json",
+  "name": "exp-11-base"
+}

@@ -44,9 +44,12 @@ public static class RetrievalMetrics
 
     /// <summary>
     /// Metrics of a ranked list against the evidence of an answerable question; <c>firstHit</c> is the 1-based rank of
-    /// the first chunk that covers any span, or null.
+    /// the first chunk that covers any span, or null. <paramref name="covers"/> decides when a chunk covers a span; null:
+    /// <see cref="EvidenceSpan.IsCoveredBy"/> (half of the characters). Density always counts characters of the span's
+    /// edition.
     /// </summary>
-    public static IReadOnlyDictionary<string, double> Compute(IReadOnlyList<Chunk> ranked, IReadOnlyList<EvidenceSpan> spans, out int? firstHit)
+    public static IReadOnlyDictionary<string, double> Compute(
+        IReadOnlyList<Chunk> ranked, IReadOnlyList<EvidenceSpan> spans, out int? firstHit, Func<EvidenceSpan, Chunk, bool>? covers = null)
     {
         ArgumentNullException.ThrowIfNull(ranked);
         ArgumentNullException.ThrowIfNull(spans);
@@ -55,9 +58,11 @@ public static class RetrievalMetrics
             throw new ArgumentException("Retrieval metrics need at least one evidence span.", nameof(spans));
         }
 
+        covers ??= static (s, c) => s.IsCoveredBy(c);
+
         // The rank (0-based) at which each span is first covered.
-        var coveredAt = spans.Select(s => IndexOf(ranked, s.IsCoveredBy)).ToArray();
-        var hit = IndexOf(ranked, c => spans.Any(s => s.IsCoveredBy(c)));
+        var coveredAt = spans.Select(s => IndexOf(ranked, c => covers(s, c))).ToArray();
+        var hit = IndexOf(ranked, c => spans.Any(s => covers(s, c)));
         firstHit = hit < 0 ? null : hit + 1;
 
         var metrics = new Dictionary<string, double>(StringComparer.Ordinal);

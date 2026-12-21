@@ -35,6 +35,13 @@ public sealed record RetrievalReport
     /// <summary>Query-time model calls skipped the cache read (<c>--cold</c>): the latencies are real calls.</summary>
     public bool ColdQueries { get; init; }
 
+    /// <summary>How chunks were matched to evidence: <c>span</c> or <c>chapter</c> (EXP-11).</summary>
+    public string Match { get; init; } = EvidenceMatching.Span;
+
+    /// <summary>The books whose questions were evaluated (<c>--book</c>); null: all.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Books { get; init; }
+
     public required IReadOnlyList<RunResult> Runs { get; init; }
 
     /// <summary>Compact: a report holds every query of every run; the Markdown file is the readable view.</summary>
@@ -103,6 +110,11 @@ public sealed record RunResult
                 var method = query["method"]?.GetValue<string>();
                 parts.Add(FormattableString.Invariant(
                     $"query {method}{(method == "multi-query" ? $" {query["count"]}" : "")} {query["profile"]} {query["prompt"]}{(query["original"]?.GetValue<bool>() == true ? " +original" : "")}"));
+            }
+
+            if (r?["editionLanguages"] is JsonValue languages)
+            {
+                parts.Add($"editions {languages}");
             }
 
             if (r?["books"] is JsonObject books)

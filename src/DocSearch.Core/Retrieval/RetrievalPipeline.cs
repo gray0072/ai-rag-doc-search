@@ -11,10 +11,19 @@ public sealed record QueryStage(IQueryTransformer Transformer, bool Original, do
 /// <c>route</c>), transform it into search texts (stage <c>transform</c>), search the candidates within the books for
 /// each text and fuse the lists with RRF, rerank the first <c>rerankDepth</c> (stage <c>rerank</c>); the candidates
 /// below the rerank depth keep their order after the reranked ones, so every depth-based metric still sees the full
-/// list. The router and the reranker read the question as asked, not the transformed texts.
+/// list. The router and the reranker read the question as asked, not the transformed texts. An edition language filter
+/// (<see cref="EditionLanguages"/>, EXP-11) limits every search to the editions in the language of the question (and
+/// English).
 /// </summary>
 public sealed class RetrievalPipeline(
-    string name, IRetriever candidates, IBookRouter? router, IReranker? reranker, int rerankDepth, TimeProvider timeProvider, QueryStage? queryStage = null) : IRetriever
+    string name,
+    IRetriever candidates,
+    IBookRouter? router,
+    IReranker? reranker,
+    int rerankDepth,
+    TimeProvider timeProvider,
+    QueryStage? queryStage = null,
+    string editionLanguages = EditionLanguages.Any) : IRetriever
 {
     public string Name { get; } = name;
 
@@ -23,6 +32,7 @@ public sealed class RetrievalPipeline(
     public async Task<RetrievalResult> SearchAsync(SearchQuery query, int depth, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
+        query = query with { Editions = EditionLanguages.For(editionLanguages, query.Language) };
         var timings = new List<StageTiming>();
         var problems = new List<string>();
         IReadOnlyList<string>? books = null;

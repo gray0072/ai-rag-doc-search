@@ -153,9 +153,10 @@ public sealed class AnswerPipeline
 /// <summary>
 /// The <c>answers</c> suite of spec 07 §2: every golden question in every language through an answer pipeline, then
 /// the checks, the judge and the metrics. Queries run <c>parallel</c> at a time (cloud calls take seconds); latencies of
-/// a parallel run include waiting for a shared local model, so time a local model with one at a time.
+/// a parallel run include waiting for a shared local model, so time a local model with one at a time. With
+/// <paramref name="names"/> the answers also get the <c>names</c> metric.
 /// </summary>
-public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, AnswerJudge? judge)
+public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, AnswerJudge? judge, NameForms? names = null)
 {
     public async Task<IReadOnlyList<AnswerOutcome>> RunAsync(
         AnswerPipeline pipeline,
@@ -228,7 +229,7 @@ public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, A
             Grade = verdict?.Grade,
             GradeReason = verdict?.GradeReason,
             Claims = verdict?.Claims,
-            Metrics = AnswerMetrics.Compute(question, language, spans, context, asked.Checked, verdict, corpus)
+            Metrics = AnswerMetrics.Compute(question, language, spans, context, asked.Checked, verdict, corpus, names)
                 .ToDictionary(m => m.Key, m => Math.Round(m.Value, 4), StringComparer.Ordinal),
             InputTokens = asked.Answer.InputTokens,
             CachedInputTokens = asked.Answer.CachedInputTokens,

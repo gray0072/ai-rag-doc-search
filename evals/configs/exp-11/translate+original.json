@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "translate+original", "retrieval": { "query": { "method": "translate-to-en", "profile": "deepseek-flash", "original": true } } }

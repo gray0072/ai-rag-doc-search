@@ -278,6 +278,14 @@ public sealed record RetrievalConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BooksConfig? Books { get; init; }
 
+    /// <summary>
+    /// Which editions a question searches when the index holds translations (EXP-11): <c>any</c>, <c>question</c> (the
+    /// editions in the question's language) or <c>question+en</c> (and the English originals); see
+    /// <see cref="Core.Retrieval.EditionLanguages"/>. Absent: any.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EditionLanguages { get; init; }
+
     /// <summary>Reranker of the top candidates (spec 05 §5); absent: none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RerankConfig? Rerank { get; init; }
@@ -304,7 +312,8 @@ public sealed record FusionConfig
 
 /// <summary>
 /// A query transformation (EXP-09): an LLM turns the question into search texts; each is searched and the lists are fused
-/// with RRF. The book router and the reranker still read the question as asked.
+/// with RRF. The book router and the reranker still read the question as asked. <c>translate-to-en</c> (EXP-11)
+/// translates a Russian or Swedish question and leaves an English one as it is, without a model call.
 /// </summary>
 public sealed record QueryConfig
 {
@@ -315,7 +324,7 @@ public sealed record QueryConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Profile { get; init; }
 
-    /// <summary>Prompt id; default <c>query-rewrite.v1</c>, <c>query-multi.v1</c>, <c>query-hyde.v1</c>, <c>query-step-back.v1</c>.</summary>
+    /// <summary>Prompt id; default <c>query-rewrite.v1</c>, <c>query-multi.v1</c>, <c>query-hyde.v1</c>, <c>query-step-back.v1</c>, <c>query-translate-to-en.v1</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Prompt { get; init; }
 
@@ -338,8 +347,9 @@ public static class QueryMethods
     public const string MultiQuery = "multi-query";
     public const string Hyde = "hyde";
     public const string StepBack = "step-back";
+    public const string TranslateToEn = "translate-to-en";
 
-    public static IReadOnlyList<string> All { get; } = [None, Rewrite, MultiQuery, Hyde, StepBack];
+    public static IReadOnlyList<string> All { get; } = [None, Rewrite, MultiQuery, Hyde, StepBack, TranslateToEn];
 
     public static QueryConfig WithDefaults(QueryConfig c)
     {

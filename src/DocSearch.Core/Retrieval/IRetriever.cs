@@ -4,15 +4,18 @@ namespace DocSearch.Core.Retrieval;
 
 /// <summary>
 /// A query of a run: <c>oz-017/ru</c> with its text and language. <see cref="Books"/> limits the search to chunks of
-/// these books (spec 05 §7); null searches all.
+/// these books (spec 05 §7), <see cref="Editions"/> to editions in these languages (EXP-11); null searches all.
 /// </summary>
 public sealed record SearchQuery(string Id, string Text, string Language, IReadOnlySet<string>? Books = null)
 {
+    /// <summary>Languages of the editions that may be searched (<see cref="EditionLanguages"/>); null: all.</summary>
+    public IReadOnlySet<string>? Editions { get; init; }
+
     /// <summary>True when the chunk may be returned for this query.</summary>
     public bool Includes(Chunk chunk)
     {
         ArgumentNullException.ThrowIfNull(chunk);
-        return Books is null || Books.Contains(chunk.Book);
+        return (Books is null || Books.Contains(chunk.Book)) && (Editions is null || Editions.Contains(chunk.Language));
     }
 }
 

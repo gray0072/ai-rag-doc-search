@@ -39,6 +39,29 @@ public static partial class EvalCommands
         Arity = ArgumentArity.ZeroOrMore,
     };
 
+    /// <summary><c>--book</c>: only the golden questions of these books (EXP-11: the books that have translations).</summary>
+    internal static Option<string[]> BookOption() => new("--book")
+    {
+        Description = "Only the questions of these books (repeatable): alice jungle-book.",
+        Arity = ArgumentArity.OneOrMore,
+        AllowMultipleArgumentsPerToken = true,
+    };
+
+    /// <summary>The books of <c>--book</c>, checked against the golden set; null: all.</summary>
+    internal static HashSet<string>? SelectedBooks(string[]? books, GoldenSet set)
+    {
+        if (books is not { Length: > 0 })
+        {
+            return null;
+        }
+
+        var known = set.Questions.Select(q => q.Book).ToHashSet(StringComparer.Ordinal);
+        var unknown = books.Where(b => !known.Contains(b)).ToList();
+        return unknown.Count > 0
+            ? throw new ArgumentException($"No questions of the book(s) {string.Join(", ", unknown)}; books: {string.Join(", ", known.Order(StringComparer.Ordinal))}.")
+            : books.ToHashSet(StringComparer.Ordinal);
+    }
+
     private static Command CreateIndexCommand(Option<string?> books, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
     {
         var config = new Option<string>("--config", "-c") { Description = "Pipeline configuration file (evals/configs/...).", Required = true };
@@ -85,7 +108,7 @@ public static partial class EvalCommands
             using var session = pipeline.NeedsAi ? ai(error) : null;
             var index = await IndexBuilder.BuildAsync(pipeline, corpus, null, session, timeProvider, ct).ConfigureAwait(false);
             var text = r.GetValue(query)!;
-            var result = await index.Retriever.SearchAsync(new SearchQuery("query", text, "?"), r.GetValue(k) ?? pipeline.Retrieval.K, ct).ConfigureAwait(false);
+            var result = await index.Retriever.SearchAsync(new SearchQuery("query", text, LanguageDetector.Detect(text)), r.GetValue(k) ?? pipeline.Retrieval.K, ct).ConfigureAwait(false);
 
             output.WriteLine(Invariant($"{index.Retriever.Name}: {index.Stats.Chunks:N0} chunks; {string.Join(", ", result.Timings.Select(t => Invariant($"{t.Stage} {t.Elapsed.TotalMilliseconds:0.0} ms")))}"));
             if (result.Books is not null)
@@ -155,9 +178,16 @@ public static partial class EvalCommands
         {
             Description = "Query-time model calls (query embeddings, book router, reranker) skip the cache read, after a warm-up of a few queries: real latency per stage. The index still comes from the cache.",
         };
+        var match = new Option<string>("--match", "-m")
+        {
+            Description = "How a chunk covers evidence: span (half of the quote's characters) or chapter (the same chapter, translations mapped by evals/datasets/chapter-map.json; EXP-11).",
+            DefaultValueFactory = _ => EvidenceMatching.Span,
+        };
+        match.AcceptOnlyFromAmong([.. EvidenceMatching.All]);
+        var bookFilter = BookOption();
         var retrieval = new Command("retrieval", "Score each configuration over the golden questions: recall@k, full@k, recall@B, MRR, tokens, density, latency, with 95% CIs.")
         {
-            configs, set, split, languages, experiment, label, baseline, cold,
+            configs, set, split, languages, experiment, label, baseline, cold, match, bookFilter,
         };
         retrieval.SetAction((r, ct) => RunAsync(error, async () =>
         {
@@ -171,16 +201,24 @@ public static partial class EvalCommands
             var corpus = await LoadCorpusAsync(r.GetValue(books), ct).ConfigureAwait(false);
             var (set_, evidence) = await LoadGoldenSetAsync(corpus, r.GetValue(file), ct).ConfigureAwait(false);
             var splitName = r.GetValue(split)!;
-            var questions = set_.Questions.Where(q => splitName == "all" || q.Split == splitName).ToList();
+            var onlyBooks = SelectedBooks(r.GetValue(bookFilter), set_);
+            var questions = set_.Questions.Where(q => (splitName == "all" || q.Split == splitName) && (onlyBooks is null || onlyBooks.Contains(q.Book))).ToList();
             var langs = r.GetValue(languages) is { Length: > 0 } l ? l : [.. QuestionText.Languages];
             var baselineName = r.GetValue(baseline) ?? pipelines[0].Name;
+            var matching = r.GetValue(match)!;
+            Func<EvidenceSpan, Chunk, bool>? covers = null;
+            if (matching == EvidenceMatching.Chapter)
+            {
+                var map = await ChapterMap.LoadAsync(Path.Combine(RepositoryPaths.FindRoot(), ChapterMap.DefaultRelativePath), corpus, ct).ConfigureAwait(false);
+                covers = map.Covers;
+            }
             if (!pipelines.Any(p => p.Name == baselineName))
             {
                 throw new ArgumentException($"No run named '{baselineName}'.");
             }
 
             using var session = pipelines.Any(p => p.NeedsAi) ? ai(error) : null;
-            var evaluator = new RetrievalEvaluator(evidence);
+            var evaluator = new RetrievalEvaluator(evidence, covers);
             var runs = new List<RunResult>();
             var indexes = new Dictionary<string, Func<string, Chunk?>>(StringComparer.Ordinal);
             foreach (var pipeline in pipelines)
@@ -229,6 +267,8 @@ public static partial class EvalCommands
                 Tokenizer = O200kTokenCounter.Instance.Name,
                 Baseline = baselineName,
                 ColdQueries = r.GetValue(cold),
+                Match = matching,
+                Books = onlyBooks is null ? null : [.. onlyBooks.Order(StringComparer.Ordinal)],
                 Runs = runs,
             };
 

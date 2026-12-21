@@ -1,4 +1,5 @@
 using System.Globalization;
+using DocSearch.Core.Chunking;
 using DocSearch.Core.Retrieval;
 
 namespace DocSearch.Core.Evaluation;
@@ -6,9 +7,10 @@ namespace DocSearch.Core.Evaluation;
 /// <summary>
 /// Runs a retriever over the golden questions in the given languages (spec 07 §2, suite <c>retrieval</c>) and scores
 /// each answerable query against its evidence spans. Unanswerable questions are searched too (they count for latency)
-/// but get no metrics.
+/// but get no metrics. <paramref name="covers"/> decides when a chunk covers a span (null: by characters; chapter level:
+/// <see cref="ChapterMap.Covers"/>).
 /// </summary>
-public sealed class RetrievalEvaluator(EvidenceSpans evidence)
+public sealed class RetrievalEvaluator(EvidenceSpans evidence, Func<EvidenceSpan, Chunk, bool>? covers = null)
 {
     /// <summary>Chunk ids kept per query in the outcome (the metrics use the full list).</summary>
     public const int KeptHits = 10;
@@ -34,7 +36,7 @@ public sealed class RetrievalEvaluator(EvidenceSpans evidence)
                 var ranked = result.Hits.Select(h => h.Chunk).ToList();
                 var spans = evidence.For(question.Id);
                 int? firstHit = null;
-                var metrics = question.Answerable && spans.Count > 0 ? RetrievalMetrics.Compute(ranked, spans, out firstHit) : null;
+                var metrics = question.Answerable && spans.Count > 0 ? RetrievalMetrics.Compute(ranked, spans, out firstHit, covers) : null;
                 outcomes.Add(new QueryOutcome
                 {
                     Query = query.Id,

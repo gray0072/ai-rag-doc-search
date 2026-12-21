@@ -5,7 +5,8 @@
 | File | What | Used by evaluations |
 |---|---|---|
 | [golden.jsonl](golden.jsonl) | The golden set: questions in en, ru and sv with reference answers and evidence quotes | Yes |
-| [glossary.json](glossary.json) | Name forms per book that the ru and sv questions use | No (translation input) |
+| [glossary.json](glossary.json) | Name forms per book that the ru and sv questions use | Translation input; since I11 also the `names` answer metric |
+| [chapter-map.json](chapter-map.json) | For each translated edition, the chapter of the English original that each of its chapters corresponds to (`null`: none) | `eval retrieval --match chapter` (I11, EXP-11); `lab` checks it against the corpus |
 | [drafts/](drafts/) | LLM drafts of questions per chapter, with the checks that failed | No (review material) |
 | `review/golden-review.md` | Review sheet made by `lab dataset review` (gitignored, regenerate it) | No |
 

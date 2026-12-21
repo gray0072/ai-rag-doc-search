@@ -199,7 +199,8 @@ public static class IndexBuilder
         PipelineConfig config, IRetriever candidates, IReadOnlyList<Edition> editions, EvidenceSpans? evidence, LabAiSession? ai, TimeProvider timeProvider, bool coldQueries)
     {
         var r = config.Retrieval;
-        if (r.Books is null && r.Rerank is null && r.Query is null)
+        var languages = r.EditionLanguages ?? EditionLanguages.Any;
+        if (r.Books is null && r.Rerank is null && r.Query is null && languages == EditionLanguages.Any)
         {
             return candidates;
         }
@@ -241,10 +242,11 @@ public static class IndexBuilder
         };
         var name = string.Join(" | ", new[]
         {
+            languages == EditionLanguages.Any ? null : $"editions {languages}",
             router?.Name, query is null ? null : $"{query.Transformer.Name}{(query.Original ? " +original" : "")}", candidates.Name,
             reranker is null ? null : $"{reranker.Name} @{r.Rerank!.Depth}",
         }.OfType<string>());
-        return new RetrievalPipeline(name, candidates, router, reranker, r.Rerank?.Depth ?? 0, timeProvider, query);
+        return new RetrievalPipeline(name, candidates, router, reranker, r.Rerank?.Depth ?? 0, timeProvider, query, languages);
     }
 
     /// <summary>

@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "translate-dense", "retrieval": { "rerank": { "method": "none" }, "query": { "method": "translate-to-en", "profile": "deepseek-flash" } } }

@@ -50,6 +50,9 @@ public sealed class Chunk
 
     public string Book => Edition[..Edition.IndexOf('/', StringComparison.Ordinal)];
 
+    /// <summary>Language of the edition, <c>en</c>.</summary>
+    public string Language => Edition[(Edition.IndexOf('/', StringComparison.Ordinal) + 1)..];
+
     /// <summary>1-based chapter number (the <c>cNN</c> of paragraph ids).</summary>
     public int Chapter { get; }
 

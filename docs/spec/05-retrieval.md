@@ -38,13 +38,18 @@ Every stage records its scores and timing per question, so reports can show wher
   Swedish Snowball for EXP-11). **Own implementation** (decided in I07: it is 100 lines, exact and fast enough, ~0.1 ms
   per query; a library such as Lucene.NET would add a large dependency for nothing EXP-05 needs): Okapi BM25 with the
   Lucene idf, words of letters and digits, possessive `’s` removed, Lucene's 33 English stop words, the original Porter
-  stemmer (`Core/Text/EnglishAnalyzer`, `Core/Retrieval/Bm25Retriever`). Russian and Swedish analyzers come with EXP-11
-  if translated queries need them.
+  stemmer (`Core/Text/EnglishAnalyzer`, `Core/Retrieval/Bm25Retriever`).
+- **Russian and Swedish (I11)**: own implementations of the Snowball Russian and Swedish stemmers with the Snowball stop
+  word lists (`Core/Text/RussianStemmer`, `SwedishStemmer`, `TextAnalyzers`), for the same reason as Porter: small,
+  exact, no Lucene. An index with several languages is one BM25 index per language (own idf and average length); the
+  query is analyzed once per language and each chunk is scored with the terms of its own language.
 - EXP-05: `k1` and `b` do not matter on this corpus (English dev recall@B2000 0.70–0.74 over k1 0.6–2.0 × b 0.3–1.0);
   the Lucene defaults 1.2 / 0.75 stay.
 - Fiction has strong rare words (Kalidah, Hathi, Mock Turtle, Bandar-log) where keywords beat vectors, and paraphrased
   questions ("the cat that disappears leaving its grin") where vectors win. Hybrid should get both; EXP-05 measures it.
 - A Russian or Swedish question against the English text gets nothing from BM25 unless the query is translated first.
+  EXP-11: translated (`translate-to-en`), Russian BM25 goes from 0.00 to 0.72 recall@10 (English BM25: 0.74), but hybrid
+  stays worse than dense Gemini in every language.
 
 ## 4. Hybrid
 
@@ -102,6 +107,18 @@ reranker (step-back and HyDE alone were slightly worse) and each costs 1–3 s p
 with the question) was better with the reranker (recall@B2000 +0.04, MRR +0.07) and HyDE with the question was better
 without it; dev, near its ceiling, did not show this, so it is a candidate for the final combination (I13), not a
 default ([findings](../research/findings.md)).
+
+**`translate-to-en` (I11, EXP-11)**: prompt `query-translate-to-en.v1`, a faithful translation with the names of the
+English original; an English question is searched as asked without a call. Result: not a default. With Gemini and the
+reranker, ru and sv questions already retrieve as well as English ones on dev; on test it is slightly better (ru and
+sv recall@10 0.89 → 0.93) and the answers do not change. With a weaker embedding (EmbeddingGemma) it closes the
+Swedish gap (recall@10 0.65 → 0.75, English 0.76): use it with local embeddings.
+
+**Translated editions (I11, EXP-11)**: an index may hold translations (`editions` with `alice/ru`, …);
+`retrieval.editionLanguages` limits a question to the editions in its language (`question`) or to those and the English
+originals (`question+en`); default `any`. Result: not used. Answers from the translations are worse (test correctness
+−0.09), because the translations change content (most the free Russian *Alice*); with the original in the same ranking
+the answer model still prefers the passages in the question's language.
 
 ## 7. Book routing
 

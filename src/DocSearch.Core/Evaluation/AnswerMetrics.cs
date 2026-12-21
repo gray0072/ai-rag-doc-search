@@ -29,6 +29,7 @@ public sealed record JudgedClaim(string Claim, bool Supported, IReadOnlyList<str
 /// <item><c>citation-recall</c>: share of evidence spans with a cited paragraph; answers of answerable questions.</item>
 /// <item><c>refused-unanswerable</c> / <c>refused-answerable</c>: the refusal pair (high / low is good).</item>
 /// <item><c>language</c>: the answer is in the language of the question; all queries.</item>
+/// <item><c>names</c>: of the glossary names the question uses, the share the answer repeats in the same form (<see cref="NameForms"/>); answers to questions with such names.</item>
 /// <item><c>context-recall</c>: share of evidence spans covered by the passages (the retrieval side); answerable questions with passages.</item>
 /// <item><c>hallucinated</c> (cited ids not in the passages), <c>uncited</c> (an answer without a valid citation), <c>misquotes</c>: per answer.</item>
 /// </list>
@@ -43,6 +44,7 @@ public static class AnswerMetrics
     public const string RefusedUnanswerable = "refused-unanswerable";
     public const string RefusedAnswerable = "refused-answerable";
     public const string Language = "language";
+    public const string Names = "names";
     public const string ContextRecall = "context-recall";
     public const string Hallucinated = "hallucinated";
     public const string Uncited = "uncited";
@@ -51,7 +53,7 @@ public static class AnswerMetrics
     public static IReadOnlyList<string> All { get; } =
     [
         Correctness, Correct, Faithfulness, CitationPrecision, CitationRecall, RefusedUnanswerable, RefusedAnswerable,
-        Language, ContextRecall, Hallucinated, Uncited, Misquotes,
+        Language, Names, ContextRecall, Hallucinated, Uncited, Misquotes,
     ];
 
     /// <param name="question">The golden question.</param>
@@ -61,8 +63,16 @@ public static class AnswerMetrics
     /// <param name="answer">The checked answer.</param>
     /// <param name="verdict">The judge's verdict; null when the run is not judged (then no correctness, faithfulness or judged support).</param>
     /// <param name="corpus">Resolves cited paragraph ids to text spans.</param>
+    /// <param name="names">The name forms of the books; null: no <c>names</c> metric.</param>
     public static IReadOnlyDictionary<string, double> Compute(
-        GoldenQuestion question, string language, IReadOnlyList<EvidenceSpan> spans, AnswerContext? context, CheckedAnswer answer, JudgeVerdict? verdict, BookCorpus corpus)
+        GoldenQuestion question,
+        string language,
+        IReadOnlyList<EvidenceSpan> spans,
+        AnswerContext? context,
+        CheckedAnswer answer,
+        JudgeVerdict? verdict,
+        BookCorpus corpus,
+        NameForms? names = null)
     {
         ArgumentNullException.ThrowIfNull(question);
         ArgumentNullException.ThrowIfNull(spans);
@@ -90,6 +100,11 @@ public static class AnswerMetrics
         if (answer.Refused)
         {
             return m;
+        }
+
+        if (names?.Kept(question.Book, language, question.Question.Get(language), text) is { } kept)
+        {
+            m[Names] = kept;
         }
 
         if (context is not null)

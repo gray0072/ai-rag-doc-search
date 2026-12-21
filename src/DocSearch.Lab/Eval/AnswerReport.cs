@@ -28,6 +28,9 @@ public sealed record AnswerReport
     /// <summary>Question types the run was limited to; null: all.</summary>
     public IReadOnlyList<string>? Types { get; init; }
 
+    /// <summary>Books the run was limited to (<c>--book</c>); null: all.</summary>
+    public IReadOnlyList<string>? Books { get; init; }
+
     public required string Tokenizer { get; init; }
 
     public required string Baseline { get; init; }

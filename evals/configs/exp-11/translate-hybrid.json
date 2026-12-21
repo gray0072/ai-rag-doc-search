@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "translate-hybrid", "retrieval": { "mode": "hybrid", "query": { "method": "translate-to-en", "profile": "deepseek-flash" } } }

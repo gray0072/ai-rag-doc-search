@@ -11,6 +11,7 @@ using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Answering;
+using DocSearch.Lab.Dataset;
 using DocSearch.Lab.Pipeline;
 
 namespace DocSearch.Lab.Eval;
@@ -162,9 +163,10 @@ public static partial class AnswerCommands
         var noJudge = new Option<bool>("--no-judge") { Description = "Do not judge: only the checks, refusals, language and context recall." };
         var parallel = new Option<int>("--parallel", "-p") { Description = "Queries answered at a time.", DefaultValueFactory = _ => 4 };
         var cold = new Option<bool>("--cold") { Description = "Retrieval and answer calls skip the cache read (the judge still reads it): real latency." };
+        var bookFilter = EvalCommands.BookOption();
         var answers = new Command("answers", "Answer the golden questions with each configuration and score the answers: correctness, faithfulness, citations, refusals, language, cost (spec 07 §5).")
         {
-            configs, set, split, languages, types, count, experiment, label, baseline, judge, noJudge, parallel, cold,
+            configs, set, split, languages, types, count, experiment, label, baseline, judge, noJudge, parallel, cold, bookFilter,
         };
         answers.SetAction((r, ct) => EvalCommands.RunAsync(error, async () =>
         {
@@ -196,8 +198,9 @@ public static partial class AnswerCommands
                 throw new ArgumentException($"Unknown question type '{unknown}'; types: {string.Join(", ", QuestionTypes.All)}.");
             }
 
+            var onlyBooks = EvalCommands.SelectedBooks(r.GetValue(bookFilter), set_);
             var questions = set_.Questions
-                .Where(q => (splitName == "all" || q.Split == splitName) && (typeFilter is null || typeFilter.Contains(q.Type)))
+                .Where(q => (splitName == "all" || q.Split == splitName) && (typeFilter is null || typeFilter.Contains(q.Type)) && (onlyBooks is null || onlyBooks.Contains(q.Book)))
                 .OrderBy(q => r.GetValue(count) is null ? "" : GoldenSplit.Hash(q.Id), StringComparer.Ordinal)
                 .Take(r.GetValue(count) ?? int.MaxValue)
                 .ToList();
@@ -217,7 +220,7 @@ public static partial class AnswerCommands
                 }
             }
 
-            var evaluator = new AnswerEvaluator(corpus, evidence, answerJudge);
+            var evaluator = new AnswerEvaluator(corpus, evidence, answerJudge, await LoadNameFormsAsync(ct).ConfigureAwait(false));
             var runs = new List<AnswerRun>();
             foreach (var pipeline in pipelines)
             {
@@ -270,6 +273,7 @@ public static partial class AnswerCommands
                 Split = splitName,
                 Languages = langs,
                 Types = typeFilter,
+                Books = onlyBooks is null ? null : [.. onlyBooks.Order(StringComparer.Ordinal)],
                 Tokenizer = O200kTokenCounter.Instance.Name,
                 Baseline = baselineName,
                 Judge = judgeInfo,
@@ -323,6 +327,22 @@ public static partial class AnswerCommands
             session.Prompts.Get("judge-faithfulness"),
             profile,
             timeProvider);
+
+    /// <summary>The name forms of <c>evals/datasets/glossary.json</c> for the <c>names</c> metric; null when the file is missing.</summary>
+    internal static async Task<NameForms?> LoadNameFormsAsync(CancellationToken ct)
+    {
+        var path = Path.Combine(RepositoryPaths.FindRoot(), "evals", "datasets", "glossary.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        var glossary = await QuestionTranslator.LoadGlossaryAsync(path, ct).ConfigureAwait(false);
+        return new NameForms(glossary.ToDictionary(
+            p => p.Key,
+            p => (IReadOnlyList<IReadOnlyDictionary<string, string>>)[.. p.Value.Select(e => (IReadOnlyDictionary<string, string>)new Dictionary<string, string> { ["en"] = e.En, ["ru"] = e.Ru, ["sv"] = e.Sv })],
+            StringComparer.Ordinal));
+    }
 
     private static Command CreateLabelsCommand(Option<string?> books, Option<string?> file, TextWriter output, TextWriter error)
     {

@@ -1,0 +1,1 @@
+{ "base": "base.json", "name": "both-dense", "editions": ["oz/en", "alice/en", "alice/ru", "alice/sv", "jungle-book/en", "jungle-book/ru", "jungle-book/sv"], "retrieval": { "editionLanguages": "question+en", "rerank": { "method": "none" } } }

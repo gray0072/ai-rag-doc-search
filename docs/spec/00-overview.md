@@ -66,6 +66,9 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 - The **translations** are for reading and for one experiment (EXP-11: is it better to search a translation in the
   question's language, or the English original with a multilingual model?). They are not aligned paragraph by paragraph
   with the originals, and the Russian *Alice* is a free adaptation, so they are never the evidence of a golden question.
+- **Result of EXP-11**: a Russian or Swedish question searches the English original with the multilingual embedding and
+  is answered in its own language; indexing the translations makes answers worse (they change content), and translating
+  the question first is needed only with a weaker embedding model ([findings](../research/findings.md)).
 
 ## 4. Scope
 

@@ -19,8 +19,9 @@ public sealed record PassageRanking(IReadOnlyList<int> Ranking);
 public sealed record SearchTexts(IReadOnlyList<string> Texts);
 
 /// <summary>
-/// LLM query transformations of spec 05 §6 (EXP-09): <c>rewrite</c>, <c>multi-query</c>, <c>hyde</c>, <c>step-back</c>,
-/// one prompt each. The model gets the list of books in the prompt and the question in the user message (untrusted
+/// LLM query transformations of spec 05 §6 (EXP-09, EXP-11): <c>rewrite</c>, <c>multi-query</c>, <c>hyde</c>,
+/// <c>step-back</c>, <c>translate-to-en</c>, one prompt each; <c>translate-to-en</c> passes an English question through
+/// without a call. The model gets the list of books in the prompt and the question in the user message (untrusted
 /// data) and answers with <c>{"texts": [...]}</c>, exactly <c>count</c> non-empty texts (JSON Schema, one retry with the
 /// errors). After the retry the usable texts are kept; none at all falls back to the question, counted as a problem.
 /// Responses are cached chat responses: a second run is a cache read.
@@ -30,6 +31,7 @@ public sealed class LlmQueryTransformer : IQueryTransformer
     private readonly IChatClient _client;
     private readonly string _system;
     private readonly int _count;
+    private readonly bool _translate;
 
     public LlmQueryTransformer(IChatClient client, PromptTemplate prompt, IReadOnlyList<Edition> editions, string method, string profile, int count)
     {
@@ -37,6 +39,7 @@ public sealed class LlmQueryTransformer : IQueryTransformer
         ArgumentNullException.ThrowIfNull(editions);
         _client = client;
         _count = count;
+        _translate = method == QueryMethods.TranslateToEn;
         var values = new Dictionary<string, string>
         {
             ["books"] = string.Join("\n", editions.DistinctBy(e => e.Book).Select(e => $"- {e.Book}: {e.Title}{(e.Author is null ? "" : $", {e.Author}")}")),
@@ -55,6 +58,11 @@ public sealed class LlmQueryTransformer : IQueryTransformer
     public async Task<QueryExpansion> TransformAsync(SearchQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (_translate && query.Language == "en")
+        {
+            return new QueryExpansion([query.Text]);
+        }
+
         List<ChatMessage> messages = [new(ChatRole.System, _system), new(ChatRole.User, query.Text)];
         var options = new ChatOptions
         {

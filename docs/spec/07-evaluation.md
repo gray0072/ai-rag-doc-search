@@ -81,6 +81,13 @@ A retrieved chunk **covers** an evidence span when it contains at least 50% of t
 in the middle of a quote still counts if most of it is there). For `parent-child` and `sentence-window` strategies, the
 text that is passed to the answer model (the parent or the window) is matched, not the small indexed piece.
 
+**Chapter level (I11, EXP-11)**: chunks of a translation never share characters with the English evidence, and the
+translations are not aligned paragraph by paragraph. `lab eval retrieval --match chapter` counts a chunk as covering a
+span when it lies in the span's chapter, with the chapters of each translation mapped to the original by
+`evals/datasets/chapter-map.json` (a translation may drop or add chapters: the Russian *Jungle Book* has a preface and
+no songs). The same matching is applied to every run of the report; it is coarse (EXP-11: every variant at 0.99–1.00
+recall@10), so translated indexes are compared by their answers.
+
 ## 4. Retrieval metrics
 
 Computed per question and averaged, per language, per type and per book; answerable questions only.
@@ -105,6 +112,7 @@ Computed per question and averaged, per language, per type and per book; answera
 | `citation recall` | Share of evidence spans whose paragraph is cited. |
 | `refusal` | Unanswerable questions: share correctly refused. Answerable: share wrongly refused. Reported as a pair. |
 | `language` | Answer in the language of the question (detected), share. |
+| `names` | Of the names of `evals/datasets/glossary.json` that the question uses (in its language, matched by the BM25 stems), the share the answer repeats in the same form (I11). |
 | Cost and speed | Tokens in/out, latency, USD per 100 questions. |
 
 ### Judge

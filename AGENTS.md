@@ -79,6 +79,10 @@ Every prompt from the owner is saved to the prompt history, **in English first, 
 - **Tune on `dev`, conclude on `test`.** Do not pick parameters by looking at test results. Report 95% confidence
   intervals; a difference inside the interval is "no difference".
 - **Report cost next to quality**: tokens sent to the answer model, build time, latency, USD.
+- **Cloud budget rule (owner, 2026-12-21)**: use only cheap models at the level of DeepSeek V4.1 Flash
+  (`deepseek-flash`, `gemini-embedding`, `claude-haiku` as the judge); no Sonnet, GPT-6 or other expensive models.
+  The OpenRouter credit is small (about $7 left on 2026-12-21): estimate the cost of a run before it, prefer dev and
+  cached runs, and write the money spent in the iteration Result.
 - **Look at failures**, not only averages: every report lists the worst questions with what was retrieved.
 - A negative result (a reranker that does not help) is a result: record it.
 - Do not tune the golden set to the system. Fix a question only when it is wrong (bad quote, ambiguous wording), note
@@ -151,6 +155,7 @@ dotnet run --project src/DocSearch.Lab -- index bench -c evals/configs/exp-04/ba
 dotnet run --project src/DocSearch.Lab -- chunks inspect -c evals/configs/exp-02/paragraph-pack-512.json --chapter oz/en/c05
 dotnet run --project src/DocSearch.Lab -- search "question" -c evals/configs/baseline.json [-k 5]
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json [-s dev|test|all] [-l en] [-e EXP-02 --label x] [-b a] [--cold]
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-11/native.json --match chapter --book alice jungle-book [-l ru sv]  # translated editions
 dotnet run --project src/DocSearch.Lab -- eval diff <report.json>#<run> <report.json>#<run> [-m recall@B2000]
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30         # answers without retrieval
 dotnet run --project src/DocSearch.Lab -- ask "question" [-c evals/configs/baseline.json] [--set answer.profile=gemma-12b-qat] [--passages]  # cited answer
@@ -228,6 +233,13 @@ Pitfalls:
   provider OpenRouter picks and was billed 2–4× the configured price: estimate before a run. The scopes
   `oracle-chapter` and `book` need a golden question (`lab ask` refuses them); the faithfulness judge reads only the
   cited chapters.
+- Translated editions (I11): an index over `alice/ru` etc. can only be scored with `eval retrieval --match chapter`
+  (chunks never overlap the English evidence; chapters mapped by `evals/datasets/chapter-map.json`, which
+  `lab` checks against the corpus: update it when `build.py` changes the chapters of a translation). Chapter level puts
+  every variant near 1.00, so compare translated indexes by `eval answers`; their citation metrics are 0 by construction.
+  `retrieval.editionLanguages: question` needs the question's language: `lab search` detects it from the text.
+- BM25 analyzes each chunk with the analyzer of its edition's language (English Porter, Russian and Swedish Snowball,
+  own code in `Core/Text`); a query is analyzed once per language of the index.
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
 

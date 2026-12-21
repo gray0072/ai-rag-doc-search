@@ -33,7 +33,7 @@ public static class Ranking
     }
 
     /// <summary>
-    /// Sets the score of every chunk outside the query's books (<see cref="SearchQuery.Books"/>) to negative infinity, so
+    /// Sets the score of every chunk outside the query's books or edition languages (<see cref="SearchQuery.Includes"/>) to negative infinity, so
     /// that <see cref="Rank"/> skips it: a filter applied before the top k is taken, not after.
     /// </summary>
     public static void Exclude(IReadOnlyList<Chunk> chunks, float[] scores, SearchQuery query)
@@ -41,7 +41,7 @@ public static class Ranking
         ArgumentNullException.ThrowIfNull(chunks);
         ArgumentNullException.ThrowIfNull(scores);
         ArgumentNullException.ThrowIfNull(query);
-        if (query.Books is null)
+        if (query.Books is null && query.Editions is null)
         {
             return;
         }

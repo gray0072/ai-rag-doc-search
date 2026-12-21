@@ -34,12 +34,13 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 | `index.embedding` | — | Embedding profile (`AI:EmbeddingProfiles`); needed by `dense` |
 | `index.dimensions` | profile's | Keep the first n dimensions (Matryoshka truncation; the index renormalizes). Only for profiles with `Matryoshka: true` |
 | `index.prefixes` | `true` | Add the profile's query and document prefixes; `false` embeds the bare texts (EXP-04) |
-| `retrieval.mode` | — | `dense` (cosine over embeddings), `bm25` (keywords, English Porter stemmer), `hybrid` (dense + BM25, fused), `random` (floor), `oracle` (the chunks that hold the evidence: ceiling and harness check) |
+| `retrieval.mode` | — | `dense` (cosine over embeddings), `bm25` (keywords; English Porter, Russian and Swedish Snowball stemmers, one index per edition language), `hybrid` (dense + BM25, fused), `random` (floor), `oracle` (the chunks that hold the evidence: ceiling and harness check) |
 | `retrieval.k` | 10 | Chunks passed on (to the answer model, from I08) |
 | `retrieval.depth` | 100 | Chunks a search returns; the metrics use them all (recall@B4000 of chunks under 50 tokens needs more than 50) |
 | `retrieval.bm25` | `{ "k1": 1.2, "b": 0.75 }` | BM25 parameters |
 | `retrieval.fusion` | `{ "method": "rrf", "k": 60, "denseWeight": 0.5, "candidates": 50 }` | Only `hybrid`: `rrf` (Σ w / (k + rank)) or `weighted` (min-max normalized scores); `denseWeight` is the dense share (0.5 = plain RRF); `candidates` per list |
-| `retrieval.query` | absent (the question) | Query transformation (I09): `{ "method": "rewrite" \| "multi-query" \| "hyde" \| "step-back", "profile": "<chat profile>", "prompt": "query-<method>.v1", "count": 3, "original": false, "fusionK": 60 }`. The texts the model writes (in English) are searched one by one and fused with RRF; `original: true` (default for `multi-query` and `step-back`) searches the question too; `count` only for `multi-query` (prompt `query-multi.v1`). The book router and the reranker read the question as asked |
+| `retrieval.query` | absent (the question) | Query transformation (I09): `{ "method": "rewrite" \| "multi-query" \| "hyde" \| "step-back" \| "translate-to-en", "profile": "<chat profile>", "prompt": "query-<method>.v1", "count": 3, "original": false, "fusionK": 60 }`. The texts the model writes (in English) are searched one by one and fused with RRF; `original: true` (default for `multi-query` and `step-back`) searches the question too; `count` only for `multi-query` (prompt `query-multi.v1`). The book router and the reranker read the question as asked |
+| `retrieval.editionLanguages` | `any` | Which editions a question searches when `editions` holds translations (I11): `any`, `question` (the editions in the question's language) or `question+en` (those and the English originals, one ranking) |
 | `retrieval.books` | absent (all books) | Book filter: `{ "filter": "oracle" }` (the evidence's book: upper bound), `{ "filter": "vote", "votes": 5, "share": 0.6 }` (the book of the top hits), `{ "filter": "router", "profile": "<chat profile>", "prompt": "book-router.v1" }` (an LLM names the book or `all`) |
 | `retrieval.rerank` | absent (none) | `{ "method": "cross-encoder", "profile": "<AI:RerankProfiles>", "depth": 20 }` or `{ "method": "llm", "profile": "<chat profile>", "depth": 20, "prompt": "rerank-listwise.v1" }`; the first `depth` candidates are reordered, the rest follow |
 | `retrieval.seed` | 1 | Seed of `random` |
@@ -72,6 +73,7 @@ dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/baseli
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/baseline.json --set 'index.chunking={"strategy":"sentence-window","window":1}'
 dotnet run --project src/DocSearch.Lab -- eval diff evals/reports/<a>.json#dense evals/reports/<b>.json#hybrid [-m recall@B2000]
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30       # answers without retrieval, a sheet to grade
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-11/native.json --match chapter --book alice jungle-book   # translations: chapter-level matching
 ```
 
 Answers (I08, [spec 06](../docs/spec/06-answering.md), [07 §5](../docs/spec/07-evaluation.md#5-answer-metrics)):
@@ -107,6 +109,12 @@ dotnet run --project src/DocSearch.Lab -- eval judge-agreement [--labels evals/d
 - `eval retrieval --cold` skips the cache read for query-time model calls (query embeddings, book router, reranker)
   after a warm-up of three queries, so the "Latency per stage" table shows real calls; the index still comes from the
   cache. Without it, cached stages show cache reads. Local rerankers run in llama.cpp's server (see AGENTS.md).
+- `eval retrieval --match chapter` (I11) counts a chunk when it lies in the evidence chapter, translations mapped by
+  [datasets/chapter-map.json](datasets/chapter-map.json): the only way to score an index over translated editions,
+  whose paragraphs are not aligned with the English evidence. It applies to every run of the report. `--book alice
+  jungle-book` (also in `eval answers`) keeps the questions of the books that have translations.
+- `eval answers` also reports `names` (I11): of the glossary names ([datasets/glossary.json](datasets/glossary.json))
+  that a question uses, the share the answer repeats in the same form.
 - `eval retrieval` runs each configuration over the questions of a split (`-s dev`, the default; `test`; `all`) in the
   languages of `-l` (default en ru sv) and prints the main table. With `-e EXP-NN` it writes the report to
   `evals/reports/`; `--label` names it, `-b` picks the baseline run (default: the first).

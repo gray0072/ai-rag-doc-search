@@ -28,3 +28,4 @@ version; old versions stay, so a report can be reproduced with the prompt it use
 | `query-multi` | `retrieval.query.method: multi-query` (I09, EXP-09): `{{count}}` different English search queries that together cover the question | v1 |
 | `query-hyde` | `retrieval.query.method: hyde` (I09, EXP-09): a hypothetical passage of the book that answers the question (HyDE) | v1 |
 | `query-step-back` | `retrieval.query.method: step-back` (I09, EXP-09): a more general question about the episode the question depends on | v1 |
+| `query-translate-to-en` | `retrieval.query.method: translate-to-en` (I11, EXP-11): a faithful English translation of a ru or sv question, names as the English book has them; an English question is not sent | v1 |

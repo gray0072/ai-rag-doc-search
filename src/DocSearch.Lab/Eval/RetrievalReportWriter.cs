@@ -51,6 +51,14 @@ public static class RetrievalReportWriter
         md.AppendLine(Invariant($"| Dataset | golden set {report.Dataset.Version}, file hash `{report.Dataset.Hash}` |"));
         md.AppendLine(Invariant($"| Split | `{report.Split}`: {report.Dataset.Questions} questions, {report.Dataset.Answerable} answerable (scored), {report.Dataset.Queries} queries in {string.Join(", ", report.Languages)} |"));
         md.AppendLine(Invariant($"| Tokens | `{report.Tokenizer}` (chunk sizes, budgets, tokens@k) |"));
+        if (report.Books is { } onlyBooks)
+        {
+            md.AppendLine(Invariant($"| Books | questions of {string.Join(", ", onlyBooks)} only |"));
+        }
+
+        md.AppendLine(report.Match == EvidenceMatching.Chapter
+            ? "| Matching | **chapter level**: a chunk covers a quote when it lies in the quote's chapter (translations mapped by `evals/datasets/chapter-map.json`); density counts only characters of the English evidence |"
+            : "| Matching | span: a chunk covers a quote when it holds at least half of its characters |");
         md.AppendLine(Invariant($"| Baseline | `{report.Baseline}` |"));
         md.AppendLine(Invariant($"| Statistics | mean over questions (a question's languages averaged first), 95% bootstrap CI, {Bootstrap.Resamples} resamples |"));
         md.AppendLine(report.ColdQueries

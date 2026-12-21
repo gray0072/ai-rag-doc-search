@@ -25,6 +25,7 @@ public static class AnswerReportWriter
         AnswerMetrics.RefusedUnanswerable,
         AnswerMetrics.RefusedAnswerable,
         AnswerMetrics.Language,
+        AnswerMetrics.Names,
         AnswerMetrics.ContextRecall,
     ];
 
@@ -56,7 +57,7 @@ public static class AnswerReportWriter
         md.AppendLine(Invariant($"| Date | {report.Date} |"));
         md.AppendLine(Invariant($"| Commit | `{report.Commit}` |"));
         md.AppendLine(Invariant($"| Dataset | golden set {report.Dataset.Version}, file hash `{report.Dataset.Hash}` |"));
-        md.AppendLine(Invariant($"| Split | `{report.Split}`: {report.Dataset.Questions} questions ({report.Dataset.Answerable} answerable, {report.Dataset.Questions - report.Dataset.Answerable} unanswerable), {report.Dataset.Queries} queries in {string.Join(", ", report.Languages)}{(report.Types is null ? "" : $"; types {string.Join(", ", report.Types)}")} |"));
+        md.AppendLine(Invariant($"| Split | `{report.Split}`: {report.Dataset.Questions} questions ({report.Dataset.Answerable} answerable, {report.Dataset.Questions - report.Dataset.Answerable} unanswerable), {report.Dataset.Queries} queries in {string.Join(", ", report.Languages)}{(report.Types is null ? "" : $"; types {string.Join(", ", report.Types)}")}{(report.Books is null ? "" : $"; books {string.Join(", ", report.Books)}")} |"));
         md.AppendLine(report.Judge is { } j
             ? Invariant($"| Judge | {j.Profile} (`{j.Model}`), prompts `{j.Prompts}`, temperature 0 |")
             : "| Judge | none (`--no-judge`): correctness, faithfulness and judged citation support are missing |");
@@ -167,14 +168,14 @@ public static class AnswerReportWriter
 
         md.AppendLine("## Per language");
         md.AppendLine();
-        md.AppendLine("| Run | " + string.Join(" | ", report.Languages.SelectMany(l => new[] { $"{l} correctness", $"{l} faithfulness", $"{l} language" })) + " |");
-        md.AppendLine("|---|" + string.Concat(Enumerable.Repeat("---|", 3 * report.Languages.Count)));
+        md.AppendLine("| Run | " + string.Join(" | ", report.Languages.SelectMany(l => new[] { $"{l} correctness", $"{l} faithfulness", $"{l} language", $"{l} names" })) + " |");
+        md.AppendLine("|---|" + string.Concat(Enumerable.Repeat("---|", 4 * report.Languages.Count)));
         foreach (var run in report.Runs)
         {
             md.AppendLine(Invariant($"| `{run.Name}` | ") + string.Join(" | ", report.Languages.SelectMany(l =>
             {
                 var q = run.Queries.Where(o => o.Language == l).ToList();
-                return new[] { AnswerMetrics.Correctness, AnswerMetrics.Faithfulness, AnswerMetrics.Language }.Select(m => Point(AnswerOutcomes.Estimate(q, m)));
+                return new[] { AnswerMetrics.Correctness, AnswerMetrics.Faithfulness, AnswerMetrics.Language, AnswerMetrics.Names }.Select(m => Point(AnswerOutcomes.Estimate(q, m)));
             })) + " |");
         }
 
