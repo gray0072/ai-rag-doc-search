@@ -1,0 +1,18 @@
+{
+  // EXP-10: the best RAG pipeline (the baseline: Gemini embedding, DeepSeek listwise rerank of the top 20, k = 10,
+  // DeepSeek V4.1 Flash answers from 2000 tokens in rank order), pinned so that later baseline changes do not move it.
+  "base": "../baseline.json",
+  "name": "rag",
+  "index": {
+    "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 1 },
+    "headers": "none",
+    "embedding": "gemini-embedding"
+  },
+  "retrieval": {
+    "mode": "dense",
+    "k": 10,
+    "depth": 100,
+    "rerank": { "method": "llm", "profile": "deepseek-flash", "depth": 20, "prompt": "rerank-listwise.v1" }
+  },
+  "answer": { "method": "rag", "profile": "deepseek-flash", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank", "neighbors": 0 }
+}

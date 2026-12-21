@@ -49,7 +49,16 @@ public sealed record AnswerOutcome
     /// <summary>Provider tokens of the answer call(s), retries included.</summary>
     public long InputTokens { get; init; }
 
+    /// <summary>The part of <see cref="InputTokens"/> the provider read from its prompt cache.</summary>
+    public long CachedInputTokens { get; init; }
+
     public long OutputTokens { get; init; }
+
+    /// <summary>
+    /// Long-context mode: where the evidence sits in the passage block, 0 start to 1 end (mean over the spans; "lost in
+    /// the middle"); null otherwise.
+    /// </summary>
+    public double? EvidenceDepth { get; init; }
 
     /// <summary>Attempts of the structured answer call (2: one retry).</summary>
     public int Attempts { get; init; } = 1;

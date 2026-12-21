@@ -83,7 +83,7 @@ public static class ContextAssembler
                 continue;
             }
 
-            var cost = tokens.CountTokens(Render(0, edition, chunk, segments));
+            var cost = tokens.CountTokens(RenderPassage(0, edition, chunk, segments));
             if (used + cost > budget)
             {
                 break;
@@ -102,7 +102,7 @@ public static class ContextAssembler
         var passages = selected
             .Select((s, n) =>
             {
-                var text = Render(n + 1, s.Edition, s.Chunk, s.Segments);
+                var text = RenderPassage(n + 1, s.Edition, s.Chunk, s.Segments);
                 return new Passage(n + 1, s.Chunk, s.Rank, s.Edition.Title, s.Edition.Chapters[s.Chunk.Chapter - 1].Title, s.Segments, text, tokens.CountTokens(text));
             })
             .ToList();
@@ -167,8 +167,12 @@ public static class ContextAssembler
 
     private static PassageSegment Whole(Paragraph p) => new(p.Id, p.Start, p.End, p.Text.Trim());
 
-    private static string Render(int number, Edition edition, Chunk chunk, IReadOnlyList<PassageSegment> segments)
+    /// <summary>A passage as the model sees it: <c>Passage n: book, chapter</c>, then one line per paragraph with its id.</summary>
+    public static string RenderPassage(int number, Edition edition, Chunk chunk, IReadOnlyList<PassageSegment> segments)
     {
+        ArgumentNullException.ThrowIfNull(edition);
+        ArgumentNullException.ThrowIfNull(chunk);
+        ArgumentNullException.ThrowIfNull(segments);
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Passage {number}: {edition.Title}, {edition.Chapters[chunk.Chapter - 1].Title}");
         foreach (var s in segments)

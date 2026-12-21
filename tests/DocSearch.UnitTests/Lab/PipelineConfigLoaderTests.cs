@@ -116,9 +116,10 @@ public sealed class PipelineConfigLoaderTests : IDisposable
 
             // The baseline reranks since I07; the configurations of earlier experiments pin "rerank": none. EXP-07
             // answers on the reranked baseline, except the runs that measure retrieval without it. EXP-08/09 rerank
-            // except their "-dense" runs.
+            // except their "-dense" runs. EXP-10 pins the reranked baseline in every run.
             var name = Path.GetFileName(file);
             var reranks = name == "baseline.json"
+                || InFolder(file, "exp-10")
                 || (InFolder(file, "exp-06") && name is not ("base.json" or "none.json"))
                 || (InFolder(file, "exp-07") && name is not ("deepseek-flash-no-rerank.json" or "deepseek-flash-oracle.json"))
                 || ((InFolder(file, "exp-08") || InFolder(file, "exp-09")) && !name.EndsWith("-dense.json", StringComparison.Ordinal));

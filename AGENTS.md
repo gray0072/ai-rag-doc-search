@@ -155,6 +155,7 @@ dotnet run --project src/DocSearch.Lab -- eval diff <report.json>#<run> <report.
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30         # answers without retrieval
 dotnet run --project src/DocSearch.Lab -- ask "question" [-c evals/configs/baseline.json] [--set answer.profile=gemma-12b-qat] [--passages]  # cited answer
 dotnet run --project src/DocSearch.Lab -- eval answers -c a.json [-c b.json] [-s dev] [-l en] [-t multi-hop] [-j deepseek-flash | --no-judge] [-p 4] [-e EXP-07 --label x]
+dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/exp-10/rag.json -c evals/configs/exp-10/book.json [-s test] [--cold]  # RAG vs whole book in context
 dotnet run --project src/DocSearch.Lab -- eval labels -r <answers.json>#<run> [-r ...] -n 40   # answers to label by hand
 dotnet run --project src/DocSearch.Lab -- eval judge-agreement -j claude-haiku [-j deepseek-flash] [-e EXP-07]  # judge vs hand labels
 ```
@@ -222,6 +223,11 @@ Pitfalls:
 - Provider-side prompt caching is counted: `(n cached)` in the cost tables, priced with
   `AI:Pricing:<model>:CachedInputPerMTokUsd`. OpenRouter spreads DeepSeek calls over providers, so only part of a
   repeated prefix hits the cache; put the long shared text first in the prompt.
+- Long-context answers (I10, `answer.method: long-context`, `answer.scope`) send up to 177k tokens per question. DeepSeek
+  on OpenRouter caches the repeated book prefix (99–100% hits in EXP-10), but an uncached call goes to whichever
+  provider OpenRouter picks and was billed 2–4× the configured price: estimate before a run. The scopes
+  `oracle-chapter` and `book` need a golden question (`lab ask` refuses them); the faithfulness judge reads only the
+  cited chapters.
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
 

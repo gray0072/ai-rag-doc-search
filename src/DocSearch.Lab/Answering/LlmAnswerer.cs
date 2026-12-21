@@ -51,6 +51,7 @@ public sealed class LlmAnswerer(IChatClient client, PromptTemplate prompt, strin
         return new AnswerResult(answer, [.. result.Problems.Select(p => $"answer: {p}")], result.Attempts, result.InputTokens, result.OutputTokens, elapsed)
         {
             Failed = !usable,
+            CachedInputTokens = Math.Min(result.InputTokens, result.CachedInputTokens),
         };
     }
 

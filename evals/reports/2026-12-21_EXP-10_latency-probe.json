@@ -1,0 +1,218 @@
+[
+ {
+  "context": "book (oz)",
+  "mode": "cached",
+  "ttft_ms": 597,
+  "total_ms": 948,
+  "input": 58020,
+  "cached": 57984,
+  "cost": 0.000382424
+ },
+ {
+  "context": "book (oz)",
+  "mode": "cached",
+  "ttft_ms": 1207,
+  "total_ms": 1592,
+  "input": 58023,
+  "cached": 57984,
+  "cost": 0.000395634
+ },
+ {
+  "context": "book (oz)",
+  "mode": "cached",
+  "ttft_ms": 645,
+  "total_ms": 1150,
+  "input": 58023,
+  "cached": 57984,
+  "cost": 0.000402134
+ },
+ {
+  "context": "book (oz)",
+  "mode": "cached",
+  "ttft_ms": 723,
+  "total_ms": 1461,
+  "input": 58021,
+  "cached": 57984,
+  "cost": 0.000444494
+ },
+ {
+  "context": "book (oz)",
+  "mode": "cached",
+  "ttft_ms": 884,
+  "total_ms": 1316,
+  "input": 58022,
+  "cached": 57984,
+  "cost": 0.000400564
+ },
+ {
+  "context": "book (oz)",
+  "mode": "cached",
+  "ttft_ms": 506,
+  "total_ms": 1067,
+  "input": 58023,
+  "cached": 57984,
+  "cost": 0.000412634
+ },
+ {
+  "context": "book (oz)",
+  "mode": "uncached",
+  "ttft_ms": 1710,
+  "total_ms": 2046,
+  "input": 58048,
+  "cached": 0,
+  "cost": 0.0058308
+ },
+ {
+  "context": "book (oz)",
+  "mode": "uncached",
+  "ttft_ms": 2183,
+  "total_ms": 2555,
+  "input": 58050,
+  "cached": 0,
+  "cost": 0.0041075
+ },
+ {
+  "context": "book (oz)",
+  "mode": "uncached",
+  "ttft_ms": 3388,
+  "total_ms": 4120,
+  "input": 58046,
+  "cached": 0,
+  "cost": 0.00438645
+ },
+ {
+  "context": "book (oz)",
+  "mode": "uncached",
+  "ttft_ms": 1208,
+  "total_ms": 1892,
+  "input": 58043,
+  "cached": 0,
+  "cost": 0.003930338
+ },
+ {
+  "context": "book (oz)",
+  "mode": "uncached",
+  "ttft_ms": 1349,
+  "total_ms": 1614,
+  "input": 58046,
+  "cached": 0,
+  "cost": 0.00702072
+ },
+ {
+  "context": "book (oz)",
+  "mode": "uncached",
+  "ttft_ms": 1754,
+  "total_ms": 2138,
+  "input": 58048,
+  "cached": 0,
+  "cost": 0.0029303
+ },
+ {
+  "context": "all",
+  "mode": "cached",
+  "ttft_ms": 609,
+  "total_ms": 1433,
+  "input": 177206,
+  "cached": 177152,
+  "cost": 0.001101192
+ },
+ {
+  "context": "all",
+  "mode": "cached",
+  "ttft_ms": 591,
+  "total_ms": 944,
+  "input": 177209,
+  "cached": 177152,
+  "cost": 0.001111902
+ },
+ {
+  "context": "all",
+  "mode": "cached",
+  "ttft_ms": 652,
+  "total_ms": 1094,
+  "input": 177209,
+  "cached": 177152,
+  "cost": 0.001121402
+ },
+ {
+  "context": "all",
+  "mode": "cached",
+  "ttft_ms": 604,
+  "total_ms": 1348,
+  "input": 177207,
+  "cached": 177152,
+  "cost": 0.001163762
+ },
+ {
+  "context": "all",
+  "mode": "cached",
+  "ttft_ms": 704,
+  "total_ms": 1256,
+  "input": 177208,
+  "cached": 177152,
+  "cost": 0.001127832
+ },
+ {
+  "context": "all",
+  "mode": "cached",
+  "ttft_ms": 666,
+  "total_ms": 1213,
+  "input": 177209,
+  "cached": 177152,
+  "cost": 0.001130902
+ },
+ {
+  "context": "all",
+  "mode": "uncached",
+  "ttft_ms": 10672,
+  "total_ms": 10996,
+  "input": 177233,
+  "cached": 0,
+  "cost": 0.02663855
+ },
+ {
+  "context": "all",
+  "mode": "uncached",
+  "ttft_ms": 3829,
+  "total_ms": 3986,
+  "input": 177230,
+  "cached": 0,
+  "cost": 0.053277
+ },
+ {
+  "context": "all",
+  "mode": "uncached",
+  "ttft_ms": 1579,
+  "total_ms": 2106,
+  "input": 177235,
+  "cached": 0,
+  "cost": 0.01599039
+ },
+ {
+  "context": "all",
+  "mode": "uncached",
+  "ttft_ms": 2690,
+  "total_ms": 3557,
+  "input": 177235,
+  "cached": 0,
+  "cost": 0.017426654
+ },
+ {
+  "context": "all",
+  "mode": "uncached",
+  "ttft_ms": 2865,
+  "total_ms": 3287,
+  "input": 177234,
+  "cached": 0,
+  "cost": 0.017397156
+ },
+ {
+  "context": "all",
+  "mode": "uncached",
+  "ttft_ms": 3539,
+  "total_ms": 4042,
+  "input": 177232,
+  "cached": 0,
+  "cost": 0.0241528056
+ }
+]

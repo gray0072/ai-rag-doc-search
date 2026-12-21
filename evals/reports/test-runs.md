@@ -15,3 +15,4 @@ Written by `lab eval retrieval` and `lab eval answers` for every run with `--spl
 | 2026-12-11 | `88d2470+dirty` | EXP-07 | test | `gemma-12b-qat`, `closed-book-gemma-12b-qat` |
 | 2026-12-15 | `04b3fe6+dirty` | EXP-08 | test | `none-dense`, `book-chapter-dense`, `llm-context-deepseek-dense`, `none`, `llm-context-deepseek` |
 | 2026-12-15 | `04b3fe6+dirty` | EXP-09 | test | `none`, `hyde+original`, `multi-query-5`, `none-dense`, `hyde+original-dense`, `multi-query-5-dense`, `rewrite-dense` |
+| 2026-12-21 | `31b2fd9+dirty` | EXP-10 | test | `rag`, `long-oracle-chapter`, `long-retrieved-chapter`, `long-book`, `long-all` |

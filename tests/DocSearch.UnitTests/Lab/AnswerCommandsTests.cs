@@ -118,6 +118,10 @@ public sealed class AnswerCommandsTests : IDisposable
     [InlineData("""{ "profile": "chat", "method": "closed-book", "contextBudget": 1000 }""", "'contextBudget', 'order' and 'neighbors' belong to the 'rag' answer method.")]
     [InlineData("""{ "profile": "chat", "contextBudget": 10 }""", "'contextBudget' must be ≥ 100 tokens.")]
     [InlineData("""{ "profile": "chat", "order": "random" }""", "Unknown passage order 'random'")]
+    [InlineData("""{ "profile": "chat", "method": "long-context" }""", "The 'long-context' answer method needs 'scope'")]
+    [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "shelf" }""", "Unknown long-context scope 'shelf'")]
+    [InlineData("""{ "profile": "chat", "scope": "book" }""", "'scope' belongs to the 'long-context' answer method.")]
+    [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "book", "contextBudget": 1000 }""", "belong to the 'rag' answer method.")]
     public void Invalid_answer_sections_are_refused(string answer, string message)
     {
         var path = WriteConfig("bad", answer);
@@ -147,6 +151,17 @@ public sealed class AnswerCommandsTests : IDisposable
         configs.Where(c => c.Answer!.Method == AnswerMethods.Rag && c.Retrieval.Mode == "dense" && c.Name != "deepseek-flash-no-rerank")
             .ShouldAllBe(c => c.Retrieval.Rerank != null && c.Retrieval.Rerank.Profile == "deepseek-flash" && c.Retrieval.Rerank.Depth == 20);
         configs.Where(c => c.Answer!.ContextBudget > 2000).ShouldAllBe(c => c.Retrieval.K >= 20);
+    }
+
+    [Fact]
+    public void Every_experiment_10_configuration_loads_with_the_rag_retrieval_pinned()
+    {
+        var folder = Path.Combine(RepositoryPaths.FindRoot(), "evals", "configs", "exp-10");
+        var configs = Directory.GetFiles(folder, "*.json").Select(f => PipelineConfigLoader.Load(f)).ToList();
+
+        configs.Select(c => c.Answer!.Scope ?? c.Answer.Method).Order(StringComparer.Ordinal).ShouldBe(["all", "book", "oracle-chapter", "rag", "retrieved-chapter"]);
+        configs.ShouldAllBe(c => c.Answer!.Profile == "deepseek-flash" && c.Answer.Prompt == "answer.v1" && c.Index.Embedding == "gemini-embedding" && c.Retrieval.Rerank!.Depth == 20);
+        configs.Where(c => c.Answer!.Method == AnswerMethods.LongContext).ShouldAllBe(c => c.Answer!.ContextBudget == null && c.Answer.Order == null);
     }
 
     [Fact]
@@ -224,6 +239,50 @@ public sealed class AnswerCommandsTests : IDisposable
         agreement.ShouldContain("| judge | `fake-chat` |");
         agreement.ShouldContain("- correctness oz-00");
         Directory.GetFiles(_folder.Path, "*_EXP-00_judge-agreement.md").ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Long_context_runs_read_chapters_or_books_and_the_judge_reads_the_cited_chapters()
+    {
+        var golden = await WriteGoldenSetAsync();
+        string[] scopes = [LongContextScopes.OracleChapter, LongContextScopes.RetrievedChapter, LongContextScopes.Book, LongContextScopes.All];
+        var configs = scopes.SelectMany(scope => new[] { "-c", WriteConfig(scope, $$"""{ "method": "long-context", "scope": "{{scope}}", "profile": "chat" }""") }).ToList();
+        _fake.ChatAnswer = UniversalAnswer;
+        _fake.CachedPromptTokens = 30;
+
+        var code = await RunAsync(["eval", "answers", .. configs, "--file", golden, "--reports", _folder.Path, "-s", "test", "-j", "judge", "-e", "EXP-00", "--label", "long"]);
+
+        code.ShouldBe(0, _error.ToString());
+        var stem = Directory.GetFiles(_folder.Path, "*_EXP-00_long.json").ShouldHaveSingleItem()[..^".json".Length];
+        var report = await AnswerReport.LoadAsync(stem + ".json", TestContext.Current.CancellationToken);
+        var oracle = report.GetRun(LongContextScopes.OracleChapter);
+        oracle.Queries.Where(q => q.Answerable).ShouldAllBe(q => q.Passages.Count == 1 && q.Passages[0] == "oz/en/c17" && q.EvidenceDepth == null && q.Metrics[AnswerMetrics.ContextRecall] == 1);
+        oracle.Queries.Single(q => q.Query == "oz-003/en").Passages.ShouldHaveSingleItem(); // no evidence: the chapter of the top hit
+        oracle.Queries.Single(q => q.Query == "oz-003/en").TimingsMs.ShouldContainKey("search");
+        report.GetRun(LongContextScopes.RetrievedChapter).Queries.Where(q => q.Language == "en").ShouldAllBe(q => q.Passages.Count == 1 && q.TimingsMs.ContainsKey("search"));
+        var book = report.GetRun(LongContextScopes.Book);
+        book.Queries.ShouldAllBe(q => q.Passages.Count == 25 && q.ContextTokens > 40_000 && !q.TimingsMs.ContainsKey("search"));
+        book.Queries.Where(q => q.Answerable).ShouldAllBe(q => q.EvidenceDepth > 0.5 && q.EvidenceDepth < 0.8);
+        book.Queries.ShouldAllBe(q => q.CachedInputTokens == 30 && (q.Hallucinated == null || q.Hallucinated.Count == 0));
+        book.AnswerCachedInputTokens.ShouldBe(30 * book.Queries.Count);
+        book.AnswerUsdWithProviderCache.ShouldNotBeNull();
+        report.GetRun(LongContextScopes.All).Queries.ShouldAllBe(q => q.Passages.Count == 25);
+
+        var bodies = _fake.Requests.Select(r => r.Body).ToList();
+        bodies.ShouldContain(b => b.Contains("[oz/en/c01/p001]", StringComparison.Ordinal)); // the answer model reads the whole book
+        var faithfulness = bodies.Where(b => b.Contains("\"name\":\"claims\"", StringComparison.Ordinal)).ToList();
+        faithfulness.ShouldNotBeEmpty();
+        faithfulness.ShouldAllBe(b => !b.Contains("[oz/en/c01/p001]", StringComparison.Ordinal) && b.Contains("[oz/en/c17/p010]", StringComparison.Ordinal)); // the judge, only the cited chapter
+
+        var markdown = await File.ReadAllTextAsync(stem + ".md", TestContext.Current.CancellationToken);
+        markdown.ShouldContain("| `book` | long-context | chat (`fake-chat`) | `answer.v1` | scope `book` | — |");
+        markdown.ShouldContain("| `oracle-chapter` | long-context | chat (`fake-chat`) | `answer.v1` | scope `oracle-chapter` | bm25");
+        markdown.ShouldContain("## Evidence position in a long context");
+        markdown.ShouldContain("(75%)");
+
+        _output.GetStringBuilder().Clear();
+        (await RunAsync("ask", "Who?", "-c", WriteConfig("ask-book", """{ "method": "long-context", "scope": "book", "profile": "chat" }"""))).ShouldBe(2);
+        _error.ToString().ShouldContain("answers golden questions only");
     }
 
     private static async Task<AnswerContext> ContextAsync()

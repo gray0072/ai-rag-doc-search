@@ -1,0 +1,7 @@
+{
+  // EXP-10, long context: DeepSeek V4.1 Flash (1M context) answers with answer.v1 from the chapters that hold the evidence (from the golden set); a question without evidence gets the chapter of the top retrieved chunk.
+  // Paragraph ids stay in the text (spec 06 §5).
+  "base": "rag.json",
+  "name": "long-oracle-chapter",
+  "answer": { "method": "long-context", "scope": "oracle-chapter", "profile": "deepseek-flash", "prompt": "answer.v1" }
+}

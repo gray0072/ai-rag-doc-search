@@ -1,0 +1,7 @@
+{
+  // EXP-10, long context: DeepSeek V4.1 Flash (1M context) answers with answer.v1 from the whole book of the question (from the golden set).
+  // Paragraph ids stay in the text (spec 06 §5).
+  "base": "rag.json",
+  "name": "long-book",
+  "answer": { "method": "long-context", "scope": "book", "profile": "deepseek-flash", "prompt": "answer.v1" }
+}

@@ -43,7 +43,7 @@ run name gets the overrides appended. Unknown keys are errors. Spec: [02 §4](..
 | `retrieval.books` | absent (all books) | Book filter: `{ "filter": "oracle" }` (the evidence's book: upper bound), `{ "filter": "vote", "votes": 5, "share": 0.6 }` (the book of the top hits), `{ "filter": "router", "profile": "<chat profile>", "prompt": "book-router.v1" }` (an LLM names the book or `all`) |
 | `retrieval.rerank` | absent (none) | `{ "method": "cross-encoder", "profile": "<AI:RerankProfiles>", "depth": 20 }` or `{ "method": "llm", "profile": "<chat profile>", "depth": 20, "prompt": "rerank-listwise.v1" }`; the first `depth` candidates are reordered, the rest follow |
 | `retrieval.seed` | 1 | Seed of `random` |
-| `answer` | absent (retrieval only) | The answer stage (I08): `{ "method": "rag", "profile": "<chat profile>", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank" }` answers from the top `retrieval.k` chunks cut at `contextBudget` tokens (passages rendered with their paragraph ids, headers included; the first chunk that does not fit ends the list), `order` `rank` or `book`, `neighbors` (default 0, I09) adds that many whole paragraphs of the chapter before and after each passage (they count against the budget); `{ "method": "closed-book", "profile": "…", "prompt": "answer-closed-book.v1" }` answers from memory |
+| `answer` | absent (retrieval only) | The answer stage (I08): `{ "method": "rag", "profile": "<chat profile>", "prompt": "answer.v1", "contextBudget": 2000, "order": "rank" }` answers from the top `retrieval.k` chunks cut at `contextBudget` tokens (passages rendered with their paragraph ids, headers included; the first chunk that does not fit ends the list), `order` `rank` or `book`, `neighbors` (default 0, I09) adds that many whole paragraphs of the chapter before and after each passage (they count against the budget); `{ "method": "closed-book", "profile": "…", "prompt": "answer-closed-book.v1" }` answers from memory; `{ "method": "long-context", "scope": "book", "profile": "…", "prompt": "answer.v1" }` (I10) answers from whole chapters, one passage per chapter with every paragraph id: `scope` `oracle-chapter` (the chapters of the evidence; the top hit's chapter for a question without evidence), `retrieved-chapter` (the chapter of the top retrieved chunk), `book` (the question's book) or `all` (every edition of the configuration, always in the same order) |
 
 Chunking strategies ([spec 04](../docs/spec/04-chunking.md#2-strategies)); a parameter left out gets the default
 shown, a parameter of another strategy is an error, and a `chunking` object with another `strategy` replaces the one
@@ -91,6 +91,10 @@ dotnet run --project src/DocSearch.Lab -- eval judge-agreement [--labels evals/d
   correctness against the reference and for faithfulness against the passages. Answers and verdicts are cached, so a
   second run, or a run with another judge, makes no new answer calls. `-p` answers that many queries at a time (time a
   local model with `-p 1`); `--cold` skips the cache read of retrieval and answer calls.
+- Long-context runs (I10): the faithfulness judge reads the chapters the answer cites, not the whole book (a claim
+  from a chapter that is not cited is unsupported). The report adds the answer cost with the provider's prompt cache
+  as it was hit (`With provider cache`, the cached share of the input in brackets) next to the full-price cost, and a
+  table of correctness by where the evidence sits in the context (`EvidenceDepth`, start / middle / end).
 - `eval labels` draws answers (not refusals) from reports into a JSONL file, one per question, with the question, the
   reference, the passages and the answer; a person fills in `correctness` (0, 1, 2), `faithful` (true, false) and
   `labeler`. `eval judge-agreement` judges the labeled answers again and reports Cohen's kappa (correctness) and

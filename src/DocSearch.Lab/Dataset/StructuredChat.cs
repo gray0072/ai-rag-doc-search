@@ -13,6 +13,9 @@ public sealed record StructuredResult<T>(T? Value, IReadOnlyList<string> Problem
     public long InputTokens { get; init; }
 
     public long OutputTokens { get; init; }
+
+    /// <summary>The part of <see cref="InputTokens"/> the provider read from its prompt cache.</summary>
+    public long CachedInputTokens { get; init; }
 }
 
 /// <summary>
@@ -49,13 +52,14 @@ public static class StructuredChat
         T? last = null;
         IReadOnlyList<string> problems = [];
         var text = "";
-        long input = 0, output = 0;
+        long input = 0, output = 0, cached = 0;
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             var response = await client.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
             text = response.Text;
             input += response.Usage?.InputTokenCount ?? 0;
             output += response.Usage?.OutputTokenCount ?? 0;
+            cached += response.Usage?.CachedInputTokenCount ?? 0;
             var parsed = TryParse<T>(text, out var parseError);
             if (parsed is null)
             {
@@ -67,7 +71,7 @@ public static class StructuredChat
                 problems = validate(parsed);
                 if (problems.Count == 0)
                 {
-                    return new StructuredResult<T>(parsed, [], attempt, text) { InputTokens = input, OutputTokens = output };
+                    return new StructuredResult<T>(parsed, [], attempt, text) { InputTokens = input, OutputTokens = output, CachedInputTokens = cached };
                 }
             }
 
@@ -81,7 +85,7 @@ public static class StructuredChat
             }
         }
 
-        return new StructuredResult<T>(last, problems, MaxAttempts, text) { InputTokens = input, OutputTokens = output };
+        return new StructuredResult<T>(last, problems, MaxAttempts, text) { InputTokens = input, OutputTokens = output, CachedInputTokens = cached };
     }
 
     private static JsonSerializerOptions CreateOptions()

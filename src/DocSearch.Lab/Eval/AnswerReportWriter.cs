@@ -69,14 +69,18 @@ public static class AnswerReportWriter
 
         md.AppendLine("## Configurations");
         md.AppendLine();
-        md.AppendLine("| Run | Method | Answer model | Prompt | k / budget / order | Retrieval |");
+        md.AppendLine("| Run | Method | Answer model | Prompt | k / budget / order (rag), scope (long-context) | Retrieval |");
         md.AppendLine("|---|---|---|---|---|---|");
         foreach (var run in report.Runs)
         {
             var closed = run.Method == AnswerMethods.ClosedBook;
             var k = run.Config["retrieval"]?["k"]?.GetValue<int>();
+            var context = run.Method == AnswerMethods.LongContext
+                ? $"scope `{run.Scope}`"
+                : closed ? "—" : Invariant($"{k} / {run.Budget:N0} / {run.Order}{(run.Config["answer"]?["neighbors"]?.GetValue<int>() is > 0 and var n ? $" / ±{n} paragraphs" : "")}");
+            var retrieves = run.Method == AnswerMethods.Rag || (run.Method == AnswerMethods.LongContext && Core.Answering.LongContextScopes.UsesRetrieval(run.Scope ?? ""));
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {run.Method} | {run.AnswerProfile} (`{run.AnswerModel}`) | `{run.Prompt}` | {(closed ? "—" : Invariant($"{k} / {run.Budget:N0} / {run.Order}{(run.Config["answer"]?["neighbors"]?.GetValue<int>() is > 0 and var n ? $" / ±{n} paragraphs" : "")}"))} | {(closed ? "—" : Retrieval(run))} |"));
+                $"| `{run.Name}` | {run.Method} | {run.AnswerProfile} (`{run.AnswerModel}`) | `{run.Prompt}` | {context} | {(retrieves ? Retrieval(run) : "—")} |"));
         }
 
         md.AppendLine();
@@ -113,8 +117,8 @@ public static class AnswerReportWriter
 
         md.AppendLine("## Checks, cost and latency");
         md.AppendLine();
-        md.AppendLine("| Run | Fallbacks (invalid output) | Retries | Hallucinated ids | Uncited answers | Misquotes | Passages / tokens per query | Answer tokens in / out per query | Answer latency (median / p95) | End to end without judge (median / p95) | Answer USD per 100 queries |");
-        md.AppendLine("|---|---:|---:|---:|---:|---:|---|---|---|---|---:|");
+        md.AppendLine("| Run | Fallbacks (invalid output) | Retries | Hallucinated ids | Uncited answers | Misquotes | Passages / tokens per query | Answer tokens in / out per query | Answer latency (median / p95) | End to end without judge (median / p95) | Answer USD per 100 queries | With provider cache (input cached) |");
+        md.AppendLine("|---|---:|---:|---:|---:|---:|---|---|---|---|---:|---:|");
         foreach (var run in report.Runs)
         {
             var q = run.Queries;
@@ -122,11 +126,11 @@ public static class AnswerReportWriter
             var answer = Latency(q, o => o.TimingsMs.GetValueOrDefault("answer"));
             var total = Latency(q, o => o.TimingsMs.Where(t => t.Key != "judge").Sum(t => t.Value));
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {q.Count(o => o.Problems?.Any(p => p.StartsWith("answer:", StringComparison.Ordinal)) == true && o.Answer == Answering.LlmAnswerer.FallbackAnswer)} | {q.Count(o => o.Attempts > 1)} | {q.Sum(o => o.Hallucinated?.Count ?? 0)} | {q.Count(o => o.Metrics.GetValueOrDefault(AnswerMetrics.Uncited) > 0)} | {q.Sum(o => o.Misquotes?.Count ?? 0)} | {q.Average(o => o.Passages.Count):0.0} / {q.Average(o => o.ContextTokens):N0} | {run.AnswerInputTokens / n:N0} / {run.AnswerOutputTokens / n:N0} | {Ms(answer)} | {Ms(total)} | {(run.AnswerUsd is { } usd ? (usd * 100 / n).ToString("0.0000", CultureInfo.InvariantCulture) : "local")} |"));
+                $"| `{run.Name}` | {q.Count(o => o.Problems?.Any(p => p.StartsWith("answer:", StringComparison.Ordinal)) == true && o.Answer == Answering.LlmAnswerer.FallbackAnswer)} | {q.Count(o => o.Attempts > 1)} | {q.Sum(o => o.Hallucinated?.Count ?? 0)} | {q.Count(o => o.Metrics.GetValueOrDefault(AnswerMetrics.Uncited) > 0)} | {q.Sum(o => o.Misquotes?.Count ?? 0)} | {q.Average(o => o.Passages.Count):0.0} / {q.Average(o => o.ContextTokens):N0} | {run.AnswerInputTokens / n:N0} / {run.AnswerOutputTokens / n:N0} | {Ms(answer)} | {Ms(total)} | {(run.AnswerUsd is { } usd ? (usd * 100 / n).ToString("0.0000", CultureInfo.InvariantCulture) : "local")} | {(run.AnswerUsdWithProviderCache is { } cached ? Invariant($"{cached * 100 / n:0.0000} ({100.0 * run.AnswerCachedInputTokens / Math.Max(1, run.AnswerInputTokens):0}%)") : "—")} |"));
         }
 
         md.AppendLine();
-        md.AppendLine("Fallbacks: answers that stayed invalid after one retry and became the \"could not answer\" refusal. Hallucinated ids: cited ids that were not in the passages (removed before scoring). Uncited: an answer (not a refusal) with no valid citation. Misquotes: quotes of four or more words in English answers that are not in the cited paragraphs. USD at the configured price per token, cache hits included (what the configuration costs).");
+        md.AppendLine("Fallbacks: answers that stayed invalid after one retry and became the \"could not answer\" refusal. Hallucinated ids: cited ids that were not in the passages (removed before scoring). Uncited: an answer (not a refusal) with no valid citation. Misquotes: quotes of four or more words in English answers that are not in the cited paragraphs. USD at the configured price per token, cache hits included (what the configuration costs), every input token at the full price; \"with provider cache\": input tokens the provider read from its prompt cache when the answers were made, at the cached price (the share in brackets).");
         md.AppendLine();
         md.AppendLine("### Usage of the runs as they happened");
         md.AppendLine();
@@ -189,6 +193,7 @@ public static class AnswerReportWriter
         }
 
         md.AppendLine();
+        WriteDepth(md, report);
         md.AppendLine("## Failures");
         md.AppendLine();
         WriteWorst(md, baseline, byId);
@@ -233,6 +238,34 @@ public static class AnswerReportWriter
         }
 
         return md.ToString();
+    }
+
+    /// <summary>"Lost in the middle": correctness by where the evidence sits in a long context (runs that record it).</summary>
+    private static void WriteDepth(StringBuilder md, AnswerReport report)
+    {
+        var runs = report.Runs.Where(r => r.Queries.Any(q => q.EvidenceDepth is not null)).ToList();
+        if (runs.Count == 0)
+        {
+            return;
+        }
+
+        (string Name, double Low, double High)[] bands = [("start (0–⅓)", 0, 1 / 3.0), ("middle (⅓–⅔)", 1 / 3.0, 2 / 3.0), ("end (⅔–1)", 2 / 3.0, 1.01)];
+        md.AppendLine("## Evidence position in a long context");
+        md.AppendLine();
+        md.AppendLine("Correctness of answerable queries by where their evidence sits in the passage block (0 start, 1 end; mean over the evidence spans), queries in brackets: the \"lost in the middle\" check.");
+        md.AppendLine();
+        md.AppendLine("| Run | " + string.Join(" | ", bands.Select(b => b.Name)) + " |");
+        md.AppendLine("|---|" + string.Concat(bands.Select(_ => "---:|")));
+        foreach (var run in runs)
+        {
+            md.AppendLine(Invariant($"| `{run.Name}` | ") + string.Join(" | ", bands.Select(b =>
+            {
+                var q = run.Queries.Where(o => o.EvidenceDepth is { } d && d >= b.Low && d < b.High && o.Metrics.ContainsKey(AnswerMetrics.Correctness)).ToList();
+                return q.Count == 0 ? "—" : Invariant($"{q.Average(o => o.Metrics[AnswerMetrics.Correctness]):0.00} ({q.Count})");
+            })) + " |");
+        }
+
+        md.AppendLine();
     }
 
     private static void WriteWorst(StringBuilder md, AnswerRun run, Dictionary<string, GoldenQuestion> byId)

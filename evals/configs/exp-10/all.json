@@ -1,0 +1,7 @@
+{
+  // EXP-10, long context: DeepSeek V4.1 Flash (1M context) answers with answer.v1 from all three English books, always in the same order (one shared prefix for the provider's prompt cache).
+  // Paragraph ids stay in the text (spec 06 §5).
+  "base": "rag.json",
+  "name": "long-all",
+  "answer": { "method": "long-context", "scope": "all", "profile": "deepseek-flash", "prompt": "answer.v1" }
+}

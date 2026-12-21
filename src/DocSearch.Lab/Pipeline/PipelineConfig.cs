@@ -528,11 +528,12 @@ public static class RerankMethods
 
 /// <summary>
 /// The answer stage (spec 06, EXP-07): <c>rag</c> answers from the top <c>retrieval.k</c> chunks cut at
-/// <see cref="ContextBudget"/> tokens; <c>closed-book</c> answers from the model's memory (the baseline of spec 06 §3).
+/// <see cref="ContextBudget"/> tokens; <c>closed-book</c> answers from the model's memory (the baseline of spec 06 §3);
+/// <c>long-context</c> answers from whole chapters or books (<see cref="Scope"/>, spec 06 §5, EXP-10).
 /// </summary>
 public sealed record AnswerConfig
 {
-    /// <summary><c>rag</c> or <c>closed-book</c> (see <see cref="AnswerMethods"/>).</summary>
+    /// <summary><c>rag</c>, <c>closed-book</c> or <c>long-context</c> (see <see cref="AnswerMethods"/>).</summary>
     public string Method { get; init; } = AnswerMethods.Rag;
 
     /// <summary>Chat profile of the answer model.</summary>
@@ -556,21 +557,32 @@ public sealed record AnswerConfig
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Neighbors { get; init; }
+
+    /// <summary>
+    /// What a <c>long-context</c> answer reads: <c>oracle-chapter</c>, <c>retrieved-chapter</c>, <c>book</c> or <c>all</c>
+    /// (see <see cref="Core.Answering.LongContextScopes"/>); required for that method.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Scope { get; init; }
 }
 
 public static class AnswerMethods
 {
     public const string Rag = "rag";
     public const string ClosedBook = "closed-book";
+    public const string LongContext = "long-context";
 
-    public static IReadOnlyList<string> All { get; } = [Rag, ClosedBook];
+    public static IReadOnlyList<string> All { get; } = [Rag, ClosedBook, LongContext];
 
     public static AnswerConfig WithDefaults(AnswerConfig c)
     {
         ArgumentNullException.ThrowIfNull(c);
-        return c.Method == Rag
-            ? c with { Prompt = c.Prompt ?? "answer.v1", ContextBudget = c.ContextBudget ?? 2000, Order = c.Order ?? Core.Answering.PassageOrders.Rank, Neighbors = c.Neighbors ?? 0 }
-            : c with { Prompt = c.Prompt ?? "answer-closed-book.v1" };
+        return c.Method switch
+        {
+            Rag => c with { Prompt = c.Prompt ?? "answer.v1", ContextBudget = c.ContextBudget ?? 2000, Order = c.Order ?? Core.Answering.PassageOrders.Rank, Neighbors = c.Neighbors ?? 0 },
+            LongContext => c with { Prompt = c.Prompt ?? "answer.v1" },
+            _ => c with { Prompt = c.Prompt ?? "answer-closed-book.v1" },
+        };
     }
 
     public static IReadOnlyList<string> Validate(AnswerConfig c)
@@ -587,9 +599,21 @@ public static class AnswerMethods
             errors.Add("The answer needs 'profile' (a chat profile).");
         }
 
-        if (c.Method == ClosedBook && (c.ContextBudget is not null || c.Order is not null || c.Neighbors is not null))
+        if (c.Method != Rag && (c.ContextBudget is not null || c.Order is not null || c.Neighbors is not null))
         {
             errors.Add("'contextBudget', 'order' and 'neighbors' belong to the 'rag' answer method.");
+        }
+
+        if (c.Method == LongContext && c.Scope is null)
+        {
+            errors.Add($"The 'long-context' answer method needs 'scope': {string.Join(", ", Core.Answering.LongContextScopes.Values)}.");
+        }
+
+        if (c.Scope is { } scope && (c.Method != LongContext || !Core.Answering.LongContextScopes.Values.Contains(scope)))
+        {
+            errors.Add(c.Method != LongContext
+                ? "'scope' belongs to the 'long-context' answer method."
+                : $"Unknown long-context scope '{scope}'; scopes: {string.Join(", ", Core.Answering.LongContextScopes.Values)}.");
         }
 
         if (c.Neighbors is < 0 or > 10)

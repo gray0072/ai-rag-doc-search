@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DocSearch.AI.Providers;
+using DocSearch.Core.Answering;
 using DocSearch.Core.Evaluation;
 using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
@@ -40,6 +41,11 @@ public static partial class AnswerCommands
             if (pipeline.Retrieval.Mode == RetrievalModes.Oracle || pipeline.Retrieval.Books?.Filter == BookFilters.Oracle)
             {
                 throw new ArgumentException("The oracle retrieval mode and book filter answer golden questions only; use lab eval answers.");
+            }
+
+            if (pipeline.Answer is { Method: AnswerMethods.LongContext, Scope: LongContextScopes.OracleChapter or LongContextScopes.Book })
+            {
+                throw new ArgumentException($"The long-context scope '{pipeline.Answer.Scope}' answers golden questions only (it needs the question's book or evidence); use scope 'all' or 'retrieved-chapter', or lab eval answers.");
             }
 
             var corpus = await EvalCommands.LoadCorpusAsync(r.GetValue(books), ct).ConfigureAwait(false);
@@ -231,7 +237,7 @@ public static partial class AnswerCommands
                 var seconds = timeProvider.GetElapsedTime(started).TotalSeconds;
                 var profile = session.Providers.Options.GetChatProfile(pipeline.Answer!.Profile);
                 var pricing = session.Providers.Options.FindPricing(profile.Model);
-                long input = outcomes.Sum(o => o.InputTokens), outputTokens = outcomes.Sum(o => o.OutputTokens);
+                long input = outcomes.Sum(o => o.InputTokens), outputTokens = outcomes.Sum(o => o.OutputTokens), cachedInput = outcomes.Sum(o => o.CachedInputTokens);
                 runs.Add(new AnswerRun
                 {
                     Name = pipeline.Name,
@@ -243,6 +249,8 @@ public static partial class AnswerCommands
                     AnswerInputTokens = input,
                     AnswerOutputTokens = outputTokens,
                     AnswerUsd = pricing?.Estimate(input, outputTokens),
+                    AnswerCachedInputTokens = cachedInput,
+                    AnswerUsdWithProviderCache = pricing?.Estimate(input, outputTokens, cachedInput),
                     Usage = EvalCommands.Usage(session.Ledger.Entries.Skip(mark)),
                     Seconds = Math.Round(seconds, 1),
                     Queries = outcomes,

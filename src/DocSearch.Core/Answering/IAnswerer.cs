@@ -5,6 +5,9 @@ public sealed record AnswerResult(GroundedAnswer Answer, IReadOnlyList<string> P
 {
     /// <summary>The model gave no usable answer even after the retry: the answer is the fallback refusal.</summary>
     public bool Failed { get; init; }
+
+    /// <summary>The part of <see cref="InputTokens"/> the provider read from its prompt cache (a repeated prompt prefix).</summary>
+    public long CachedInputTokens { get; init; }
 }
 
 /// <summary>

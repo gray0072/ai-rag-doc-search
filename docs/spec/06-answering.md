@@ -95,10 +95,22 @@ order gave no gain on test or dev. Local: `gemma-12b-qat` (test correctness 0.90
 
 ## 5. Long-context mode (baseline for EXP-10)
 
-Instead of retrieved chunks, the prompt contains a whole chapter (oracle chapter, known from the evidence), a whole
-book, or all three books (~160k tokens). Paragraph ids are kept in the text so that citations work the same way.
-Local models on 8 GB VRAM cannot hold a whole book in context at useful speed; this mode targets cloud models with
-128k+ context, and the report gives cost per question with and without prompt caching.
+Instead of retrieved chunks, the prompt contains whole chapters, one passage per chapter (`answer.method:
+long-context`, `answer.scope`):
+
+| Scope | Context | Tokens (English corpus, ids included) |
+|---|---|---|
+| `oracle-chapter` | The chapters that hold the evidence (known from the golden set); a question without evidence gets the chapter of the top retrieved chunk | 2–9k |
+| `retrieved-chapter` | The chapter of the top retrieved chunk (small-to-big retrieval with whole chapters) | 2–9k |
+| `book` | The question's book (known from the golden set; a book router is right on 96–97% of queries, EXP-05) | 43k (*Alice*) – 77k (*The Jungle Book*) |
+| `all` | All books of the configuration, always in the same order | 177k |
+
+Paragraph ids are kept in the text so that citations work the same way, and the prompt is `answer.v1` as in RAG.
+The books come first in the user message and the question last, so a repeated book is a prompt prefix the provider
+can cache. Local models on 8 GB VRAM cannot hold a whole book in context at useful speed; this mode targets cloud
+models with 128k+ context, and the report gives cost per question at the full input price and with the provider's
+prompt cache as it was hit. The faithfulness judge reads the chapters the answer cites, not the whole book: a claim
+from a chapter that is not cited counts as unsupported, as an uncited claim does in RAG.
 
 ## 6. Agentic mode (EXP-12)
 

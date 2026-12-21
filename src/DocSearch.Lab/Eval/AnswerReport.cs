@@ -81,6 +81,12 @@ public sealed record AnswerRun
     /// <summary>USD of the answer calls of all queries at the configured price (cache hits included: the cost of the configuration); null for a local model.</summary>
     public decimal? AnswerUsd { get; init; }
 
+    /// <summary>The part of <see cref="AnswerInputTokens"/> the provider read from its prompt cache when the answers were made.</summary>
+    public long AnswerCachedInputTokens { get; init; }
+
+    /// <summary>USD of the answer calls with the provider's prompt cache as it was hit when the answers were made (cached input at its lower price).</summary>
+    public decimal? AnswerUsdWithProviderCache { get; init; }
+
     /// <summary>AI usage of the run as it happened (cache hits cost nothing): retrieval, answers, judge.</summary>
     public required IReadOnlyList<UsageLine> Usage { get; init; }
 
@@ -94,4 +100,6 @@ public sealed record AnswerRun
     public int? Budget => Config["answer"]?["contextBudget"]?.GetValue<int>();
 
     public string? Order => Config["answer"]?["order"]?.GetValue<string>();
+
+    public string? Scope => Config["answer"]?["scope"]?.GetValue<string>();
 }
