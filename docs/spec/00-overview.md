@@ -79,7 +79,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 - Answers with citations and refusal, through local (LM Studio) or cloud (OpenRouter) models.
 - An evaluation harness: golden set, retrieval metrics, answer metrics with an LLM judge, reports in `evals/reports/`.
 
-### Later (milestone M5, not planned in detail)
+### Next (milestone M5, planned in the [roadmap](../plan/roadmap.md): I14–I22)
 - An HTTP API, a chat UI with expandable citations, .NET Aspire, PostgreSQL + pgvector.
 - Access rights per document, incremental re-indexing of a changed document, document versions.
 - Observability, cost tracking, deployment.

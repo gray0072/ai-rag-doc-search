@@ -11,7 +11,7 @@ Swedish translations where free ones exist. A .NET 10 console lab (`DocSearch.La
 embeddings, answers questions with citations, and runs experiments against a golden set: which chunking, which embedding
 model, hybrid search, rerankers, contextual retrieval, RAG versus long context, cross-lingual retrieval. AI goes through
 Microsoft.Extensions.AI with OpenAI-compatible providers: LM Studio locally (default), OpenRouter in the cloud. A service
-(API, pgvector, UI) comes later (milestone M5). It is the sibling of
+(API, pgvector, UI) is milestone M5 (I14–I21, planned in the roadmap; I22 is the documentation showcase). It is the sibling of
 [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search) (FilmSearch, at `../ai-rag-film-search`), whose
 conventions and provider code it reuses. The owner's goal is to grow from full-stack developer to AI engineer, so
 **explain AI-specific decisions** briefly when you make them.

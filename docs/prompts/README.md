@@ -66,3 +66,4 @@ Rules:
 | [S12](sessions/2026-12-21_S12_cross-lingual.md) | 2026-12-21 | I11 | Cross-lingual retrieval |
 | [S13](sessions/2026-12-21_S13_agentic.md) | 2026-12-21 | I12 | Agentic multi-hop retrieval |
 | [S14](sessions/2026-12-21_S14_final.md) | 2026-12-21 | I13 | Final combination and write-up |
+| [S15](sessions/2026-12-21_S15_m5-plan.md) | 2026-12-21 | M5 | M5 plan: the service, first iteration |

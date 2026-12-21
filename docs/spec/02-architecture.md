@@ -135,7 +135,8 @@ Every call that reaches a provider is recorded in a usage ledger (tokens as the 
 
 When the research has picked a pipeline, it moves behind an HTTP API with PostgreSQL + pgvector and a chat UI, as in
 FilmSearch: Aspire for local orchestration, access rights per document, incremental re-indexing, observability. The
-lab stays as the experiment tool. This is deliberately not designed now.
+lab stays as the experiment tool. Planned in M5 ([roadmap](../plan/roadmap.md)); the design is written in
+[I14](../plan/iterations/I14-service-skeleton-search-api.md) (ADR-0008, spec 09).
 
 ---
 
