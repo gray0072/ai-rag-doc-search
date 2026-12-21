@@ -1,0 +1,24 @@
+{
+  // EXP-13: the recommended pipeline for question answering over the books (ADR-0007). Retrieval is the research
+  // baseline, the best of the 16-run factorial on dev and test: paragraph-pack 256 tokens + 1 paragraph of overlap,
+  // Gemini embedding, dense over all books, no enrichment, DeepSeek V4.1 Flash listwise rerank of the top 20, k = 10.
+  // Answers: the agent of EXP-12 (search and read tools over this retrieval, up to 6 rounds, DeepSeek V4.1 Flash,
+  // agent.v2): test correctness 0.95 vs 0.92 for single-shot RAG over all question types, at ~2.5x the cost
+  // (~$0.09 per 100 questions). Everything is pinned (no base), so baseline changes do not move it.
+  // Cheaper or simpler: baseline.json (single-shot RAG). Offline: see docs/research/summary.md.
+  "name": "recommended",
+  "description": "paragraph-pack 256 + 1 overlap, Gemini embedding, dense, DeepSeek listwise rerank of the top 20, k = 10; agent answers (DeepSeek V4.1 Flash, agent.v2, 6 rounds, 2000 new tokens per search).",
+  "editions": ["oz/en", "alice/en", "jungle-book/en"],
+  "index": {
+    "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 1 },
+    "headers": "none",
+    "embedding": "gemini-embedding"
+  },
+  "retrieval": {
+    "mode": "dense",
+    "k": 10,
+    "depth": 100,
+    "rerank": { "method": "llm", "profile": "deepseek-flash", "depth": 20, "prompt": "rerank-listwise.v1" }
+  },
+  "answer": { "method": "agent", "profile": "deepseek-flash", "prompt": "agent.v2", "contextBudget": 2000, "steps": 6 }
+}

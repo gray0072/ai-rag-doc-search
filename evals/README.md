@@ -8,7 +8,7 @@ evidence spans, configuration files, and reports with confidence intervals.
 | Folder | What |
 |---|---|
 | [datasets/](datasets/README.md) | The golden set (`golden.jsonl`, v1: 150 questions × en/ru/sv) and how it was made |
-| [configs/](configs/) | Pipeline configurations: [baseline.json](configs/baseline.json) and one folder per experiment (`exp-01/`, …) |
+| [configs/](configs/) | Pipeline configurations: [baseline.json](configs/baseline.json) (the research baseline, single-shot RAG), [recommended.json](configs/recommended.json) (the recommended pipeline of EXP-13: the baseline retrieval with agent answers) and one folder per experiment (`exp-01/`, …) |
 | [reports/](reports/) | Reports of runs, `YYYY-MM-DD_EXP-NN_<label>.md` (read this) and `.json` (every query, for `lab eval diff`); [test-runs.md](reports/test-runs.md) logs every run on the test split |
 
 ## Configurations
@@ -72,6 +72,7 @@ dotnet run --project src/DocSearch.Lab -- eval retrieval -c a.json -c b.json -s 
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/baseline.json --set index.chunking.size=256 -l en
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/baseline.json --set 'index.chunking={"strategy":"sentence-window","window":1}'
 dotnet run --project src/DocSearch.Lab -- eval diff evals/reports/<a>.json#dense evals/reports/<b>.json#hybrid [-m recall@B2000]
+python -I tools/eval/factorial.py evals/reports/<factorial>.json --levels pp256,gemini,none,rerank --names chunking,embedding,enrichment,reranker [-o <report>.md]  # 2^k main effects and interactions (EXP-13)
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30       # answers without retrieval, a sheet to grade
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-11/native.json --match chapter --book alice jungle-book   # translations: chapter-level matching
 ```

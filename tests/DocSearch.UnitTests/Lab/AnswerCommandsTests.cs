@@ -125,6 +125,7 @@ public sealed class AnswerCommandsTests : IDisposable
     [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "shelf" }""", "Unknown long-context scope 'shelf'")]
     [InlineData("""{ "profile": "chat", "scope": "book" }""", "'scope' belongs to the 'long-context' answer method.")]
     [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "book", "contextBudget": 1000 }""", "'contextBudget' belongs to the 'rag' and 'agent' answer methods.")]
+    [InlineData("""{ "profile": "chat", "method": "long-context", "scope": "routed-book" }""", "The long-context scope 'routed-book' needs a book router")]
     public void Invalid_answer_sections_are_refused(string answer, string message)
     {
         var path = WriteConfig("bad", answer);
@@ -286,6 +287,37 @@ public sealed class AnswerCommandsTests : IDisposable
         _output.GetStringBuilder().Clear();
         (await RunAsync("ask", "Who?", "-c", WriteConfig("ask-book", """{ "method": "long-context", "scope": "book", "profile": "chat" }"""))).ShouldBe(2);
         _error.ToString().ShouldContain("answers golden questions only");
+    }
+
+    [Fact]
+    public async Task The_routed_book_scope_reads_the_book_the_router_names_and_all_books_when_it_names_none()
+    {
+        var path = _folder.File("routed-config.json");
+        File.WriteAllText(path, """
+            {
+              "name": "routed",
+              "editions": ["oz/en", "alice/en"],
+              "index": { "chunking": { "strategy": "paragraph-pack", "maxTokens": 256, "overlapParagraphs": 1 } },
+              "retrieval": { "mode": "bm25", "k": 10, "books": { "filter": "router", "profile": "chat" } },
+              "answer": { "method": "long-context", "scope": "routed-book", "profile": "chat" }
+            }
+            """);
+
+        _fake.ChatAnswers.Enqueue("""{"book":"oz"}""");
+        _fake.ChatAnswers.Enqueue(UniversalAnswer);
+        (await RunAsync("ask", "What brains did the Wizard give?", "-c", path)).ShouldBe(0, _error.ToString());
+        var answer = _fake.Requests.Last().Body;
+        answer.ShouldContain("[oz/en/c01/p001]");
+        answer.ShouldNotContain("[alice/en/c01/p001]");
+        _fake.Requests.Count(r => r.Body.Contains("\"name\":\"book\"", StringComparison.Ordinal)).ShouldBe(1);
+
+        _fake.ChatAnswers.Enqueue("""{"book":"narnia"}""");
+        _fake.ChatAnswers.Enqueue("""{"book":"narnia"}""");
+        _fake.ChatAnswers.Enqueue(UniversalAnswer);
+        (await RunAsync("ask", "Who is Aslan?", "-c", path)).ShouldBe(0, _error.ToString());
+        var all = _fake.Requests.Last().Body;
+        all.ShouldContain("[oz/en/c01/p001]");
+        all.ShouldContain("[alice/en/c01/p001]");
     }
 
     private static async Task<AnswerContext> ContextAsync()

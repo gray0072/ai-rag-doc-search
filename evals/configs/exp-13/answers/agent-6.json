@@ -1,0 +1,6 @@
+{
+  // EXP-13 part B: the agent of EXP-12 (search and read tools, up to 6 rounds, the `rag` retrieval pipeline per search),
+  // now on every question type.
+  "base": "../../exp-12/agent-6.json",
+  "name": "agent-6"
+}

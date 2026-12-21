@@ -125,6 +125,10 @@ that changes a default updates the spec section it belongs to.
 - **Changes:** a small factorial of the top two options of chunking, embedding, reranker and enrichment, on `test`.
 - **Output:** the recommended configuration with its numbers and cost, and a short write-up of what transferred from
   this corpus to "documents at work" and what probably does not.
+- **Done in I13:** a 2⁴ retrieval factorial (chunking 256 / 128, Gemini / Qwen3-8B, chunk contexts or not, reranker or
+  not) on dev and test, and the answer methods RAG / agent / whole book with a book router on test. Result: the
+  baseline retrieval with agent answers ([ADR-0007](../adr/0007-recommended-pipeline.md)); write-up:
+  [research summary](../research/summary.md).
 
 ---
 

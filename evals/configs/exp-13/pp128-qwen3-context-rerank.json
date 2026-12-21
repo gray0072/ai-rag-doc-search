@@ -1,0 +1,34 @@
+// EXP-13 factorial (retrieval): chunking pp128, embedding qwen3, enrichment context, reranker rerank. Every factor pinned in full (no base), so later baseline changes do not move the run.
+{
+  "name": "pp128-qwen3-context-rerank",
+  "editions": [
+    "oz/en",
+    "alice/en",
+    "jungle-book/en"
+  ],
+  "index": {
+    "chunking": {
+      "strategy": "paragraph-pack",
+      "maxTokens": 128,
+      "overlapParagraphs": 0
+    },
+    "headers": "none",
+    "embedding": "qwen3-emb-8b",
+    "prefixes": false,
+    "context": {
+      "profile": "deepseek-flash",
+      "prompt": "chunk-context.v1"
+    }
+  },
+  "retrieval": {
+    "mode": "dense",
+    "k": 10,
+    "depth": 100,
+    "rerank": {
+      "method": "llm",
+      "profile": "deepseek-flash",
+      "depth": 20,
+      "prompt": "rerank-listwise.v1"
+    }
+  }
+}

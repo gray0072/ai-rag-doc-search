@@ -144,6 +144,10 @@ public static class PipelineConfigLoader
         if (config.Answer is { } answer)
         {
             errors.AddRange(AnswerMethods.Validate(answer));
+            if (answer.Scope is { } scope && Core.Answering.LongContextScopes.UsesRouter(scope) && config.Retrieval.Books?.Filter != BookFilters.Router)
+            {
+                errors.Add($"The long-context scope '{scope}' needs a book router: 'retrieval.books' with filter 'router'.");
+            }
         }
 
         if (config.Index.Dimensions is { } dimensions && (dimensions < 1 || string.IsNullOrWhiteSpace(config.Index.Embedding)))

@@ -1,0 +1,6 @@
+{
+  // EXP-13 part B: single-shot RAG, the baseline pipeline as pinned in EXP-10 (Gemini, DeepSeek listwise rerank of the
+  // top 20, k = 10, DeepSeek V4.1 Flash answers from 2000 tokens in rank order).
+  "base": "../../exp-10/rag.json",
+  "name": "rag"
+}

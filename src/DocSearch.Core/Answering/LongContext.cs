@@ -18,13 +18,22 @@ public static class LongContextScopes
     /// <summary>The whole book of the question (known from the golden set; a book router is right on 96–97% of queries, EXP-05).</summary>
     public const string Book = "book";
 
+    /// <summary>
+    /// The whole book an LLM book router names (EXP-13): <see cref="Book"/> without the golden set, so it also answers
+    /// a new question. A router that names no single book gives all books.
+    /// </summary>
+    public const string RoutedBook = "routed-book";
+
     /// <summary>All books of the configuration, always in the same order (one shared prompt prefix for the provider cache).</summary>
     public const string All = "all";
 
-    public static IReadOnlyList<string> Values { get; } = [OracleChapter, RetrievedChapter, Book, All];
+    public static IReadOnlyList<string> Values { get; } = [OracleChapter, RetrievedChapter, Book, RoutedBook, All];
 
     /// <summary>The scope needs the retrieval pipeline (the oracle chapter falls back to it for a question without evidence).</summary>
     public static bool UsesRetrieval(string scope) => scope is OracleChapter or RetrievedChapter;
+
+    /// <summary>The scope needs the configuration's book router (<c>retrieval.books</c> with filter <c>router</c>).</summary>
+    public static bool UsesRouter(string scope) => scope == RoutedBook;
 
     /// <summary>The context is a few chapters: the judge can read all of it.</summary>
     public static bool IsSmall(string scope) => scope is OracleChapter or RetrievedChapter;

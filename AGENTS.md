@@ -25,6 +25,7 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Roadmap, iteration status | [docs/plan/roadmap.md](docs/plan/roadmap.md) |
 | Plan of each iteration | [docs/plan/iterations/](docs/plan/iterations/) |
 | Architecture decisions | [docs/adr/](docs/adr/README.md) |
+| Research summary, recommended pipeline | [docs/research/summary.md](docs/research/summary.md), `evals/configs/recommended.json` |
 | Research findings and current defaults | [docs/research/findings.md](docs/research/findings.md) |
 | Candidate models, exact ids, status | [docs/research/models.md](docs/research/models.md) |
 | Prompt history (one file per session) | [docs/prompts/](docs/prompts/README.md) |
@@ -246,6 +247,11 @@ Pitfalls:
   (tool declarations in the key; keys of calls without tools did not change). Without a response format DeepSeek
   often writes a line before a fenced JSON answer: `AgentAnswerer.JsonPart` takes the JSON out. The agent translates a
   ru/sv question into its own English queries and can get it wrong ("белый котик" became "white kitten").
+- Long-context scope `routed-book` (I13) asks the configuration's LLM book router (`retrieval.books` with filter
+  `router`) and reads the whole named book; unlike `book` it works in `lab ask`. A wrong route loses the answer (3% of
+  test queries in EXP-13).
+- `tools/eval/factorial.py <report.json> --levels a,b,c,d --names ...` computes main effects and interactions of a 2^k
+  factorial whose run names are the levels joined by `-` (EXP-13); `-o <report.md>` appends the section.
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
 

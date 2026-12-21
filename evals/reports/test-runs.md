@@ -19,3 +19,5 @@ Written by `lab eval retrieval` and `lab eval answers` for every run with `--spl
 | 2026-12-21 | `3ed22c9+dirty` | EXP-11 | test | `en`, `translate`, `translate+original`, `en-dense`, `translate-dense`, `translate+original-dense`, `bm25-translate` |
 | 2026-12-21 | `3ed22c9+dirty` | EXP-11 | test | `en`, `translate`, `native` |
 | 2026-12-21 | `9971d88+dirty` | EXP-12 | test | `rag`, `multi-query`, `agent-3`, `agent-6` |
+| 2026-12-21 | `d60b401+dirty` | EXP-13 | test | `rag`, `agent-6`, `routed-book` |
+| 2026-12-21 | `d60b401+dirty` | EXP-13 | test | `pp128-gemini-context-dense`, `pp128-gemini-context-rerank`, `pp128-gemini-none-dense`, `pp128-gemini-none-rerank`, `pp128-qwen3-context-dense`, `pp128-qwen3-context-rerank`, `pp128-qwen3-none-dense`, `pp128-qwen3-none-rerank`, `pp256-gemini-context-dense`, `pp256-gemini-context-rerank`, `pp256-gemini-none-dense`, `pp256-gemini-none-rerank`, `pp256-qwen3-context-dense`, `pp256-qwen3-context-rerank`, `pp256-qwen3-none-dense`, `pp256-qwen3-none-rerank` |

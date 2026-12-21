@@ -1,0 +1,31 @@
+// EXP-13 factorial (retrieval): chunking pp256, embedding gemini, enrichment context, reranker dense. Every factor pinned in full (no base), so later baseline changes do not move the run.
+{
+  "name": "pp256-gemini-context-dense",
+  "editions": [
+    "oz/en",
+    "alice/en",
+    "jungle-book/en"
+  ],
+  "index": {
+    "chunking": {
+      "strategy": "paragraph-pack",
+      "maxTokens": 256,
+      "overlapParagraphs": 1
+    },
+    "headers": "none",
+    "embedding": "gemini-embedding",
+    "prefixes": true,
+    "context": {
+      "profile": "deepseek-flash",
+      "prompt": "chunk-context.v1"
+    }
+  },
+  "retrieval": {
+    "mode": "dense",
+    "k": 10,
+    "depth": 100,
+    "rerank": {
+      "method": "none"
+    }
+  }
+}

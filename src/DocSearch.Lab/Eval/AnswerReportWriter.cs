@@ -83,8 +83,11 @@ public static class AnswerReportWriter
                 ? Invariant($"≤ {run.Config["answer"]?["steps"]} rounds; per search ≤ {k} passages / {run.Budget:N0} new tokens")
                 : closed ? "—" : Invariant($"{k} / {run.Budget:N0} / {run.Order}{(run.Config["answer"]?["neighbors"]?.GetValue<int>() is > 0 and var n ? $" / ±{n} paragraphs" : "")}");
             var retrieves = run.Method is AnswerMethods.Rag or AnswerMethods.Agent || (run.Method == AnswerMethods.LongContext && Core.Answering.LongContextScopes.UsesRetrieval(run.Scope ?? ""));
+            var router = run.Method == AnswerMethods.LongContext && Core.Answering.LongContextScopes.UsesRouter(run.Scope ?? "")
+                ? $"book router {run.Config["retrieval"]?["books"]?["profile"]} {run.Config["retrieval"]?["books"]?["prompt"]}"
+                : "—";
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {run.Method} | {run.AnswerProfile} (`{run.AnswerModel}`) | `{run.Prompt}` | {context} | {(retrieves ? Retrieval(run) : "—")} |"));
+                $"| `{run.Name}` | {run.Method} | {run.AnswerProfile} (`{run.AnswerModel}`) | `{run.Prompt}` | {context} | {(retrieves ? Retrieval(run) : router)} |"));
         }
 
         md.AppendLine();

@@ -1,0 +1,9 @@
+{
+  // EXP-13 part B: long context without the golden set. The LLM book router of EXP-05 (DeepSeek V4.1 Flash,
+  // book-router.v1) names the book of the question, and DeepSeek V4.1 Flash answers from the whole book (as `book` of
+  // EXP-10, which took the book from the golden set); "all" or an invalid answer gives all three books.
+  "base": "../../exp-10/rag.json",
+  "name": "routed-book",
+  "retrieval": { "books": { "filter": "router", "profile": "deepseek-flash", "prompt": "book-router.v1" } },
+  "answer": { "method": "long-context", "scope": "routed-book", "profile": "deepseek-flash", "prompt": "answer.v1" }
+}

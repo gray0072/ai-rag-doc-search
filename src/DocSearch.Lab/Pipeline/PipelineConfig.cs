@@ -573,7 +573,8 @@ public sealed record AnswerConfig
     public int? Neighbors { get; init; }
 
     /// <summary>
-    /// What a <c>long-context</c> answer reads: <c>oracle-chapter</c>, <c>retrieved-chapter</c>, <c>book</c> or <c>all</c>
+    /// What a <c>long-context</c> answer reads: <c>oracle-chapter</c>, <c>retrieved-chapter</c>, <c>book</c>,
+    /// <c>routed-book</c> (needs <c>retrieval.books</c> with filter <c>router</c>) or <c>all</c>
     /// (see <see cref="Core.Answering.LongContextScopes"/>); required for that method.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

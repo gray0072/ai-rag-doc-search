@@ -18,6 +18,12 @@ public sealed record AskResult(RetrievalResult? Retrieval, AnswerContext Context
 
     /// <summary>Agent mode: wall time of the tool calls (searches and reads).</summary>
     public TimeSpan? ToolTime { get; init; }
+
+    /// <summary>The <c>routed-book</c> scope: the books the router named (null: all) and its time.</summary>
+    public BookRoute? Route { get; init; }
+
+    /// <summary>Wall time of the book router of the <c>routed-book</c> scope.</summary>
+    public TimeSpan? RouteTime { get; init; }
 }
 
 /// <summary>What the golden set knows about a question: its book and evidence (the oracle scopes of the long-context mode need them).</summary>
@@ -33,13 +39,18 @@ public sealed class AnswerPipeline
     private readonly BookCorpus _corpus;
     private readonly IReadOnlyList<Edition> _editions;
     private readonly LongContextAssembler _long = new(O200kTokenCounter.Instance);
+    private readonly IBookRouter? _router;
+    private readonly TimeProvider _timeProvider;
 
-    private AnswerPipeline(PipelineConfig config, BuiltIndex? index, LlmAnswerer answerer, BookCorpus corpus, IChatClient? agentClient, PromptTemplate? agentPrompt, TimeProvider timeProvider)
+    private AnswerPipeline(
+        PipelineConfig config, BuiltIndex? index, LlmAnswerer answerer, BookCorpus corpus, IChatClient? agentClient, PromptTemplate? agentPrompt, IBookRouter? router, TimeProvider timeProvider)
     {
         Config = config;
         Index = index;
         Answerer = answerer;
         _corpus = corpus;
+        _router = router;
+        _timeProvider = timeProvider;
         _editions = [.. config.Editions.Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus."))];
         if (agentClient is not null)
         {
@@ -94,7 +105,15 @@ public sealed class AnswerPipeline
         var client = ai.Providers.CreateChatClient(answer.Profile, cacheResponses: true, readCache: !cold);
         var prompt = ai.Prompts.GetById(answer.Prompt!);
         var answerer = new LlmAnswerer(client, agent ? ai.Prompts.Get("answer") : prompt, answer.Profile, answer.Method, timeProvider);
-        return new AnswerPipeline(config, index, answerer, corpus, agent ? client : null, agent ? prompt : null, timeProvider);
+        IBookRouter? router = null;
+        if (answer.Method == AnswerMethods.LongContext && LongContextScopes.UsesRouter(answer.Scope!))
+        {
+            var books = config.Retrieval.Books ?? throw new ArgumentException($"The long-context scope '{answer.Scope}' needs a book router: 'retrieval.books' with filter 'router'.");
+            var editions = config.Editions.Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus.")).ToList();
+            router = new LlmBookRouter(ai.Providers.CreateChatClient(books.Profile, cacheResponses: true, readCache: !cold), ai.Prompts.GetById(books.Prompt!), editions, books.Profile!);
+        }
+
+        return new AnswerPipeline(config, index, answerer, corpus, agent ? client : null, agent ? prompt : null, router, timeProvider);
     }
 
     /// <param name="query">The question.</param>
@@ -115,7 +134,19 @@ public sealed class AnswerPipeline
 
         RetrievalResult? retrieval = null;
         var context = AnswerContext.Empty;
-        if (LongContext)
+        BookRoute? route = null;
+        TimeSpan? routeTime = null;
+        if (_router is not null)
+        {
+            // routed-book: the router names the book, the answer reads all of it; anything but one known book reads all books.
+            var started = _timeProvider.GetTimestamp();
+            route = await _router.RouteAsync(query, cancellationToken).ConfigureAwait(false);
+            routeTime = _timeProvider.GetElapsedTime(started);
+            var books = route.Books;
+            var editions = books is null ? _editions : [.. _editions.Where(e => books.Contains(e.Book))];
+            context = _long.Assemble(LongContextAssembler.AllChapters(editions.Count > 0 ? editions : _editions));
+        }
+        else if (LongContext)
         {
             (retrieval, context) = await LongContextAsync(query, hint, cancellationToken).ConfigureAwait(false);
         }
@@ -129,7 +160,7 @@ public sealed class AnswerPipeline
         }
 
         var answer = await Answerer.AnswerAsync(query.Text, context, cancellationToken).ConfigureAwait(false);
-        return new AskResult(retrieval, context, answer, AnswerChecks.Check(answer.Answer, context, query.Language));
+        return new AskResult(retrieval, context, answer, AnswerChecks.Check(answer.Answer, context, query.Language)) { Route = route, RouteTime = routeTime };
     }
 
     /// <summary>
@@ -242,12 +273,22 @@ public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, A
         {
             timings["tools"] = Math.Round(tools.TotalMilliseconds, 3);
         }
+
+        if (asked.RouteTime is { } routing)
+        {
+            timings["route"] = Math.Round(routing.TotalMilliseconds, 3);
+        }
         if (judged is not null)
         {
             timings["judge"] = Math.Round(judged.Elapsed.TotalMilliseconds, 3);
         }
 
         var problems = (asked.Retrieval?.Problems ?? []).Concat(asked.Answer.Problems).Concat(judged?.Problems ?? []).ToList();
+        if (asked.Route?.Problem is { Length: > 0 } routeProblem)
+        {
+            problems.Insert(0, $"book router: {routeProblem}");
+        }
+
         return new AnswerOutcome
         {
             Query = query.Id,

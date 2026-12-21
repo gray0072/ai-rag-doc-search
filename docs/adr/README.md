@@ -15,3 +15,4 @@ Template: [0000-template.md](0000-template.md).
 | [0004](0004-ai-cache-sqlite.md) | On-disk AI cache in one SQLite file | Accepted |
 | [0005](0005-research-baseline-cloud-embedding.md) | Research baseline on a cloud embedding model, a local model as the offline default | Accepted |
 | [0006](0006-llm-listwise-reranking.md) | LLM listwise reranking in the research baseline; no hybrid search, no book routing | Accepted |
+| [0007](0007-recommended-pipeline.md) | Recommended pipeline: baseline retrieval with agent answers; single-shot RAG stays the research baseline | Accepted |

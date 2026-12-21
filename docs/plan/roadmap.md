@@ -35,7 +35,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | I10 | [RAG versus long context](iterations/I10-rag-vs-long-context.md) | EXP-10 | I08 | 1 | done |
 | I11 | [Cross-lingual retrieval](iterations/I11-cross-lingual.md) | EXP-11 | I08 | 1–2 | done |
 | I12 | [Agentic multi-hop retrieval](iterations/I12-agentic.md) | EXP-12 | I09 | 1–2 | done |
-| I13 | [Final combination and write-up](iterations/I13-final.md) | EXP-13 | I09–I12 | 1 | todo |
+| I13 | [Final combination and write-up](iterations/I13-final.md) | EXP-13 | I09–I12 | 1 | done |
 
 I09, I10 and I11 depend only on I08 and can run in any order or in parallel sessions.
 

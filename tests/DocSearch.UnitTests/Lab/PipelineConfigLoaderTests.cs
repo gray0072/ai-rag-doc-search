@@ -117,9 +117,11 @@ public sealed class PipelineConfigLoaderTests : IDisposable
             // The baseline reranks since I07; the configurations of earlier experiments pin "rerank": none. EXP-07
             // answers on the reranked baseline, except the runs that measure retrieval without it. EXP-08/09 rerank
             // except their "-dense" runs. EXP-10 pins the reranked baseline in every run. EXP-11 reranks except its "-dense"
-            // and BM25 runs. EXP-12 searches (and its agent searches) with the reranked baseline.
+            // and BM25 runs. EXP-12 searches (and its agent searches) with the reranked baseline. EXP-13 reranks except
+            // its "-dense" runs, and so does the recommended pipeline.
             var name = Path.GetFileName(file);
-            var reranks = name == "baseline.json"
+            var reranks = name is "baseline.json" or "recommended.json"
+                || (InFolder(file, "exp-13") && !name.EndsWith("-dense.json", StringComparison.Ordinal))
                 || InFolder(file, "exp-10")
                 || InFolder(file, "exp-12")
                 || (InFolder(file, "exp-06") && name is not ("base.json" or "none.json"))

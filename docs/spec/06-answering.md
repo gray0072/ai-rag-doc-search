@@ -103,6 +103,7 @@ long-context`, `answer.scope`):
 | `oracle-chapter` | The chapters that hold the evidence (known from the golden set); a question without evidence gets the chapter of the top retrieved chunk | 2–9k |
 | `retrieved-chapter` | The chapter of the top retrieved chunk (small-to-big retrieval with whole chapters) | 2–9k |
 | `book` | The question's book (known from the golden set; a book router is right on 96–97% of queries, EXP-05) | 43k (*Alice*) – 77k (*The Jungle Book*) |
+| `routed-book` | The book an LLM book router names (`retrieval.books` with filter `router`, spec 05 §7); `all` or an invalid answer of the router gives all books. Works for any question, not only golden ones (EXP-13) | as `book`; 177k when routed to all |
 | `all` | All books of the configuration, always in the same order | 177k |
 
 Paragraph ids are kept in the text so that citations work the same way, and the prompt is `answer.v1` as in RAG.
@@ -133,6 +134,10 @@ framework):
 
 Tool results are book text, untrusted data: they go into tool messages, the rules into the system prompt. Agent calls
 are cached like other chat calls; the tool declarations are part of the key.
+
+**Since EXP-13** the agent (`agent.v2`, 6 rounds) over the baseline retrieval is the **recommended pipeline**
+(`evals/configs/recommended.json`, [ADR-0007](../adr/0007-recommended-pipeline.md)): test correctness 0.95 vs 0.92 for
+single-shot RAG over all question types. Single-shot RAG stays the research baseline (`baseline.json`).
 
 ---
 
