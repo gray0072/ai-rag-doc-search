@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using DocSearch.Core.Chunking;
 using DocSearch.Core.Evaluation;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 
 namespace DocSearch.Lab.Eval;
 
@@ -60,6 +60,13 @@ public static class RetrievalReportWriter
             ? "| Matching | **chapter level**: a chunk covers a quote when it lies in the quote's chapter (translations mapped by `evals/datasets/chapter-map.json`); density counts only characters of the English evidence |"
             : "| Matching | span: a chunk covers a quote when it holds at least half of its characters |");
         md.AppendLine(Invariant($"| Baseline | `{report.Baseline}` |"));
+        foreach (var run in report.Runs.Where(r => r.Api is not null))
+        {
+            var c = run.Api!.Configuration;
+            md.AppendLine(Invariant(
+                $"| API | `{run.Name}`: `POST {run.Api.Url.TrimEnd('/')}/api/search` with k = depth; the service reported configuration `{c.Name}` (`{c.File}`), chunking `{c.Chunking}`, embedding `{c.Embedding}`. The service's AI calls are not in the Cost table |"));
+        }
+
         md.AppendLine(Invariant($"| Statistics | mean over questions (a question's languages averaged first), 95% bootstrap CI, {Bootstrap.Resamples} resamples |"));
         md.AppendLine(report.ColdQueries
             ? "| Latency | cold: query embeddings, routers and rerankers were called for every query (`--cold`, after a warm-up) |"
@@ -131,6 +138,7 @@ public static class RetrievalReportWriter
         md.AppendLine();
         WriteCurve(md, report);
         WriteComparison(md, report, baseline);
+        WriteApiParity(md, report);
         WriteLanguages(md, report);
         WriteBreakdown(md, report, "Per type", RetrievalMetrics.Recall(10), o => o.Type, QuestionTypes.All);
         WriteBreakdown(md, report, "Per type", RetrievalMetrics.Full(10), o => o.Type, QuestionTypes.All);
@@ -338,6 +346,54 @@ public static class RetrievalReportWriter
         md.AppendLine();
     }
 
+    /// <summary>
+    /// Per run through the service (<c>--api</c>), the queries whose top hits or metrics differ from the in-memory run
+    /// of the same configuration (spec 09 §6): the parity check names each one.
+    /// </summary>
+    private static void WriteApiParity(StringBuilder md, RetrievalReport report)
+    {
+        foreach (var run in report.Runs.Where(r => r.Api is not null))
+        {
+            var local = report.Runs.FirstOrDefault(r => r.Api is null && EvalCommands.ApiRunName(r.Name) == run.Name);
+            if (local is null)
+            {
+                continue;
+            }
+
+            var byQuery = local.Queries.ToDictionary(q => q.Query, StringComparer.Ordinal);
+            var pairs = run.Queries.Where(q => byQuery.ContainsKey(q.Query)).Select(q => (Local: byQuery[q.Query], Api: q)).ToList();
+            var differing = pairs.Where(p => !SameHits(p.Local, p.Api) || !SameMetrics(p.Local, p.Api)).ToList();
+            md.AppendLine(Invariant($"## API parity: `{run.Name}` against `{local.Name}`"));
+            md.AppendLine();
+            md.AppendLine(Invariant(
+                $"{pairs.Count - differing.Count} of {pairs.Count} queries have the same top {RetrievalEvaluator.KeptHits} chunks in the same order and the same value of every metric (computed over the full list); {differing.Count} differ."));
+            md.AppendLine();
+            if (differing.Count > 0)
+            {
+                md.AppendLine("| Query | First different rank (top 10) | MRR | recall@B2000 | recall@10 | Problems (API) |");
+                md.AppendLine("|---|---:|---|---|---|---|");
+                foreach (var (a, b) in differing.Take(30))
+                {
+                    var first = Enumerable.Range(0, Math.Max(a.Hits.Count, b.Hits.Count))
+                        .FirstOrDefault(i => i >= a.Hits.Count || i >= b.Hits.Count || a.Hits[i] != b.Hits[i], -1);
+                    var rank = first < 0 ? "—" : (first + 1).ToString(CultureInfo.InvariantCulture);
+                    md.AppendLine(Invariant(
+                        $"| {a.Query} | {rank} | {Change(a, b, RetrievalMetrics.Mrr)} | {Change(a, b, RetrievalMetrics.RecallAtBudget(2000))} | {Change(a, b, RetrievalMetrics.Recall(10))} | {Truncate(string.Join("; ", b.Problems ?? []), 80)} |"));
+                }
+
+                md.AppendLine();
+            }
+        }
+    }
+
+    private static bool SameHits(QueryOutcome a, QueryOutcome b) => a.Hits.SequenceEqual(b.Hits, StringComparer.Ordinal);
+
+    private static bool SameMetrics(QueryOutcome a, QueryOutcome b) =>
+        a.Metrics is null ? b.Metrics is null : b.Metrics is not null && a.Metrics.All(m => b.Metrics.TryGetValue(m.Key, out var v) && Math.Abs(v - m.Value) < 1e-9);
+
+    private static string Change(QueryOutcome a, QueryOutcome b, string metric) =>
+        a.Metrics is null || b.Metrics is null ? "—" : Invariant($"{a.Metrics[metric]:0.00} → {b.Metrics[metric]:0.00}");
+
     private static void WriteLanguages(StringBuilder md, RetrievalReport report)
     {
         md.AppendLine("## Per language");
@@ -399,7 +455,7 @@ public static class RetrievalReportWriter
             WriteQuestion(md, baseline, questions[id], Invariant($"{metric} {value:0.00}"), chunks.GetValueOrDefault(baseline.Name));
         }
 
-        foreach (var run in report.Runs.Where(r => r != baseline && !Pipeline.RetrievalModes.IsReference(r.Mode)))
+        foreach (var run in report.Runs.Where(r => r != baseline && !RetrievalModes.IsReference(r.Mode)))
         {
             md.AppendLine(Invariant($"### Largest losses of `{run.Name}` against `{baseline.Name}`"));
             md.AppendLine();
@@ -474,13 +530,13 @@ public static class RetrievalReportWriter
 
     private static string Bold(RetrievalReport report, RunResult run, string metric, string text)
     {
-        if (Pipeline.RetrievalModes.IsReference(run.Mode))
+        if (RetrievalModes.IsReference(run.Mode))
         {
             return text;
         }
 
-        var best = report.Runs.Where(r => !Pipeline.RetrievalModes.IsReference(r.Mode)).Max(r => r.Summary[metric].Mean);
-        return run.Summary[metric].Mean >= best - 1e-9 && report.Runs.Count(r => !Pipeline.RetrievalModes.IsReference(r.Mode)) > 1 ? $"**{text}**" : text;
+        var best = report.Runs.Where(r => !RetrievalModes.IsReference(r.Mode)).Max(r => r.Summary[metric].Mean);
+        return run.Summary[metric].Mean >= best - 1e-9 && report.Runs.Count(r => !RetrievalModes.IsReference(r.Mode)) > 1 ? $"**{text}**" : text;
     }
 
     public static string FormatEstimate(Estimate e) =>

@@ -16,7 +16,9 @@ question
   → cut                      top k and/or token budget
 ```
 
-Every stage records its scores and timing per question, so reports can show where a relevant chunk was lost.
+Every stage records its scores and timing per question, so reports can show where a relevant chunk was lost. The
+result of the pipeline also keeps the candidate list before the reranker (`RetrievalResult.Candidates`), so the service
+can show each hit's candidate rank and similarity ([09 §4](09-service.md#post-apisearch)).
 
 ## 2. Dense search
 
@@ -31,6 +33,9 @@ Every stage records its scores and timing per question, so reports can show wher
   dimensions (`index.dimensions`; the index renormalizes). EXP-04: 256 dimensions cost 4–9 points, mostly on Russian
   and Swedish questions; Gemini at 768 loses nothing. The lab keeps full vectors (~1k chunks); truncation is a
   storage choice for a service.
+- The service (M5) runs the same pipeline with the candidates from pgvector instead of memory
+  ([09 §4](09-service.md#vector-query)); its vector storage is an exact scan by default, with an HNSW index on `halfvec` behind a setting
+  ([ADR-0009](../adr/0009-vector-storage-pgvector.md)).
 
 ## 3. Keyword search (BM25)
 

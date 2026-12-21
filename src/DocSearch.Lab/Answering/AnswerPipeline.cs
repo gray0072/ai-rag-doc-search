@@ -6,6 +6,7 @@ using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 using Microsoft.Extensions.AI;
 
 namespace DocSearch.Lab.Answering;

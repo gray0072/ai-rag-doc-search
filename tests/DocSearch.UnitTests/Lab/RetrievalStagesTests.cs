@@ -6,7 +6,7 @@ using DocSearch.Core.Retrieval;
 using DocSearch.Lab;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Eval;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 using DocSearch.UnitTests.AI;
 using DocSearch.UnitTests.Evaluation;
 using static DocSearch.UnitTests.Retrieval.RetrieverTests;

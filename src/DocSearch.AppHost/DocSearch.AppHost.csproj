@@ -1,0 +1,21 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+
+  <!-- Local orchestration (ADR-0008, spec 09 §1): PostgreSQL + pgvector and the API. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Aspire stores generated parameters (the Postgres password) here, so the data volume keeps working. -->
+    <UserSecretsId>docsearch-apphost-4e7a19c2</UserSecretsId>
+    <!-- DCP and the dashboard come from NuGet packages, so plain `dotnet run` works without the Aspire CLI. -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DocSearch.Api\DocSearch.Api.csproj" />
+  </ItemGroup>
+
+</Project>

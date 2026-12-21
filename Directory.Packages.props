@@ -26,8 +26,45 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
   </ItemGroup>
+  <ItemGroup Label="Service: Aspire">
+    <!-- ADR-0008, I14: local orchestration of the service (PostgreSQL container + API), as in FilmSearch. The AppHost SDK version is in its csproj. -->
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
+    <!-- I14: DbContext registration with connection retries, a health check and Npgsql telemetry (EnrichNpgsqlDbContext). -->
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.5" />
+  </ItemGroup>
+  <ItemGroup Label="Service: ASP.NET Core and extensions">
+    <!-- Spec 09 §4: the OpenAPI document of the API. -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <!-- ServiceDefaults: standard resilience handler and service discovery for HTTP clients (Aspire template). -->
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="10.11.0" />
+  </ItemGroup>
+  <ItemGroup Label="Service: data">
+    <!-- Spec 09 §2: EF Core storage. Pinned so transitive references (Npgsql, Aspire) and Design use the same version. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <!-- dotnet ef migrations add (design time only, PrivateAssets all). -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <!-- Spec 09 §2: snake_case table and column names. -->
+    <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
+    <!-- Spec 09 §2: the pgvector `vector` type, cosine distance and the Npgsql mapping of Pgvector.Vector. -->
+    <PackageVersion Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+  </ItemGroup>
+  <ItemGroup Label="Service: OpenTelemetry">
+    <!-- ServiceDefaults: logs, traces and metrics to the Aspire dashboard (OTLP), as in FilmSearch. -->
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+  </ItemGroup>
   <ItemGroup Label="Testing">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
+    <!-- Integration tests (I14): a throwaway PostgreSQL + pgvector container per test run. -->
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <!-- Integration tests (I14): the API in process (WebApplicationFactory, TestServer). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
   </ItemGroup>
 </Project>

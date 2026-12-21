@@ -1,0 +1,36 @@
+# Weekly version updates, grouped as in FilmSearch (I14). NuGet versions are central (Directory.Packages.props); the
+# dotnet-ef local tool is in .config/dotnet-tools.json. Not covered: the Aspire AppHost SDK version in
+# src/DocSearch.AppHost/DocSearch.AppHost.csproj (keep it equal to Aspire.*) and the pgvector image tag in AppHost.cs
+# and tests/DocSearch.IntegrationTests/Infrastructure/PostgresFixture.cs (C# strings): update those by hand.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      aspire:
+        patterns: ["Aspire.*"]
+      opentelemetry:
+        patterns: ["OpenTelemetry.*"]
+      efcore:
+        patterns: ["Microsoft.EntityFrameworkCore*", "Npgsql.*", "EFCore.*", "Pgvector.*", "dotnet-ef"]
+      ai:
+        patterns: ["Microsoft.Extensions.AI*"]
+      testing:
+        patterns: ["xunit.*", "Shouldly", "Testcontainers.*", "Microsoft.AspNetCore.Mvc.Testing"]
+    ignore:
+      # Stay on .NET 10 (LTS) packages; a move to a new major is a deliberate decision.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "EFCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,15 +1,20 @@
 # Documentation
 
-> Docs
+> [README](../README.md) › Docs
 
 | Section | What is there |
 |---|---|
-| [Spec](spec/00-overview.md) | What the project is and how it works: corpus, chunking, retrieval, answering, evaluation, research plan |
+| [Spec](spec/00-overview.md) | What the project is and how it works: corpus, chunking, retrieval, answering, evaluation, research plan, the [service](spec/09-service.md) (M5) |
 | [Roadmap](plan/roadmap.md) | Iterations, status, dependencies; one [plan file](plan/iterations/) per iteration |
 | [ADRs](adr/README.md) | Decisions with context and alternatives |
 | [Research summary](research/summary.md) | The recommended pipeline, decisions with numbers, cost, what transfers to documents at work (I13) |
 | [Research findings](research/findings.md) | What the experiments showed, one line per conclusion, with links to reports |
+| [Service](spec/09-service.md) (M5) | Data model, ingestion, search API, configuration ([I14](plan/iterations/I14-service-skeleton-search-api.md)); decisions [ADR-0008](adr/0008-service-architecture.md) (architecture) and [ADR-0009](adr/0009-vector-storage-pgvector.md) (vector storage); proof of the port: the [parity report](../evals/reports/2026-12-21_EXP-M5_i14-parity.md) and the [HNSW report](../evals/reports/2026-12-21_EXP-M5_i14-hnsw.md) |
 | [Models](research/models.md) | Candidate models, their exact ids and status on the owner's machine |
 | [Prompt history](prompts/README.md) | Every prompt of the owner, one file per session |
 | [Corpus](../data/books/README.md) | The books, their editions and sources |
-| [Evaluations](../evals/README.md) | Golden set, configuration files, how to run an evaluation, metrics, reports |
+| [Evaluations](../evals/README.md) | Golden set, configuration files, how to run an evaluation, metrics, [reports](../evals/reports/) |
+
+---
+
+**See also:** [README](../README.md) · [AGENTS.md](../AGENTS.md) · [Research plan](spec/08-research-plan.md)

@@ -32,7 +32,16 @@ public sealed record RetrievalResult(
     IReadOnlyList<SearchHit> Hits,
     IReadOnlyList<StageTiming> Timings,
     IReadOnlyList<string>? Books = null,
-    IReadOnlyList<string>? Problems = null);
+    IReadOnlyList<string>? Problems = null)
+{
+    /// <summary>
+    /// The candidate list before the reranker, in the candidate retriever's order with its scores (the cosine of a
+    /// dense search; the RRF score when a query transformation fused several lists). Set by
+    /// <see cref="RetrievalPipeline"/>; null from a bare retriever, whose <see cref="Hits"/> are the candidates. The
+    /// service reports each hit's candidate rank and similarity from it (spec 09 §4).
+    /// </summary>
+    public IReadOnlyList<SearchHit>? Candidates { get; init; }
+}
 
 /// <summary>A retrieval pipeline over one index: the question goes in, ranked chunks come out (spec 05 §1).</summary>
 public interface IRetriever

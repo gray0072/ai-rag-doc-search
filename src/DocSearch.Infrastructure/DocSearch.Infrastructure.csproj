@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The service's storage and hosting setup (ADR-0008, spec 09): EF Core DocSearchDbContext with pgvector, migrations,
+       the AI and pipeline registrations of a host, the ingestion of books and the pgvector search. -->
+
+  <ItemGroup>
+    <!-- Hosting, options and DI abstractions from the shared framework (as FilmSearch.Infrastructure). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Pgvector.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DocSearch.UnitTests" />
+    <InternalsVisibleTo Include="DocSearch.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DocSearch.Core\DocSearch.Core.csproj" />
+    <ProjectReference Include="..\DocSearch.AI\DocSearch.AI.csproj" />
+    <ProjectReference Include="..\DocSearch.Pipeline\DocSearch.Pipeline.csproj" />
+  </ItemGroup>
+
+</Project>

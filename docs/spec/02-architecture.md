@@ -6,7 +6,7 @@
 
 A research lab, not a service ([ADR-0002](../adr/0002-research-lab-first.md)). One console app runs every step in
 process; indexes live in memory, built from cached embeddings in seconds. There is no database, web API, UI or Aspire
-until milestone M5.
+in the lab; the service of milestone M5 adds them next to it ([§7](#7-the-service-m5)).
 
 ```mermaid
 flowchart LR
@@ -52,12 +52,23 @@ Directory.Build.props, Directory.Packages.props, global.json
 src/
   DocSearch.Core/          Corpus model and loader, chunking strategies, BM25, vector math, retrieval pipeline,
                            golden set model, metrics. No provider types.
-  DocSearch.AI/            Profiles and provider factory, cached embedding generator, cached chat client,
-                           contextualizer, query transformations, rerankers, answerer.
+  DocSearch.AI/            Profiles and provider factory, cached embedding generator, cached chat client, rerank
+                           client, usage ledger, structured output (StructuredChat).
     Prompts/               Versioned prompt files: answer.v1.md, chunk-context.v1.md, judge-correctness.v1.md, ...
-  DocSearch.Lab/           Console app: commands, configuration files, report writers.
+  DocSearch.Pipeline/      One pipeline definition for the lab and the API (ADR-0008): PipelineConfig, its loader and
+                           validation; the chunker and enrichment of a configuration (chunk contexts), the query
+                           embedder (IndexEmbedder), the LLM retrieval stages (query transformations, book router,
+                           rerankers) and PipelineFactory, which wraps any candidate retriever in the configured
+                           RetrievalPipeline. Hosts give it providers and prompts through IPipelineAi.
+  DocSearch.Lab/           Console app: commands, in-memory index build, answering (RAG, long context, agent),
+                           evaluation harness, report writers.
+  DocSearch.AppHost/       Aspire: PostgreSQL + pgvector and the API (M5).
+  DocSearch.ServiceDefaults/  OpenTelemetry, health checks, resilience defaults (M5).
+  DocSearch.Api/           Minimal APIs, one module per feature (M5).
+  DocSearch.Infrastructure/   EF Core, migrations, pgvector retriever, ingestion (M5).
 tests/
   DocSearch.UnitTests/     No network, no LM Studio.
+  DocSearch.IntegrationTests/  Testcontainers PostgreSQL, WebApplicationFactory; no network (M5).
 evals/
   configs/                 Pipeline configurations (JSON), one folder per experiment.
   datasets/                golden.jsonl and its README.
@@ -131,13 +142,16 @@ Deleting it is always safe; `lab cache stats` shows the entries per kind and mod
 Every call that reaches a provider is recorded in a usage ledger (tokens as the provider reports them, cost from
 `AI:Pricing`, time); cache hits are recorded with zero cost. Reports print the ledger next to the quality numbers.
 
-## 7. Later: the service (M5)
+## 7. The service (M5)
 
-When the research has picked a pipeline, it moves behind an HTTP API with PostgreSQL + pgvector and a chat UI, as in
-FilmSearch: Aspire for local orchestration, access rights per document, incremental re-indexing, observability. The
-lab stays as the experiment tool. Planned in M5 ([roadmap](../plan/roadmap.md)); the design is written in
-[I14](../plan/iterations/I14-service-skeleton-search-api.md) (ADR-0008, spec 09).
+The recommended pipeline runs behind an HTTP API with PostgreSQL + pgvector, as in FilmSearch: Aspire for local
+orchestration (`DocSearch.AppHost`, `DocSearch.ServiceDefaults`), a modular monolith with Minimal APIs
+(`DocSearch.Api`), EF Core and ingestion in `DocSearch.Infrastructure`, and integration tests with Testcontainers
+(`tests/DocSearch.IntegrationTests`). The pipeline configuration, its loader and the LLM retrieval stages live in a
+shared library `DocSearch.Pipeline` (moved from the lab in I14), so the lab and the API run the same code; the lab stays
+the experiment tool. Decision: [ADR-0008](../adr/0008-service-architecture.md). Design: [09 — Service](09-service.md).
 
 ---
 
-**Previous:** [01 — Requirements](01-requirements.md) · **Next:** [03 — Corpus](03-corpus.md)
+**Previous:** [01 — Requirements](01-requirements.md) · **Next:** [03 — Corpus](03-corpus.md) ·
+**See also:** [09 — Service](09-service.md)

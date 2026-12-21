@@ -75,6 +75,7 @@ dotnet run --project src/DocSearch.Lab -- eval diff evals/reports/<a>.json#dense
 python -I tools/eval/factorial.py evals/reports/<factorial>.json --levels pp256,gemini,none,rerank --names chunking,embedding,enrichment,reranker [-o <report>.md]  # 2^k main effects and interactions (EXP-13)
 dotnet run --project src/DocSearch.Lab -- eval closed-book -p deepseek-flash -n 30       # answers without retrieval, a sheet to grade
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-11/native.json --match chapter --book alice jungle-book   # translations: chapter-level matching
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190 -e EXP-M5 --label i14-parity   # in memory vs the service
 ```
 
 Answers (I08, [spec 06](../docs/spec/06-answering.md), [07 §5](../docs/spec/07-evaluation.md#5-answer-metrics)):
@@ -114,6 +115,14 @@ dotnet run --project src/DocSearch.Lab -- eval judge-agreement [--labels evals/d
   [datasets/chapter-map.json](datasets/chapter-map.json): the only way to score an index over translated editions,
   whose paragraphs are not aligned with the English evidence. It applies to every run of the report. `--book alice
   jungle-book` (also in `eval answers`) keeps the questions of the books that have translations.
+- `eval retrieval --api <url>` (I14, [spec 09 §6](../docs/spec/09-service.md#6-parity-with-the-lab)) runs each
+  configuration twice: in memory (`<name>`) and through the service's `POST /api/search` (`<name>@api`, `k` = depth),
+  whose hits are mapped to the lab's chunks by id and scored the same way. The service must report the same
+  configuration (name, chunking, embedding profile; a `--set` override is refused), and every hit must be a chunk of
+  the lab's chunking with the same offsets. The report adds an `API` header line and an *API parity* section (queries
+  with the same top 10 and metrics, the ones that differ). Start the service first (`dotnet run --project
+  src/DocSearch.AppHost`); the service's AI calls are not in the report's cost (compare `lab cache stats` before and
+  after). Not with `--cold`.
 - `eval answers` also reports `names` (I11): of the glossary names ([datasets/glossary.json](datasets/glossary.json))
   that a question uses, the share the answer repeats in the same form.
 - `eval retrieval` runs each configuration over the questions of a split (`-s dev`, the default; `test`; `all`) in the

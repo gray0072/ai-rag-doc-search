@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DocSearch.AI.Chat;
 using DocSearch.AI.Prompts;
 using DocSearch.Core.Evaluation;
 using Microsoft.Extensions.AI;

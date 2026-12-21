@@ -1,8 +1,7 @@
-using DocSearch.Lab;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 using DocSearch.UnitTests.AI;
 
-namespace DocSearch.UnitTests.Lab;
+namespace DocSearch.UnitTests.Pipeline;
 
 public sealed class PipelineConfigLoaderTests : IDisposable
 {

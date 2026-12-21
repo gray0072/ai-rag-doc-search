@@ -2,6 +2,7 @@ using DocSearch.Core.Chunking;
 using DocSearch.Core.Evaluation;
 using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
+using DocSearch.Pipeline;
 
 namespace DocSearch.UnitTests.Evaluation;
 
@@ -67,7 +68,7 @@ public sealed class OracleAndEvaluatorTests
     private static async Task<(IReadOnlyList<GoldenQuestion> Questions, EvidenceSpans Evidence, IReadOnlyList<Chunk> Chunks)> LoadAsync(int size, int overlap)
     {
         var corpus = await TestCorpus.GetAsync();
-        var set = await GoldenSet.LoadAsync(Path.Combine(DocSearch.Lab.RepositoryPaths.FindRoot(), GoldenSet.DefaultRelativePath), TestContext.Current.CancellationToken);
+        var set = await GoldenSet.LoadAsync(Path.Combine(RepositoryPaths.FindRoot(), GoldenSet.DefaultRelativePath), TestContext.Current.CancellationToken);
         var validation = GoldenSetValidator.Validate(set.Questions, corpus);
         var chunker = new FixedTokenChunker(size, overlap, O200kTokenCounter.Instance);
         var chunks = corpus.Editions.Where(e => e.Language == "en").SelectMany(chunker.Split).ToList();

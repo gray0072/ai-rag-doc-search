@@ -2,13 +2,17 @@ using DocSearch.AI.Caching;
 using DocSearch.AI.Prompts;
 using DocSearch.AI.Providers;
 using DocSearch.AI.Usage;
+using DocSearch.Pipeline;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace DocSearch.Lab.Ai;
 
-/// <summary>Everything an AI command needs: providers, the cache, the usage ledger of this run and the prompts.</summary>
-public sealed class LabAiSession(AiProviders providers, SqliteAiCache cache, ILoggerFactory loggerFactory) : IDisposable
+/// <summary>
+/// Everything an AI command needs: providers, the cache, the usage ledger of this run and the prompts. It is the
+/// <see cref="IPipelineAi"/> of the lab: the shared pipeline code gets the session as is.
+/// </summary>
+public sealed class LabAiSession(AiProviders providers, SqliteAiCache cache, ILoggerFactory loggerFactory) : IPipelineAi, IDisposable
 {
     public AiProviders Providers { get; } = providers;
 

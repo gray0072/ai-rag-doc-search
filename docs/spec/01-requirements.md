@@ -50,6 +50,17 @@ Requirement ids are stable; iteration plans, tests and reports refer to them. "L
 | FR-E4 | A run writes a Markdown report and a JSON file with per-question results to `evals/reports/`, with the git commit, dataset version, every configuration and model id, the split (dev/test), and confidence intervals. |
 | FR-E5 | Two runs can be compared per question (`lab eval diff a.json b.json`): wins, losses, the largest changes. |
 
+### Service
+From M5 ([09 — Service](09-service.md), [ADR-0008](../adr/0008-service-architecture.md)). "API" is `DocSearch.Api`.
+
+| Id | Requirement |
+|---|---|
+| FR-S1 | The service stores the corpus in PostgreSQL + pgvector (schema `docs`): documents, chapters, paragraphs with their corpus ids and offsets, chunks per chunking configuration with their paragraph ids and offsets, and embeddings per model. Several chunkings and models can be stored side by side. |
+| FR-S2 | An import loads the editions of the configuration, chunks and embeds them through the AI cache, and is idempotent by content hash: a second import of the same corpus writes nothing. It runs on `POST /api/admin/import` (Development only) and on startup in Development. |
+| FR-S3 | `POST /api/search` `{ question, k?, books? }` returns the ranked chunks of the configured pipeline in en, ru or sv: chunk text, book, chapter, paragraph ids, offsets, the vector-search similarity and rank, the reranker's order and the time of each stage. |
+| FR-S4 | The API runs a pipeline configuration file of the lab's format (default `evals/configs/recommended.json`), with the same parser and retrieval stages as the lab. `lab eval retrieval --api <url>` scores the API like an in-memory run; on dev the paired differences of recall@B2000 and MRR are 0.00, or explained per query. |
+| FR-S5 | Errors are RFC 9457 Problem Details (400 for invalid input such as an unknown book, 503 when the query cannot be embedded or nothing is imported); the API serves an OpenAPI document and the health endpoints `/health` (with the database) and `/alive`. |
+
 ## 2. Non-functional
 
 | Id | Requirement |

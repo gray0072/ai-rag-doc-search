@@ -1,6 +1,7 @@
 using System.CommandLine;
 using DocSearch.Core.Chunking;
 using DocSearch.Lab.Ai;
+using DocSearch.Pipeline;
 using static DocSearch.Lab.Eval.EvalCommands;
 
 namespace DocSearch.Lab.Pipeline;
@@ -31,7 +32,7 @@ public static class ChunkCommands
                 ?? throw new ArgumentException($"No chapter '{chapterId}'; {edition.Id} has c01..c{edition.Chapters.Count:00}.");
 
             using var session = ChunkingStrategies.NeedsEmbeddings(pipeline.Index.Chunking) ? ai(error) : null;
-            var chunker = await IndexBuilder.CreateChunkerAsync(pipeline, [edition], session, ct).ConfigureAwait(false);
+            var chunker = await PipelineFactory.CreateChunkerAsync(pipeline, [edition], session, ct).ConfigureAwait(false);
             var chunks = chunker.Split(edition).Where(c => c.Chapter == target.Number).ToList();
             var groups = chunks.GroupBy(c => (c.Start, c.End)).ToList();
             var tokens = groups.Select(g => g.First().Tokens).ToList();

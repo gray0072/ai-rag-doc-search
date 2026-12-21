@@ -1,0 +1,51 @@
+using DocSearch.Api.Hosting;
+using DocSearch.Api.Modules.Ingestion;
+using DocSearch.Api.Modules.Search;
+using DocSearch.Infrastructure.Hosting;
+using DocSearch.Infrastructure.Ingestion;
+using DocSearch.Infrastructure.Persistence;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults();
+builder.AddDatabase();
+
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+
+// The AI services and the pipeline configuration file, both validated at startup (spec 09 §5).
+builder.Services.AddPipelineAi(builder.Configuration);
+builder.Services.AddServicePipeline(builder.Configuration);
+
+// Modules
+builder.Services.AddIngestionModule(builder.Configuration);
+builder.Services.AddSearchModule(builder.Configuration);
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+if (app.Environment.IsDevelopmentOrTesting())
+{
+    app.MapOpenApi();
+}
+
+app.MapDefaultEndpoints();
+
+// Modules
+app.MapIngestionEndpoints();
+app.MapSearchEndpoints();
+
+if (app.Configuration.GetValue<bool>(DatabaseSetup.MigrateOnStartupKey))
+{
+    await app.Services.MigrateDatabaseAsync();
+}
+
+// After the migrations, before the endpoints serve requests; a failure is logged and the API still starts (spec 09 §3).
+if (app.Configuration.ImportOnStartup())
+{
+    await app.Services.ImportOnStartupAsync();
+}
+
+await app.RunAsync();

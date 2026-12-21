@@ -4,7 +4,7 @@ using DocSearch.Core.Chunking;
 using DocSearch.Core.Corpus;
 using Microsoft.Extensions.AI;
 
-namespace DocSearch.Lab.Pipeline;
+namespace DocSearch.Pipeline;
 
 /// <summary>What writing the chunk contexts produced: a context per chunk id (absent: none) and the chunks that got none.</summary>
 public sealed record ChunkContexts(IReadOnlyDictionary<string, string> ById, IReadOnlyList<string> Problems);

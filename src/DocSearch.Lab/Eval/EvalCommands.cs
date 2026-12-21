@@ -12,6 +12,7 @@ using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 
 namespace DocSearch.Lab.Eval;
 
@@ -24,12 +25,13 @@ public static partial class EvalCommands
     /// <summary>Questions searched once before a <c>--cold</c> run is timed.</summary>
     private const int WarmUpQuestions = 3;
 
-    public static IEnumerable<Command> Create(Option<string?> books, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
+    public static IEnumerable<Command> Create(
+        Option<string?> books, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider, Func<HttpMessageHandler>? apiTransport = null)
     {
         yield return CreateIndexCommand(books, ai, output, error, timeProvider);
         yield return ChunkCommands.Create(books, ai, output, error);
         yield return CreateSearchCommand(books, ai, output, error, timeProvider);
-        yield return CreateEvalCommand(books, ai, output, error, timeProvider);
+        yield return CreateEvalCommand(books, ai, output, error, timeProvider, apiTransport);
         yield return AnswerCommands.CreateAskCommand(books, ai, output, error, timeProvider);
     }
 
@@ -146,14 +148,15 @@ public static partial class EvalCommands
         return search;
     }
 
-    private static Command CreateEvalCommand(Option<string?> books, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
+    private static Command CreateEvalCommand(
+        Option<string?> books, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider, Func<HttpMessageHandler>? apiTransport)
     {
         var file = new Option<string?>("--file", "-f") { Description = $"Golden set file. Default: {GoldenSet.DefaultRelativePath} of the repository.", Recursive = true };
         var reports = new Option<string?>("--reports") { Description = "Report folder. Default: evals/reports of the repository.", Recursive = true };
         var eval = new Command("eval", "Evaluate configurations against the golden set (spec 07).");
         eval.Options.Add(file);
         eval.Options.Add(reports);
-        eval.Subcommands.Add(CreateRetrievalCommand(books, file, reports, ai, output, error, timeProvider));
+        eval.Subcommands.Add(CreateRetrievalCommand(books, file, reports, ai, output, error, timeProvider, apiTransport));
         eval.Subcommands.Add(CreateDiffCommand(output, error));
         eval.Subcommands.Add(ClosedBook.CreateCommand(books, file, reports, ai, output, error, timeProvider));
         foreach (var command in AnswerCommands.CreateEvalCommands(books, file, reports, ai, output, error, timeProvider))
@@ -164,7 +167,8 @@ public static partial class EvalCommands
     }
 
     private static Command CreateRetrievalCommand(
-        Option<string?> books, Option<string?> file, Option<string?> reports, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
+        Option<string?> books, Option<string?> file, Option<string?> reports, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider,
+        Func<HttpMessageHandler>? apiTransport)
     {
         var configs = new Option<string[]>("--config", "-c") { Description = "Configuration files, one run each (repeatable).", Required = true, Arity = ArgumentArity.OneOrMore };
         var set = SetOption();
@@ -185,9 +189,13 @@ public static partial class EvalCommands
         };
         match.AcceptOnlyFromAmong([.. EvidenceMatching.All]);
         var bookFilter = BookOption();
+        var api = new Option<string?>("--api")
+        {
+            Description = "Base URL of the service (http://127.0.0.1:5190): each configuration also runs through its POST /api/search as run '<name>@api', scored like the in-memory run (spec 09 §6). The service must report the same configuration.",
+        };
         var retrieval = new Command("retrieval", "Score each configuration over the golden questions: recall@k, full@k, recall@B, MRR, tokens, density, latency, with 95% CIs.")
         {
-            configs, set, split, languages, experiment, label, baseline, cold, match, bookFilter,
+            configs, set, split, languages, experiment, label, baseline, cold, match, bookFilter, api,
         };
         retrieval.SetAction((r, ct) => RunAsync(error, async () =>
         {
@@ -212,7 +220,18 @@ public static partial class EvalCommands
                 var map = await ChapterMap.LoadAsync(Path.Combine(RepositoryPaths.FindRoot(), ChapterMap.DefaultRelativePath), corpus, ct).ConfigureAwait(false);
                 covers = map.Covers;
             }
-            if (!pipelines.Any(p => p.Name == baselineName))
+            var apiUrl = r.GetValue(api);
+            if (apiUrl is not null && (!Uri.TryCreate(apiUrl, UriKind.Absolute, out var apiUri) || apiUri.Scheme is not ("http" or "https")))
+            {
+                throw new ArgumentException($"--api needs an http(s) URL, not '{apiUrl}'.");
+            }
+
+            if (apiUrl is not null && r.GetValue(cold))
+            {
+                throw new ArgumentException("--cold cannot be used with --api: the lab does not control the service's cache.");
+            }
+
+            if (!pipelines.Any(p => p.Name == baselineName) && !(apiUrl is not null && pipelines.Any(p => ApiRunName(p.Name) == baselineName)))
             {
                 throw new ArgumentException($"No run named '{baselineName}'.");
             }
@@ -239,17 +258,32 @@ public static partial class EvalCommands
                 var querySeconds = timeProvider.GetElapsedTime(started).TotalSeconds;
                 var byId = index.Chunks.ToDictionary(c => c.Id, StringComparer.Ordinal);
                 indexes[pipeline.Name] = id => byId.GetValueOrDefault(id);
-                runs.Add(new RunResult
-                {
-                    Name = pipeline.Name,
-                    Config = JsonNode.Parse(PipelineConfigLoader.ToJson(pipeline))!.AsObject(),
-                    Index = index.Stats,
-                    Usage = session is null ? [] : Usage(session.Ledger.Entries.Skip(mark).Where((_, i) => i + mark < warmUp.Start || i + mark >= warmUp.End)),
-                    QuerySeconds = Math.Round(querySeconds, 3),
-                    Summary = RetrievalMetrics.All.ToDictionary(m => m, m => Round(Outcomes.Estimate(outcomes, m)), StringComparer.Ordinal),
-                    Queries = outcomes,
-                });
+                runs.Add(Run(pipeline.Name, pipeline, index.Stats, session is null ? [] : Usage(session.Ledger.Entries.Skip(mark).Where((_, i) => i + mark < warmUp.Start || i + mark >= warmUp.End)), querySeconds, outcomes));
                 output.WriteLine(Invariant($"{pipeline.Name}: {index.Stats.Chunks:N0} chunks, build {index.Stats.ChunkSeconds + index.Stats.EmbedSeconds:0.0} s, {outcomes.Count} queries in {querySeconds:0.0} s"));
+
+                if (apiUrl is not null)
+                {
+                    // The same questions through the service; its hits are mapped to this index's chunks by id.
+                    using var http = new HttpClient(apiTransport?.Invoke() ?? new SocketsHttpHandler { UseProxy = !new Uri(apiUrl).IsLoopback }, disposeHandler: true)
+                    {
+                        Timeout = TimeSpan.FromMinutes(2),
+                    };
+                    var chunking = index.Stats.Enrichment is { } enrichment ? $"{index.Stats.Chunker} + {enrichment}" : index.Stats.Chunker;
+                    var remote = new ApiRetriever(http, apiUrl, pipeline.Name, chunking, pipeline.Index.Embedding, indexes[pipeline.Name], timeProvider);
+                    var name = ApiRunName(pipeline.Name);
+                    started = timeProvider.GetTimestamp();
+                    var remoteOutcomes = await evaluator.RunAsync(remote, questions, langs, pipeline.Retrieval.Depth, ct).ConfigureAwait(false);
+                    querySeconds = timeProvider.GetElapsedTime(started).TotalSeconds;
+                    if (remote.Configuration is null)
+                    {
+                        throw new ArgumentException("No question to send to the API: the selection is empty.");
+                    }
+
+                    indexes[name] = indexes[pipeline.Name];
+                    var stats = index.Stats with { ChunkSeconds = 0, EnrichSeconds = 0, EmbedSeconds = 0 };
+                    runs.Add(Run(name, pipeline, stats, [], querySeconds, remoteOutcomes) with { Api = new ApiRun(apiUrl, remote.Configuration) });
+                    output.WriteLine(Invariant($"{name}: {remote.Configuration.Name} ({remote.Configuration.File}) at {apiUrl}, {remoteOutcomes.Count} queries in {querySeconds:0.0} s"));
+                }
             }
 
             var root = RepositoryPaths.FindRoot();
@@ -296,6 +330,20 @@ public static partial class EvalCommands
         }));
         return retrieval;
     }
+
+    /// <summary>The name of a configuration's run through the service (<c>--api</c>).</summary>
+    internal static string ApiRunName(string name) => name + "@api";
+
+    private static RunResult Run(string name, PipelineConfig pipeline, IndexStats stats, IReadOnlyList<UsageLine> usage, double querySeconds, IReadOnlyList<QueryOutcome> outcomes) => new()
+    {
+        Name = name,
+        Config = JsonNode.Parse(PipelineConfigLoader.ToJson(pipeline))!.AsObject(),
+        Index = stats,
+        Usage = usage,
+        QuerySeconds = Math.Round(querySeconds, 3),
+        Summary = RetrievalMetrics.All.ToDictionary(m => m, m => Round(Outcomes.Estimate(outcomes, m)), StringComparer.Ordinal),
+        Queries = outcomes,
+    };
 
     private static Command CreateDiffCommand(TextWriter output, TextWriter error)
     {

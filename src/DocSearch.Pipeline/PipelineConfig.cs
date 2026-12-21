@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace DocSearch.Lab.Pipeline;
+namespace DocSearch.Pipeline;
 
 /// <summary>
 /// A pipeline configuration (spec 02 §4): which editions are indexed, how they are chunked and embedded, and how the

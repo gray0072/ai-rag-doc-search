@@ -4,6 +4,7 @@ using System.Text;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Evaluation;
 using DocSearch.Lab.Ai;
+using DocSearch.Pipeline;
 
 namespace DocSearch.Lab.Dataset;
 

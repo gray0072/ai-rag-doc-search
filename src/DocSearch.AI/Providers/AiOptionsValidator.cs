@@ -122,8 +122,9 @@ public static class AiOptionsValidator
         if (provider.RequiresApiKey && string.IsNullOrWhiteSpace(provider.ApiKey))
         {
             throw new InvalidOperationException(
-                $"AI:Providers:{providerName}:ApiKey is not set. Put it in the user secrets of the lab: "
-                + $"`dotnet user-secrets set AI:Providers:{providerName}:ApiKey <key> --project src/DocSearch.Lab`.");
+                $"AI:Providers:{providerName}:ApiKey is not set. Put it in the user secrets of the host: "
+                + $"`dotnet user-secrets set AI:Providers:{providerName}:ApiKey <key> --project src/DocSearch.Lab` "
+                + "(the lab) or `--project src/DocSearch.Api` (the service).");
         }
     }
 

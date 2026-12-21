@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.AI;
 
-namespace DocSearch.Lab.Dataset;
+namespace DocSearch.AI.Chat;
 
 /// <summary>The result of a structured call: the last parsed value (if any), its problems, and how many calls it took.</summary>
 public sealed record StructuredResult<T>(T? Value, IReadOnlyList<string> Problems, int Attempts, string RawText)
@@ -102,7 +102,7 @@ public static class StructuredChat
         return options;
     }
 
-    internal static T? TryParse<T>(string text, out string error)
+    public static T? TryParse<T>(string text, out string error)
         where T : class
     {
         var json = text.Trim();

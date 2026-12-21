@@ -13,12 +13,15 @@
   <ItemGroup>
     <Using Include="Shouldly" />
     <Using Include="Xunit" />
+    <Using Include="DocSearch.Testing" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DocSearch.Core\DocSearch.Core.csproj" />
     <ProjectReference Include="..\..\src\DocSearch.AI\DocSearch.AI.csproj" />
+    <ProjectReference Include="..\..\src\DocSearch.Pipeline\DocSearch.Pipeline.csproj" />
     <ProjectReference Include="..\..\src\DocSearch.Lab\DocSearch.Lab.csproj" />
+    <ProjectReference Include="..\DocSearch.Testing\DocSearch.Testing.csproj" />
   </ItemGroup>
 
 </Project>

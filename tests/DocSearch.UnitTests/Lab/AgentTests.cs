@@ -7,7 +7,7 @@ using DocSearch.Lab;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Answering;
 using DocSearch.Lab.Eval;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 using DocSearch.UnitTests.AI;
 using DocSearch.UnitTests.Evaluation;
 using Microsoft.Extensions.AI;

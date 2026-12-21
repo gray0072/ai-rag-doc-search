@@ -1,6 +1,7 @@
 using DocSearch.Core.Chunking;
 using DocSearch.Core.Evaluation;
 using DocSearch.Core.Retrieval;
+using DocSearch.Pipeline;
 
 namespace DocSearch.UnitTests.Retrieval;
 
@@ -50,7 +51,7 @@ public sealed class CrossLingualTests
     public async Task The_chapter_map_of_the_repository_maps_translated_chapters_to_the_original()
     {
         var corpus = await TestCorpus.GetAsync();
-        var map = await ChapterMap.LoadAsync(Path.Combine(DocSearch.Lab.RepositoryPaths.FindRoot(), ChapterMap.DefaultRelativePath), corpus, TestContext.Current.CancellationToken);
+        var map = await ChapterMap.LoadAsync(Path.Combine(RepositoryPaths.FindRoot(), ChapterMap.DefaultRelativePath), corpus, TestContext.Current.CancellationToken);
 
         map.ToOriginal("jungle-book/ru", 1).ShouldBeNull(); // the preface
         map.ToOriginal("jungle-book/ru", 2).ShouldBe(1);

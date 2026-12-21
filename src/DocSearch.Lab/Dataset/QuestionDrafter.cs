@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using DocSearch.AI.Chat;
 using DocSearch.AI.Prompts;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Evaluation;

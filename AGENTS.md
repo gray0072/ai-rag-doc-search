@@ -9,9 +9,12 @@ the start of every session.
 books (*The Wonderful Wizard of Oz*, *Alice's Adventures in Wonderland*, *The Jungle Book*) in English, with Russian and
 Swedish translations where free ones exist. A .NET 10 console lab (`DocSearch.Lab`) builds in-memory indexes from cached
 embeddings, answers questions with citations, and runs experiments against a golden set: which chunking, which embedding
-model, hybrid search, rerankers, contextual retrieval, RAG versus long context, cross-lingual retrieval. AI goes through
-Microsoft.Extensions.AI with OpenAI-compatible providers: LM Studio locally (default), OpenRouter in the cloud. A service
-(API, pgvector, UI) is milestone M5 (I14–I21, planned in the roadmap; I22 is the documentation showcase). It is the sibling of
+model, hybrid search, rerankers, contextual retrieval, RAG versus long context, cross-lingual retrieval, agents. AI goes
+through Microsoft.Extensions.AI with OpenAI-compatible providers: LM Studio locally (default), OpenRouter in the cloud.
+The research (I00–I13) is done ([summary](docs/research/summary.md)). The service is milestone M5 (I14–I21; I22 is the
+documentation showcase): since I14 an Aspire AppHost runs PostgreSQL + pgvector and an API that imports the books and
+answers `POST /api/search` with the recommended retrieval, with the lab's numbers (parity run). Lab and service share
+one pipeline library (`DocSearch.Pipeline`, [ADR-0008](docs/adr/0008-service-architecture.md)). It is the sibling of
 [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search) (FilmSearch, at `../ai-rag-film-search`), whose
 conventions and provider code it reuses. The owner's goal is to grow from full-stack developer to AI engineer, so
 **explain AI-specific decisions** briefly when you make them.
@@ -32,6 +35,10 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Books (Markdown, one file per edition) | [data/books/](data/books/README.md) |
 | Corpus download and build scripts | [tools/corpus/](tools/corpus/README.md) |
 | Golden set, experiment configs, reports | `evals/datasets/`, `evals/configs/`, `evals/reports/` (from I03/I04) |
+| Pipeline shared by the lab and the service: configuration, LLM stages, factory | `src/DocSearch.Pipeline` |
+| Service (M5): Aspire AppHost, API, EF Core storage, ingestion, search | `src/DocSearch.AppHost`, `src/DocSearch.ServiceDefaults`, `src/DocSearch.Api`, `src/DocSearch.Infrastructure`; [spec 09](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md) |
+| Tests: unit, integration (Testcontainers), shared fakes | `tests/DocSearch.UnitTests`, `tests/DocSearch.IntegrationTests`, `tests/DocSearch.Testing` |
+| CI and Dependabot | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 | FilmSearch, for reuse of the provider layer and conventions | `../ai-rag-film-search` (its AGENTS.md has many pitfalls of the same tools) |
 
 ## Session workflow
@@ -133,7 +140,7 @@ python -I tools/corpus/build.py tools/corpus/.cache data/books  # rebuild the Ma
 ```bash
 dotnet build                                   # warnings are errors
 dotnet format --verify-no-changes              # format check (dotnet format fixes)
-dotnet test                                    # unit tests: no LM Studio, no network; they read data/books
+dotnet test                                    # unit and integration tests: no LM Studio, no network; integration tests need Docker
 dotnet test -- --filter-method "*Splitter*"    # runner options after -- (Microsoft.Testing.Platform)
 ```
 
@@ -167,18 +174,37 @@ dotnet run --project src/DocSearch.Lab -- eval labels -r <answers.json>#<run> [-
 dotnet run --project src/DocSearch.Lab -- eval judge-agreement -j claude-haiku [-j deepseek-flash] [-e EXP-07]  # judge vs hand labels
 ```
 
+Service (I14; Docker needed for the AppHost and the integration tests; design: [spec 09](docs/spec/09-service.md)):
+
+```bash
+dotnet run --project src/DocSearch.AppHost      # PostgreSQL + pgvector (docsearch-postgres) and the API; dashboard URL in the console
+curl http://127.0.0.1:5190/health               # the API (launch profile ports: http 5190, https 7190; dashboard https 17190); also /alive, /openapi/v1.json
+curl -X POST http://127.0.0.1:5190/api/admin/import   # import the books again (Development only); returns the report, 409 while one runs
+curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" -d '{"question":"Who is Toto?","k":5,"books":["oz"]}'  # hits, timings
+curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" --data-binary @question-ru.json  # ru/sv: a UTF-8 file
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190 -e EXP-M5 --label x  # parity: in memory vs the service
+dotnet test --project tests/DocSearch.UnitTests          # unit tests only (no Docker)
+dotnet test --project tests/DocSearch.IntegrationTests   # Testcontainers PostgreSQL + the API in process
+dotnet tool restore                                       # dotnet-ef (local tool, .config/dotnet-tools.json)
+dotnet ef migrations add I14_AddSomething --project src/DocSearch.Infrastructure --output-dir Persistence/Migrations
+dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api   # the API's OpenRouter key
+```
+
 Configuration files, metrics and report layout: [evals/README.md](evals/README.md).
 
 AI configuration: `src/DocSearch.Lab/appsettings.json`, section `AI`: providers (`lmstudio`, `openrouter`, `llamacpp`)
 and profiles (chat, embedding, rerank) that name a provider and a model. Candidates and their status:
 [docs/research/models.md](docs/research/models.md). Log lines of AI calls (cache hits, tokens, cost, retries) go to
 stderr. The OpenRouter key: `dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab`.
+The service's configuration is `src/DocSearch.Api/appsettings.json` (`Pipeline:ConfigFile`, `Corpus:BooksPath`,
+`Search`, an `AI` section with only the profiles it uses; keys in [spec 09 §5](docs/spec/09-service.md#5-configuration)),
+its key in the API's own user secrets.
 
 Pitfalls:
 - Test fixtures with verse need the Markdown hard break (two trailing spaces). Editors and `.editorconfig` trim
   trailing whitespace, so the tests write it as `{Br}` in an interpolated raw string.
 - The console is switched to UTF-8 by the lab; in an old Windows console Cyrillic may still need `chcp 65001`.
-- AI unit tests use `FakeOpenAIProvider` (tests/DocSearch.UnitTests/AI): an OpenAI-compatible HTTP handler in memory
+- AI unit tests use `FakeOpenAIProvider` (`tests/DocSearch.Testing`, shared by the unit and integration tests): an OpenAI-compatible HTTP handler in memory
   (embeddings, chat completions, model lists, scripted failures), passed to `AiProviders` as `transport`. Lab commands
   are tested through `LabCli.Create(output, error, ai)` with a `LabAiFactory` over it and a temp cache file.
 - The configuration binder appends to a list that already has items: list options default to empty and fall back in
@@ -254,6 +280,79 @@ Pitfalls:
   factorial whose run names are the levels joined by `-` (EXP-13); `-o <report.md>` appends the section.
 - `lab index bench` re-embeds the whole corpus (the cache is written, not read): with a cloud profile it costs money
   (≤ $0.03 per profile for the English books).
+
+Service pitfalls (M5, from I14):
+- The configuration, its loader, the chunker and enrichment factory, the query embedder, the LLM retrieval
+  stages and `PipelineFactory.WrapCandidates` live in `src/DocSearch.Pipeline` (namespace `DocSearch.Pipeline`), shared
+  by the lab and the service ([ADR-0008](docs/adr/0008-service-architecture.md)); the lab's `DocSearch.Lab.Pipeline`
+  keeps the in-memory index build, `chunks inspect` and the embedding bench. Shared code gets models through
+  `IPipelineAi` (providers and prompts; `LabAiSession` implements it), never through lab types. `StructuredChat` is in
+  `DocSearch.AI.Chat`.
+- Service projects (I14, [ADR-0008](docs/adr/0008-service-architecture.md)): `DocSearch.AppHost` (Aspire),
+  `DocSearch.ServiceDefaults`, `DocSearch.Api` (modules `AddXxxModule()` / `MapXxxEndpoints()` in `Modules/`),
+  `DocSearch.Infrastructure` (`DocSearchDbContext`, schema `docs`, migrations in `Persistence/Migrations`;
+  `Hosting/AiSetup.cs` registers the AI services, `Hosting/PipelineSetup.cs` loads and checks the pipeline file at
+  startup). The API's `appsettings.json` holds only the AI profiles it uses, equal to the lab's (`ServiceSettingsTests`
+  fails otherwise): change a profile in both files or the cache keys split.
+  Offset columns are `start_offset` / `end_offset` (`end` is reserved in SQL, so raw SQL needs no quoting).
+- `dotnet ef` uses `DesignTimeDbContextFactory`, so Infrastructure is its own startup project (no API build, no
+  database; the API does not reference `Microsoft.EntityFrameworkCore.Design`). Migration files come out with CRLF:
+  convert them to LF (`sed -i 's/\r$//'`) before committing. They are `generated_code` for `dotnet format`.
+- The AppHost's `docsearch-postgres` container is persistent (volume `docsearch-postgres-data`, password in the AppHost
+  user secrets): it keeps running after the AppHost stops. Reset: `docker rm -f docsearch-postgres` and
+  `docker volume rm docsearch-postgres-data`. psql inside it: `docker exec docsearch-postgres sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres -d docsearch'`.
+- Integration tests: one `pgvector/pgvector:0.8.7-pg17` container per test assembly (`PostgresFixture`, named
+  `docsearch-tests-postgres-…`), the API through `DocSearchApiFactory` (environment `Testing`, so the API's user secrets
+  are not loaded; migrations on startup; `AI:CachePath` `:memory:`). Every AI HTTP call goes to `factory.Transport`,
+  which throws by default: set it to a fake provider handler for tests that embed or chat. The database is shared:
+  assert on properties, or create an own database (`PostgresFixture.CreateDatabaseAsync`). A bad pipeline file makes
+  `factory.CreateClient()` throw `OptionsValidationException`. The factory sets a dummy OpenRouter key; with
+  `factory.Transport = fake.CreateHandler` (`new FakeOpenAIProvider { Dimensions = 3072 }`, the Gemini profile's size)
+  an import of the real `data/books` takes a few seconds.
+- Ingestion (I14, spec 09 §3): `Infrastructure/Ingestion` (`BookImporter`, `IndexIdentity`, `IndexStatus`). It chunks
+  and embeds with the lab's code (`PipelineFactory`, `IndexEmbedder` on `Chunk.IndexText`), so the vectors come from
+  `.cache/ai-cache.db`: a fresh database is imported in ~5 s with 930 cache hits and $0. If an import starts paying
+  for embeddings, a cache key differs (profile options of the API vs the lab, prefixes, index text): stop and compare.
+  `ImportOnStartup` (Development) runs before the API serves requests. The API's console log of an AppHost run is in
+  the dashboard, or in the DCP files `%TEMP%\aspire-dcp*\*_out` (grep `Import of`, `cache hits`).
+- Search (I14, spec 09 §4): `Infrastructure/Search` (`VectorQuery`, the only vector SQL; `PgVectorRetriever`;
+  `SearchService`, which builds the shared pipeline at the first search with `WrapCandidates(..., rerankFallback: true)`).
+  The pipeline always runs over `retrieval.depth` and the response keeps `k`, so the reranker sees the measured top 20.
+  A failed rerank call is a `rerank: unavailable (...)` problem (hits in candidate order, `reranked: false`), a failed
+  query embedding a 503 `embeddingUnavailable`. Uncached questions cost a Gemini query embedding (~1 s) and a DeepSeek
+  rerank call (~1 s, ~$0.0002); the API's log lines show `cache hit` or the cost. `lab search ... -k 100` with the
+  same question reads the API's cached rerank answer when the candidate lists are equal (a quick parity check).
+  Integration tests share one imported database per class (`SearchApiFixture`); the fake reranker answers with the
+  20 passages reversed, and chat responses are cached in memory, so a test that must reach the fake uses a new question.
+- Parity (I14, spec 09 §6): `lab eval retrieval --api <url>` adds a run `<name>@api` per configuration that asks the
+  service (`k` = depth) and maps its hits to the lab's chunks by id; it refuses a service that reports another
+  configuration name, chunking or embedding (so no `--set` overrides), unknown chunk ids or other offsets, and
+  `--cold`. The report's *API parity* section lists every query whose top 10 or metrics differ. The service's AI calls
+  are not in the report's cost: compare `lab cache stats` (DeepSeek chat, Gemini embedding entries) before and after.
+  With a warm cache the dev run (183 queries, both runs) takes ~10 s and $0; a query whose top 20 candidates came out
+  in another order costs one rerank call (~$0.0002). I14: 183 of 183 identical, with the exact scan and with the
+  forced HNSW index.
+- Service vector search ([ADR-0009](docs/adr/0009-vector-storage-pgvector.md)): the vector column is an untyped
+  `vector` (several models side by side); the exact scan is the default (`Search:VectorIndex = Exact`); `Hnsw` uses
+  the partial index `ix_chunk_embeddings_hnsw_3072` on `halfvec(3072)` (HNSW on `vector` stops at 2000 dimensions, on
+  `halfvec` at 4000). The index is used only when the query repeats its expression `vector::halfvec(3072)` and its
+  predicate `dimensions = 3072` literally: keep all vector SQL in `VectorQuery`. `hnsw.ef_search` (default 40 in
+  pgvector) caps the rows of one index scan: the query sets it to `max(Search:HnswEfSearch, depth)` with `SET LOCAL`,
+  inside a transaction, plus `hnsw.iterative_scan` for filters. At 930 vectors the planner alone prefers a scan and a
+  sort of the halfvec expression, so the same transaction also sets `enable_seqscan`, `enable_sort` and `jit` off
+  (`VectorQuery.SetHnswAsync`; without `jit` off JIT compiles the penalized plan for ~0.8 s): `Hnsw` really uses the
+  index, and the integration test checks that plan. The index is raw SQL in a migration, not in the EF Core model
+  snapshot.
+- CI (`.github/workflows/ci.yml`, one job on `ubuntu-latest`, 20 min): restore, Release build, format check, then unit
+  tests and integration tests as two steps (`dotnet test --project ...`); the runner's Docker runs the Testcontainers
+  database. Neither needs `.cache/ai-cache.db` (not in the repository): unit tests write temp caches, integration tests
+  use `:memory:` and the fake provider. The migrations test asserts `HasPendingModelChanges()` is false, so a model
+  change without `dotnet ef migrations add` fails `dotnet test` locally and in CI (no separate `dotnet ef` step).
+  Dependabot (`.github/dependabot.yml`, weekly): NuGet (`Directory.Packages.props`, `dotnet-ef` in
+  `.config/dotnet-tools.json`; groups aspire, opentelemetry, efcore, ai, testing; no major updates of `Microsoft.*`,
+  `Npgsql.*`, `EFCore.*`, `dotnet-ef`) and GitHub Actions. It does not see the Aspire AppHost SDK version in
+  `DocSearch.AppHost.csproj` or the pgvector image tag (C# strings in `AppHost.cs` and `PostgresFixture.cs`): update
+  them by hand, the tag in both places.
 
 ## Git
 

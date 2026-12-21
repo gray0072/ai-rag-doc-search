@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace DocSearch.Lab.Pipeline;
+namespace DocSearch.Pipeline;
 
 /// <summary>
 /// Loads a configuration file (spec 02 §4). A file may name a <c>base</c> file (relative to itself); its values are

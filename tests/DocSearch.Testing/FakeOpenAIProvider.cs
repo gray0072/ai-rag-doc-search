@@ -4,14 +4,14 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace DocSearch.UnitTests.AI;
+namespace DocSearch.Testing;
 
 /// <summary>
 /// An OpenAI-compatible provider in memory: <c>POST /embeddings</c> returns a deterministic vector per input text,
 /// <c>POST /chat/completions</c> a scripted answer, <c>GET</c> a model list. Records every request; can fail the first
 /// requests with a status code. No network, no LM Studio (NFR-7).
 /// </summary>
-internal sealed class FakeOpenAIProvider
+public sealed class FakeOpenAIProvider
 {
     public ConcurrentQueue<(HttpMethod Method, string Path, string Body)> Requests { get; } = new();
 

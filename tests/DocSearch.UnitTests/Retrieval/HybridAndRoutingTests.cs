@@ -124,6 +124,27 @@ public sealed class HybridAndRoutingTests
         reranked.Books.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task The_pipeline_result_keeps_the_candidates_before_the_reranker()
+    {
+        Chunk[] chunks = [A, B, C, D];
+        var candidates = new RandomRetriever("random", chunks, 3);
+        var all = await candidates.SearchAsync(new SearchQuery("q/en", "x", "en"), 10, TestContext.Current.CancellationToken);
+        all.Candidates.ShouldBeNull(); // a bare retriever: its hits are the candidates
+
+        var pipeline = new RetrievalPipeline("p", candidates, null, new ReverseReranker(), 3, TimeProvider.System);
+        var result = await pipeline.SearchAsync(new SearchQuery("q/en", "x", "en"), 10, TestContext.Current.CancellationToken);
+
+        result.Hits.Select(h => h.Chunk).ShouldBe([all.Hits[2].Chunk, all.Hits[1].Chunk, all.Hits[0].Chunk, all.Hits[3].Chunk]);
+        result.Candidates.ShouldNotBeNull();
+        result.Candidates.Select(h => h.Chunk).ShouldBe(all.Hits.Select(h => h.Chunk)); // the candidate order and scores
+        result.Candidates.Select(h => h.Score).ShouldBe(all.Hits.Select(h => h.Score));
+
+        var plain = await new RetrievalPipeline("p", candidates, new FixedRouter("alice"), null, 0, TimeProvider.System)
+            .SearchAsync(new SearchQuery("q/en", "x", "en"), 10, TestContext.Current.CancellationToken);
+        plain.Candidates.ShouldBe(plain.Hits); // no reranker: the same list
+    }
+
     private sealed class Encoder(float[] vector) : IQueryEncoder
     {
         public Task<ReadOnlyMemory<float>> EncodeQueryAsync(string query, CancellationToken cancellationToken) => Task.FromResult<ReadOnlyMemory<float>>(vector);

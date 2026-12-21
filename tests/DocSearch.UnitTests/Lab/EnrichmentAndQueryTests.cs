@@ -6,6 +6,7 @@ using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Eval;
 using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 using DocSearch.UnitTests.AI;
 using static DocSearch.UnitTests.Retrieval.RetrieverTests;
 
@@ -41,7 +42,7 @@ public sealed class EnrichmentAndQueryTests : IDisposable
     {
         var corpus = await TestCorpus.GetAsync();
         var oz = corpus.FindEdition("oz/en")!;
-        var chunk = IndexBuilder.CreateChunker(new ChunkingConfig { Strategy = "paragraph-pack", MaxTokens = 256 }).Split(oz).First(c => c.Chapter == 16);
+        var chunk = PipelineFactory.CreateChunker(new ChunkingConfig { Strategy = "paragraph-pack", MaxTokens = 256 }).Split(oz).First(c => c.Chapter == 16);
         ChunkHeaders.For("book-chapter", oz, chunk).ShouldBe("The Wonderful Wizard of Oz › Chapter XV. The Discovery of Oz, the Terrible");
         ChunkHeaders.For("none", oz, chunk).ShouldBeEmpty();
         Should.Throw<ArgumentException>(() => ChunkHeaders.For("title", oz, chunk));
@@ -101,7 +102,7 @@ public sealed class EnrichmentAndQueryTests : IDisposable
     {
         var corpus = await TestCorpus.GetAsync();
         var oz = corpus.FindEdition("oz/en")!;
-        var chunks = IndexBuilder.CreateChunker(new ChunkingConfig { Strategy = "paragraph-pack", MaxTokens = 256 }).Split(oz).Where(c => c.Chapter == 2).Take(2).ToList();
+        var chunks = PipelineFactory.CreateChunker(new ChunkingConfig { Strategy = "paragraph-pack", MaxTokens = 256 }).Split(oz).Where(c => c.Chapter == 2).Take(2).ToList();
         using var session = Session();
         var writer = new ChunkContextWriter(session.Providers.CreateChatClient("chat"), session.Prompts.Get("chunk-context"), 2, 100);
         _fake.ChatAnswers.Enqueue("The Munchkins greet Dorothy.");

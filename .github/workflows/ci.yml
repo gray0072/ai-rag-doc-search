@@ -19,9 +19,9 @@ env:
 
 jobs:
   dotnet:
-    name: .NET build, format and unit tests
+    name: .NET build, format, unit and integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -38,6 +38,13 @@ jobs:
       - name: Format check
         run: dotnet format --verify-no-changes --no-restore
 
-      # Unit tests only: no LM Studio, no network (NFR-7). They read the corpus in data/books.
-      - name: Test
-        run: dotnet test --no-build --configuration Release
+      # No LM Studio, no network to models (NFR-7). Unit tests read the corpus in data/books; the AI cache
+      # (.cache/ai-cache.db) is not in the repository and no test needs it.
+      - name: Unit tests
+        run: dotnet test --no-build --configuration Release --project tests/DocSearch.UnitTests/DocSearch.UnitTests.csproj
+
+      # I14: the API in process against PostgreSQL + pgvector started by Testcontainers (Docker is on the ubuntu runner;
+      # the image pgvector/pgvector:0.8.7-pg17 is pulled on the first run). The AI cache is in memory and every AI call
+      # is faked; the migrations test also fails on model changes without a migration.
+      - name: Integration tests
+        run: dotnet test --no-build --configuration Release --project tests/DocSearch.IntegrationTests/DocSearch.IntegrationTests.csproj

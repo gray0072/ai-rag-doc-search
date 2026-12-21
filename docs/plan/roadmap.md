@@ -37,7 +37,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | I11 | [Cross-lingual retrieval](iterations/I11-cross-lingual.md) | EXP-11 | I08 | 1–2 | done |
 | I12 | [Agentic multi-hop retrieval](iterations/I12-agentic.md) | EXP-12 | I09 | 1–2 | done |
 | I13 | [Final combination and write-up](iterations/I13-final.md) | EXP-13 | I09–I12 | 1 | done |
-| I14 | [Service skeleton: Aspire, pgvector, ingestion, search API](iterations/I14-service-skeleton-search-api.md) | parity | I13 | 2 | todo |
+| I14 | [Service skeleton: Aspire, pgvector, ingestion, search API](iterations/I14-service-skeleton-search-api.md) | parity | I13 | 2 | done |
 | I15 | [Answers API: RAG and the agent, streaming, citations](iterations/I15-answers-api.md) | parity | I14 | 2 | todo |
 | I16 | [Chat UI with citations and a reading pane](iterations/I16-chat-ui.md) | — | I15 | 2 | todo |
 | I17 | [Documents: upload, versions, incremental re-indexing](iterations/I17-documents-reindexing.md) | — | I14 | 2 | todo |

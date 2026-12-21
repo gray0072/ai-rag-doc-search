@@ -79,10 +79,14 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 - Answers with citations and refusal, through local (LM Studio) or cloud (OpenRouter) models.
 - An evaluation harness: golden set, retrieval metrics, answer metrics with an LLM judge, reports in `evals/reports/`.
 
-### Next (milestone M5, planned in the [roadmap](../plan/roadmap.md): I14–I22)
-- An HTTP API, a chat UI with expandable citations, .NET Aspire, PostgreSQL + pgvector.
-- Access rights per document, incremental re-indexing of a changed document, document versions.
-- Observability, cost tracking, deployment.
+### Next (milestone M5, in progress, planned in the [roadmap](../plan/roadmap.md): I14–I22)
+- The research is done ([summary](../research/summary.md)); the recommended pipeline moves into a service:
+  [09 — Service](09-service.md), [ADR-0008](../adr/0008-service-architecture.md).
+- I14 (done): .NET Aspire, PostgreSQL + pgvector, ingestion of the books, a search API with the same numbers as
+  the lab ([parity report](../../evals/reports/2026-12-21_EXP-M5_i14-parity.md), [ADR-0009](../adr/0009-vector-storage-pgvector.md)).
+- Then: an answers API with streaming (I15), a chat UI with expandable citations (I16), document upload, versions and
+  incremental re-indexing (I17), access rights per document (I18), observability and cost tracking (I19), evaluation
+  in CI (I20), deployment (I21).
 
 ### Out of scope
 - Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a
@@ -130,6 +134,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 06 | [Answering](06-answering.md): grounded answers, citations, refusal, chat models, long-context baseline |
 | 07 | [Evaluation](07-evaluation.md): golden set, metrics, judge, reports |
 | 08 | [Research plan](08-research-plan.md): the experiments, their questions, variables and hypotheses |
+| 09 | [Service](09-service.md): data model, ingestion, search API, configuration of the service (M5) |
 
 ---
 

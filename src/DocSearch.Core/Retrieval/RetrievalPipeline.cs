@@ -13,7 +13,7 @@ public sealed record QueryStage(IQueryTransformer Transformer, bool Original, do
 /// below the rerank depth keep their order after the reranked ones, so every depth-based metric still sees the full
 /// list. The router and the reranker read the question as asked, not the transformed texts. An edition language filter
 /// (<see cref="EditionLanguages"/>, EXP-11) limits every search to the editions in the language of the question (and
-/// English).
+/// English). The result keeps the candidate list before the reranker (<see cref="RetrievalResult.Candidates"/>).
 /// </summary>
 public sealed class RetrievalPipeline(
     string name,
@@ -47,6 +47,7 @@ public sealed class RetrievalPipeline(
         }
 
         var hits = await SearchTextsAsync(query, depth, timings, problems, cancellationToken).ConfigureAwait(false);
+        var candidates = hits;
         if (reranker is not null && hits.Count > 0)
         {
             var started = timeProvider.GetTimestamp();
@@ -56,7 +57,7 @@ public sealed class RetrievalPipeline(
             AddProblem(problems, "rerank", reranked.Problem);
         }
 
-        return new RetrievalResult(hits, timings, books, problems.Count == 0 ? null : problems);
+        return new RetrievalResult(hits, timings, books, problems.Count == 0 ? null : problems) { Candidates = candidates };
     }
 
     /// <summary>

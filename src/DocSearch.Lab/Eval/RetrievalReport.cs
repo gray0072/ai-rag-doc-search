@@ -85,6 +85,10 @@ public sealed record RunResult
 
     public required IReadOnlyList<QueryOutcome> Queries { get; init; }
 
+    /// <summary>The service the run searched through (<c>--api</c>, spec 09 §6); null: the in-memory index.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ApiRun? Api { get; init; }
+
     public string Mode => Config["retrieval"]?["mode"]?.GetValue<string>() ?? "?";
 
     /// <summary>Mode, fusion, query transformation, book filter and reranker in a few words: <c>hybrid rrf k60 w0.5 n50; query hyde deepseek-flash query-hyde.v1; books vote-5-0.6; rerank cross-encoder bge @20</c>.</summary>

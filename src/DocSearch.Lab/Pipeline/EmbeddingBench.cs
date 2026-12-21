@@ -3,6 +3,7 @@ using DocSearch.Core.Evaluation;
 using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Eval;
+using DocSearch.Pipeline;
 
 namespace DocSearch.Lab.Pipeline;
 
@@ -43,7 +44,7 @@ public static class EmbeddingBench
                 .ToList();
             var names = r.GetValue(profiles) is { Length: > 0 } p ? p : [pipeline.Index.Embedding ?? throw new ArgumentException("No profile given and no index.embedding.")];
 
-            var chunker = IndexBuilder.CreateChunker(pipeline.Index.Chunking);
+            var chunker = PipelineFactory.CreateChunker(pipeline.Index.Chunking);
             var chunks = pipeline.Editions
                 .Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus."))
                 .SelectMany(chunker.Split)

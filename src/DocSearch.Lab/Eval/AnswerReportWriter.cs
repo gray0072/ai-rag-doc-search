@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DocSearch.AI.Usage;
 using DocSearch.Core.Evaluation;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 
 namespace DocSearch.Lab.Eval;
 

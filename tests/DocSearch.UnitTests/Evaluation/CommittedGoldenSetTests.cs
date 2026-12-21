@@ -1,5 +1,5 @@
 using DocSearch.Core.Evaluation;
-using DocSearch.Lab;
+using DocSearch.Pipeline;
 
 namespace DocSearch.UnitTests.Evaluation;
 

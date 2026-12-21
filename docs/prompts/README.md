@@ -67,3 +67,4 @@ Rules:
 | [S13](sessions/2026-12-21_S13_agentic.md) | 2026-12-21 | I12 | Agentic multi-hop retrieval |
 | [S14](sessions/2026-12-21_S14_final.md) | 2026-12-21 | I13 | Final combination and write-up |
 | [S15](sessions/2026-12-21_S15_m5-plan.md) | 2026-12-21 | M5 | M5 plan: the service, first iteration |
+| [S16](sessions/2026-12-21_S16_service-skeleton.md) | 2026-12-21 | I14 | Service skeleton, pgvector, ingestion, search API |

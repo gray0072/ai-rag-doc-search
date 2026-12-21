@@ -9,7 +9,7 @@ using DocSearch.Core.Answering;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Evaluation;
 using DocSearch.Core.Text;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 
 namespace DocSearch.Lab.Eval;
 
@@ -71,7 +71,7 @@ public static partial class AnswerLabels
         Dictionary<string, Core.Chunking.Chunk>? chunks = null;
         if (questions.Any(o => o.Passages.Count > 0))
         {
-            var chunker = IndexBuilder.CreateChunker(config.Index.Chunking);
+            var chunker = PipelineFactory.CreateChunker(config.Index.Chunking);
             chunks = config.Editions.Select(e => corpus.FindEdition(e) ?? throw new InvalidDataException($"No edition '{e}'."))
                 .SelectMany(chunker.Split)
                 .ToDictionary(c => c.Id, StringComparer.Ordinal);

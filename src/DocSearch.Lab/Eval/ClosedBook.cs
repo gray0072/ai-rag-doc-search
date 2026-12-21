@@ -3,6 +3,7 @@ using System.Text;
 using DocSearch.AI.Usage;
 using DocSearch.Core.Evaluation;
 using DocSearch.Lab.Ai;
+using DocSearch.Pipeline;
 using Microsoft.Extensions.AI;
 
 namespace DocSearch.Lab.Eval;

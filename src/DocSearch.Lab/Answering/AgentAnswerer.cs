@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using DocSearch.AI.Chat;
 using DocSearch.AI.Prompts;
 using DocSearch.Core.Answering;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
-using DocSearch.Lab.Dataset;
 using Microsoft.Extensions.AI;
 
 namespace DocSearch.Lab.Answering;

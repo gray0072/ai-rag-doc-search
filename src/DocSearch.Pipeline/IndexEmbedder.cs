@@ -1,8 +1,7 @@
 using DocSearch.AI.Embeddings;
 using DocSearch.Core.Retrieval;
-using DocSearch.Lab.Ai;
 
-namespace DocSearch.Lab.Pipeline;
+namespace DocSearch.Pipeline;
 
 /// <summary>
 /// The embedding side of a configuration (spec 05 §2): the embedder of <c>index.embedding</c>, with or without the
@@ -33,11 +32,11 @@ public sealed class IndexEmbedder : IQueryEncoder
         Embedder.Profile + (Truncated ? $" {Dimensions}d" : "") + (Embedder.Prefixes ? "" : " no-prefixes");
 
     /// <param name="config">The configuration.</param>
-    /// <param name="ai">The AI session.</param>
+    /// <param name="ai">The providers and prompts of the host.</param>
     /// <param name="readCache">False embeds the documents again (a cold build).</param>
     /// <param name="readQueryCache">False embeds every query again (cold query latency); documents still come from the cache.</param>
     /// <exception cref="ArgumentException">The configuration asks for a truncation the profile does not allow.</exception>
-    public static IndexEmbedder Create(PipelineConfig config, LabAiSession ai, bool readCache = true, bool readQueryCache = true)
+    public static IndexEmbedder Create(PipelineConfig config, IPipelineAi ai, bool readCache = true, bool readQueryCache = true)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(ai);

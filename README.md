@@ -1,31 +1,105 @@
 # DocSearch — RAG research over long documents
 
+[![CI](https://github.com/gray0072/ai-rag-doc-search/actions/workflows/ci.yml/badge.svg)](https://github.com/gray0072/ai-rag-doc-search/actions/workflows/ci.yml)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
+![AI: LM Studio | OpenRouter](https://img.shields.io/badge/AI-LM%20Studio%20%7C%20OpenRouter-111)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A learning project: question answering with citations over three public-domain books, built to **measure** the
 decisions of a document RAG system rather than guess them: how to chunk, which embedding model, whether hybrid search,
 rerankers and contextual retrieval pay off, and whether RAG is needed at all when a book fits into the context window.
+The research is done; the recommended pipeline is now becoming a service (API, PostgreSQL + pgvector, later a chat UI).
 
 The sibling of [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search), which searched a catalog of short
 records; here the source is long continuous text.
+
+[Quick start](#quick-start) · [Documentation](docs/README.md) · [Research summary](docs/research/summary.md) ·
+[Findings](docs/research/findings.md) · [Roadmap](docs/plan/roadmap.md)
 
 | | |
 |---|---|
 | **Corpus** | *The Wonderful Wizard of Oz*, *Alice's Adventures in Wonderland*, *The Jungle Book*: English originals, Russian and Swedish public-domain translations, as readable Markdown in [data/books](data/books/README.md) |
 | **Questions** | English, Russian, Swedish; answers in the language of the question, with paragraph citations, or "the book does not say" |
-| **Stack** | .NET 10, Microsoft.Extensions.AI, LM Studio (local) or OpenRouter (cloud), in-memory indexes, a console research lab |
-| **Method** | Golden set with evidence spans, recall at a token budget, LLM judge calibrated against hand labels, dev/test split, bootstrap confidence intervals |
-| **Status** | Corpus model, lab console, AI providers with on-disk caches, model inventory ([I02](docs/plan/iterations/I02-ai-providers-caches.md)); golden set v1 with 150 questions in en/ru/sv, awaiting the owner's review ([I03](docs/plan/iterations/I03-golden-set.md), [datasets](evals/datasets/README.md)); retrieval evaluation runner and the first baselines ([I04](docs/plan/iterations/I04-retrieval-eval-baselines.md), [evaluations](evals/README.md), [findings](docs/research/findings.md)); chunking study: seven strategies measured, default `paragraph-pack` 256 ([I05](docs/plan/iterations/I05-chunking-study.md)); embedding study: eleven models, prefixes and Matryoshka dimensions measured, baseline now Gemini embedding via OpenRouter ([I06](docs/plan/iterations/I06-embedding-study.md)); hybrid search, book routing and rerankers: the baseline now reranks the top 20 with an LLM (DeepSeek via OpenRouter), hybrid and routing add nothing ([I07](docs/plan/iterations/I07-hybrid-rerank.md)); grounded answers with citations and refusals, a judge calibrated on hand labels, answer model DeepSeek via OpenRouter (local: Gemma 4 12B) ([I08](docs/plan/iterations/I08-grounded-answers.md)); enrichment (contextual retrieval) and query transformations measured, none pays off on dev ([I09](docs/plan/iterations/I09-enrichment-query.md)); RAG versus long context: the whole book answers better at a higher cost, RAG stays ([I10](docs/plan/iterations/I10-rag-vs-long-context.md)); cross-lingual retrieval: ru/sv questions search the English original ([I11](docs/plan/iterations/I11-cross-lingual.md)); an agent with search and read tools beats single-shot RAG on aggregation and multi-hop questions at 1.9× the cost ([I12](docs/plan/iterations/I12-agentic.md)); final combination: the baseline retrieval stays, the recommended pipeline answers with the agent ([I13](docs/plan/iterations/I13-final.md), [research summary](docs/research/summary.md)); next: the service (M5, planned: [roadmap](docs/plan/roadmap.md), first iteration [I14](docs/plan/iterations/I14-service-skeleton-search-api.md)) |
+| **Stack** | .NET 10, Microsoft.Extensions.AI, LM Studio (local) or OpenRouter (cloud); a console research lab with in-memory indexes; the service: ASP.NET Core Minimal APIs, .NET Aspire, EF Core, PostgreSQL 17 + pgvector |
+| **Method** | Golden set of 150 questions with evidence spans, recall at a token budget, LLM judge calibrated against hand labels, dev/test split, bootstrap confidence intervals |
 
-## Run
+## What the research found
 
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). AI commands need
-[LM Studio](https://lmstudio.ai) with the server on (`lms server start`) and the model loaded
-(`lms load google/gemma-4-e4b`, `lms load text-embedding-embeddinggemma-300m`), or an OpenRouter key for the cloud
-profiles. The baseline configuration embeds with Gemini, reranks and answers with DeepSeek through OpenRouter (texts and
-questions not yet cached need the key); the EXP-01..03 configurations use EmbeddingGemma locally. Local rerankers
-(EXP-06) run in llama.cpp's `llama-server` (see AGENTS.md). Profiles and models: [docs/research/models.md](docs/research/models.md).
+Thirteen experiments (EXP-01..13), decided on dev and confirmed on test (89 questions × en/ru/sv). Every number and its
+report: [research summary](docs/research/summary.md) and [findings](docs/research/findings.md).
+
+| Question | Answer (test split) |
+|---|---|
+| How to chunk? | Whole paragraphs packed up to 256 tokens: recall@B2000 0.71 vs 0.59 for fixed 512-token chunks |
+| Which embedding? | Gemini embedding (cloud) 0.82 vs 0.71 for EmbeddingGemma; local Qwen3-Embedding-8B equal to Gemini |
+| Hybrid search, book routing? | No gain over dense search with a strong embedding |
+| Reranker? | An LLM listwise rerank of the top 20 (DeepSeek V4.1 Flash): recall@B2000 0.82 → 0.91, MRR 0.71 → 0.86; cross-encoders do not help |
+| Contextual retrieval, HyDE, multi-query? | No change inside the confidence interval |
+| RAG or the whole book in context? | The whole book +0.04 correctness at ~2× the cost with a warm provider cache, 6× without: RAG stays |
+| Russian and Swedish questions? | Search the English original with the multilingual embedding; indexing free translations costs −0.09 correctness |
+| An agent with search and read tools? | +0.04 correctness on list and multi-hop questions at 1.9× the cost |
+| **Recommended pipeline** | Baseline retrieval + agent answers: correctness **0.95**, faithfulness 0.98, citation precision 0.97, about **$0.09 per 100 questions** ([ADR-0007](docs/adr/0007-recommended-pipeline.md)) |
+
+## The service (M5, in progress)
+
+[I14](docs/plan/iterations/I14-service-skeleton-search-api.md) built the skeleton: an Aspire AppHost starts PostgreSQL
+with pgvector and the API; the API imports the three English books (3 documents, 2,845 paragraphs, 930 chunks with
+Gemini vectors, idempotent by content hashes) and answers `POST /api/search` with the recommended retrieval (dense
+search in pgvector, LLM rerank of the top 20). The proof that the port is right: the lab's retrieval evaluation sent
+through the API gives the same numbers as the in-memory index, 183 of 183 dev queries identical
+([parity report](evals/reports/2026-12-21_EXP-M5_i14-parity.md)). Design: [spec 09](docs/spec/09-service.md),
+[ADR-0008](docs/adr/0008-service-architecture.md) (a modular monolith next to the lab, one shared pipeline library),
+[ADR-0009](docs/adr/0009-vector-storage-pgvector.md) (exact scan by default, an HNSW index on `halfvec` behind a
+setting). Answers with streaming come in I15, the chat UI in I16 ([roadmap](docs/plan/roadmap.md)).
+
+## Quick start
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The service and the integration tests also need
+[Docker Desktop](https://www.docker.com/products/docker-desktop/) (running). The recommended configuration embeds with
+Gemini and reranks with DeepSeek through [OpenRouter](https://openrouter.ai) (a key); local profiles run in
+[LM Studio](https://lmstudio.ai).
+
+### The service
 
 ```bash
-dotnet test                                                         # unit tests (no LM Studio, no network)
+git clone https://github.com/gray0072/ai-rag-doc-search.git && cd ai-rag-doc-search
+dotnet dev-certs https --trust
+dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api
+dotnet run --project src/DocSearch.AppHost
+```
+
+The console prints the **Aspire dashboard** login URL (https://localhost:17190). The first start creates the container
+`docsearch-postgres` (`pgvector/pgvector:0.8.7-pg17`, persistent, volume `docsearch-postgres-data`), applies the
+migrations and imports the books. The embeddings go through the AI cache `.cache/ai-cache.db`, which is not in the
+repository: on a fresh clone the first import embeds the 930 chunks with Gemini (about $0.03); later imports change
+nothing. Then search (API on http://127.0.0.1:5190 and https://localhost:7190):
+
+```bash
+curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" \
+  -d '{"question":"What did Dorothy wear on her feet to go home?","k":5}'
+curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" \
+  -d '{"question":"Who is Toto?","books":["oz"]}'          # limit to books: oz, alice, jungle-book
+curl -X POST http://127.0.0.1:5190/api/admin/import       # import again (Development only): the report, nothing changes
+curl http://127.0.0.1:5190/health                         # also /alive and /openapi/v1.json
+```
+
+The response has the hits (chunk text, book, chapter, paragraph ids, offsets, similarity, the reranker's order) and the
+time of each stage. Questions in Russian and Swedish work too (from Git Bash send them as a UTF-8 file:
+`--data-binary @question.json`). An uncached question costs a Gemini query embedding and a DeepSeek rerank call
+(about $0.0002, 2–4 s); a repeated one is read from the cache.
+
+### The lab and the tests
+
+AI commands of the lab need LM Studio with the server on (`lms server start`) and the model loaded
+(`lms load google/gemma-4-e4b`, `lms load text-embedding-embeddinggemma-300m`), or an OpenRouter key for the cloud
+profiles (texts and questions not yet cached need it). The EXP-01..03 configurations use EmbeddingGemma locally; local
+rerankers (EXP-06) run in llama.cpp's `llama-server` (see [AGENTS.md](AGENTS.md)). Profiles and models:
+[docs/research/models.md](docs/research/models.md).
+
+```bash
+dotnet test                                                         # unit + integration tests (no LM Studio, no network; Docker)
+dotnet test --project tests/DocSearch.UnitTests                     # unit tests only, without Docker
 dotnet run --project src/DocSearch.Lab -- corpus stats              # statistics of the seven editions
 dotnet run --project src/DocSearch.Lab -- corpus show oz/en/c02/p001
 dotnet run --project src/DocSearch.Lab -- corpus find "silver shoes"
@@ -37,6 +111,7 @@ dotnet run --project src/DocSearch.Lab -- ask "Who gave the Lion courage?"      
 dotnet run --project src/DocSearch.Lab -- ask "What did Alice eat or drink?" -c evals/configs/recommended.json  # the agent
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-01/bm25.json -c evals/configs/exp-01/dense.json
 dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/baseline.json -s dev     # judged answers (costs cents)
+dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190  # parity: in memory vs the service
 
 # OpenRouter profiles need a key (stored outside the repository):
 dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab
@@ -44,12 +119,27 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 
 ## Read
 
+- [Documentation hub](docs/README.md): every document in one place
 - [Spec overview](docs/spec/00-overview.md): what and why, how it transfers to documents at work
 - [Research plan](docs/spec/08-research-plan.md): 13 experiments with hypotheses
-- [Roadmap](docs/plan/roadmap.md)
 - [Research summary](docs/research/summary.md): the recommended pipeline, decisions with numbers, cost, what transfers to work
 - [Findings](docs/research/findings.md): what the experiments showed
 - [Evaluations](evals/README.md): golden set, configurations, metrics, reports
+- [Service spec](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md): the service (M5)
+- [Roadmap](docs/plan/roadmap.md): iterations and their status
+
+## Status
+
+Research (M1–M4, I00–I13) is done: corpus and lab, AI providers with caches, golden set v1 (150 questions in en/ru/sv;
+the owner's final review of [I03](docs/plan/iterations/I03-golden-set.md) is still open), the evaluation runner, and
+the studies of chunking, embeddings, hybrid search and rerankers, grounded answers, enrichment and query
+transformations, RAG versus long context, cross-lingual retrieval, an agent, and the final combination
+([summary](docs/research/summary.md)). The service (M5) has started: I14, the skeleton with ingestion and the search
+API, is done; next are the answers API (I15) and document upload with re-indexing (I17).
+
+Every iteration has a [plan file](docs/plan/iterations/) with tasks and a written result. The project is built with AI
+coding agents; the rules for them are in [AGENTS.md](AGENTS.md), and every prompt is in the
+[prompt history](docs/prompts/README.md).
 
 ## License
 

@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text;
+using DocSearch.AI.Chat;
 using DocSearch.AI.Prompts;
 using DocSearch.AI.Rerank;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Retrieval;
-using DocSearch.Lab.Dataset;
 using Microsoft.Extensions.AI;
 
-namespace DocSearch.Lab.Pipeline;
+namespace DocSearch.Pipeline;
 
 /// <summary>The answer of the book router: a book id or <c>all</c>.</summary>
 public sealed record BookChoice(string Book);

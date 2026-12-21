@@ -1,7 +1,7 @@
+using DocSearch.AI.Chat;
 using DocSearch.AI.Prompts;
 using DocSearch.Core.Answering;
-using DocSearch.Lab.Dataset;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 using Microsoft.Extensions.AI;
 
 namespace DocSearch.Lab.Answering;

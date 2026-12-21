@@ -12,7 +12,7 @@ using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Answering;
 using DocSearch.Lab.Dataset;
-using DocSearch.Lab.Pipeline;
+using DocSearch.Pipeline;
 
 namespace DocSearch.Lab.Eval;
 
