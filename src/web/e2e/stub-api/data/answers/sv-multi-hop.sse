@@ -1,0 +1,27 @@
+event: started
+data: {"question":"Vilken jurymedlem slutade med att skriva med ett finger istället för en penna, och varför?","language":"sv","method":"agent","conversationId":"01a29e42-17ce-7b70-88d1-03ed5305876e","turnId":"01a29e42-17ce-762b-89e9-1f5faf7c29cc"}
+
+event: model
+data: {"step":1,"kind":"tools","ms":1.3,"inputTokens":1249,"outputTokens":125,"text":"I'll search for this in Alice (the trial scene with the jury)."}
+
+event: search
+data: {"step":1,"query":"jury write with one finger instead of pencil","book":"alice","passages":["alice/en/c11#005","alice/en/c12#009","alice/en/c11#003","alice/en/c12#002","alice/en/c12#003","alice/en/c12#007"],"tokens":1780,"ms":57.4,"error":null}
+
+event: search
+data: {"step":1,"query":"juror finger slate pencil squeaking","book":"alice","passages":["alice/en/c12#014","alice/en/c12#001","alice/en/c12#008"],"tokens":598,"ms":2083.3,"error":null}
+
+event: model
+data: {"step":2,"kind":"tools","ms":2,"inputTokens":3861,"outputTokens":155,"text":"{\"answerable\": true, \"answer\": \"Det var Bill, ödlan, som fick skriva med ett finger i stället för penna: Alice tog ifrån honom hans gnisslande pennstift eftersom hon inte stod ut med ljudet, och efter att ha letat förgäves efter det måste han skriva med ett finger resten av dagen [alice/en/c11/p009]. Det var dock till föga nytta, eftersom det inte lämnade något märke på tavlan [alice/en/c11/p009].\", \"citations\": [\"alice/en/c11/p009\"], \"language\": \"sv\"}"}
+
+event: answer
+data: {"answerable":true,"text":"Det var Bill, ödlan, som fick skriva med ett finger i stället för penna: Alice tog ifrån honom hans gnisslande pennstift eftersom hon inte stod ut med ljudet, och efter att ha letat förgäves efter det måste han skriva med ett finger resten av dagen [alice/en/c11/p009]. Det var dock till föga nytta, eftersom det inte lämnade något märke på tavlan [alice/en/c11/p009].","language":"sv","failed":false}
+
+event: citations
+data: {"citations":[{"id":"alice/en/c11/p009","book":"alice","edition":"alice/en","bookTitle":"Alice's Adventures in Wonderland","chapter":{"id":"alice/en/c11","number":11,"title":"Chapter XI. Who Stole the Tarts?"},"start":123887,"end":124365,"text":"One of the jurors had a pencil that squeaked. This of course, Alice could not stand, and she went round the court and got behind him, and very soon found an opportunity of taking it away. She did it so quickly that the poor little juror (it was Bill, the Lizard) could not make out at all what had become of it; so, after hunting all about for it, he was obliged to write with one finger for the rest of the day; and this was of very little use, as it left no mark on the slate."}],"invalidCitations":[],"uncited":false,"misquotes":[]}
+
+event: usage
+data: {"modelCalls":2,"inputTokens":5110,"outputTokens":280,"cachedInputTokens":2304,"costUsd":0.000264,"timings":[{"stage":"model","ms":3.3},{"stage":"tools","ms":2087.4}],"totalMs":2104.9,"problems":null}
+
+event: done
+data: {}
+

@@ -65,6 +65,12 @@ through the API gives the same answers, citations and context on 183 of 183 dev 
 event, conversations by question rewriting). Next: the chat UI (I16) and document upload (I17)
 ([roadmap](docs/plan/roadmap.md)).
 
+[I16](docs/plan/iterations/I16-chat-ui.md) added the web app (`src/web`, Vite + React, started by the AppHost): ask in
+English, Russian or Swedish, watch the agent's searches while it works, read the answer with numbered citation chips,
+open a citation in a reading pane that shows its chapter with the paragraph highlighted, continue a conversation with
+follow-ups, and browse the books in a library. Design: [spec 10](docs/spec/10-web-app.md),
+[ADR-0011](docs/adr/0011-web-app-stack.md) (the FilmSearch web stack without server rendering).
+
 ## Quick start
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The service and the integration tests also need
@@ -120,6 +126,22 @@ events as the agent works, then `answer`, `citations`, `usage` and `done` (an `e
 the start). An uncached agent answer takes 2–6 model calls and a few seconds (about $0.001 with the searches); a
 repeated question is read from the cache.
 
+### The web app
+
+The AppHost also starts the web app (it needs [Node.js 24](https://nodejs.org); `npm install` runs on the first
+start). Open the `web` URL from the Aspire dashboard, ask a question or pick an example, click a numbered source to
+read it in its chapter, and open **Library** to browse the books. Without the AppHost, run the API and then:
+
+```bash
+cd src/web
+npm install
+npm run dev                       # http://localhost:5173, /api proxied to http://127.0.0.1:5190 (API_URL overrides)
+npm run lint && npm run typecheck && npm test   # ESLint, TypeScript, Vitest
+npm run build && npm run e2e      # Playwright smoke test against the stub API (npx playwright install chromium first)
+```
+
+The example questions are golden dev questions, so with the lab's AI cache they are answered for $0.
+
 ### The lab and the tests
 
 AI commands of the lab need LM Studio with the server on (`lms server start`) and the model loaded
@@ -158,6 +180,7 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 - [Findings](docs/research/findings.md): what the experiments showed
 - [Evaluations](evals/README.md): golden set, configurations, metrics, reports
 - [Service spec](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md): the service (M5)
+- [Web app spec](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md): the chat, reading pane and library (I16)
 - [Roadmap](docs/plan/roadmap.md): iterations and their status
 
 ## Status

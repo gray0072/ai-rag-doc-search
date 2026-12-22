@@ -1,0 +1,49 @@
+{
+  "id": "jungle-book/en/c02",
+  "book": "jungle-book",
+  "edition": "jungle-book/en",
+  "language": "en",
+  "bookTitle": "The Jungle Book",
+  "number": 2,
+  "title": "Hunting-Song of the Seeonee Pack",
+  "paragraphs": [
+    {
+      "id": "jungle-book/en/c02/p001",
+      "kind": "verse",
+      "start": 38540,
+      "end": 38753,
+      "text": "As the dawn was breaking the Sambhur belled\nOnce, twice and again!\nAnd a doe leaped up, and a doe leaped up\nFrom the pond in the wood where the wild deer sup.\nThis I, scouting alone, beheld,\nOnce, twice and again!"
+    },
+    {
+      "id": "jungle-book/en/c02/p002",
+      "kind": "verse",
+      "start": 38755,
+      "end": 38981,
+      "text": "As the dawn was breaking the Sambhur belled\nOnce, twice and again!\nAnd a wolf stole back, and a wolf stole back\nTo carry the word to the waiting pack,\nAnd we sought and we found and we bayed on his track\nOnce, twice and again!"
+    },
+    {
+      "id": "jungle-book/en/c02/p003",
+      "kind": "verse",
+      "start": 38983,
+      "end": 39090,
+      "text": "As the dawn was breaking the Wolf Pack yelled\nOnce, twice and again!\nFeet in the jungle that leave no mark!"
+    },
+    {
+      "id": "jungle-book/en/c02/p004",
+      "kind": "verse",
+      "start": 39092,
+      "end": 39198,
+      "text": "Eyes that can see in the dark--the dark!\nTongue--give tongue to it!  Hark!  O hark!\nOnce, twice and again!"
+    }
+  ],
+  "previous": {
+    "id": "jungle-book/en/c01",
+    "number": 1,
+    "title": "Mowgli’s Brothers"
+  },
+  "next": {
+    "id": "jungle-book/en/c03",
+    "number": 3,
+    "title": "Kaa’s Hunting"
+  }
+}

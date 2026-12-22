@@ -8,7 +8,7 @@ indent_size = 4
 insert_final_newline = true
 trim_trailing_whitespace = true
 
-[*.{json,jsonc,yml,yaml,props,targets,csproj,slnx}]
+[*.{json,jsonc,yml,yaml,ts,tsx,js,jsx,mjs,css,html,props,targets,csproj,slnx}]
 indent_size = 2
 
 [*.md]

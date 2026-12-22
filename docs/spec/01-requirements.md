@@ -65,6 +65,10 @@ From M5 ([09 — Service](09-service.md), [ADR-0008](../adr/0008-service-archite
 | FR-S8 | `GET /api/paragraphs/{id}?before=&after=` returns a paragraph with up to 20 neighbors on each side in its chapter, with book, chapter, offsets and whether the chapter goes on beyond the window (I15). |
 | FR-S9 | Each ask is a turn of a stored conversation. A follow-up (`conversationId`) is rewritten into a standalone question in its own language from the last turns before it is answered; the conversations can be listed, read with their turns and citations, and deleted. The rewrite is measured on a set of follow-ups (raw, rewritten, golden question) (I15). |
 | FR-S10 | `lab eval answers --api <url>` scores and judges the API's answers like an in-memory run; on dev the answers, citations and contexts are identical (from the cache), or each differing query is explained (I15). |
+| FR-S11 | A web app ([10](10-web-app.md)) asks a question in en, ru or sv with the agent or RAG, shows the agent's searches, reads and model calls while it works (the SSE events), then the answer with numbered citation chips, a sources list, a distinct refusal state and the usage; errors before and during the stream are shown with a short message (I16). |
+| FR-S12 | A citation opens a reading pane with the whole chapter of the cited paragraph, the paragraph highlighted and scrolled into view, and previous / next chapter (I16). |
+| FR-S13 | `GET /api/books` lists the imported books (latest version of each edition) with their chapters, and `GET /api/chapters/{id}` returns a whole chapter with its previous and next chapter; the web app's library page browses and reads them without asking. Conversations are listed, opened, continued with follow-ups and deleted in the web app (I16). |
+| FR-S14 | The web app is checked in CI without the service: lint, typecheck, unit and component tests (Vitest), a build, and a Playwright smoke test against a stub API of recorded responses; a script takes the screenshots for the docs from a running app (I16). |
 
 ## 2. Non-functional
 

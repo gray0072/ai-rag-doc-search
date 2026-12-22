@@ -1,0 +1,33 @@
+event: started
+data: {"question":"Кто получил Змеиное слово для Маугли и почему Балу не мог сделать это сам?","language":"ru","method":"agent","conversationId":"01a29e42-1637-7dc4-ab54-4f59c734e691","turnId":"01a29e42-1637-70c1-9575-715981f2b3bf"}
+
+event: model
+data: {"step":1,"kind":"tools","ms":3.8,"inputTokens":1244,"outputTokens":124,"text":"I'll search for the Snake Word and Baloo's role."}
+
+event: search
+data: {"step":1,"query":"Snake Word for Mowgli","book":"jungle-book","passages":["jungle-book/en/c03#008","jungle-book/en/c03#051","jungle-book/en/c03#007","jungle-book/en/c03#006","jungle-book/en/c03#062","jungle-book/en/c03#036","jungle-book/en/c03#064"],"tokens":1976,"ms":169.8,"error":null}
+
+event: search
+data: {"step":1,"query":"Baloo could not teach Snake Word","book":"jungle-book","passages":["jungle-book/en/c03#005","jungle-book/en/c03#004","jungle-book/en/c03#025","jungle-book/en/c03#024","jungle-book/en/c03#013","jungle-book/en/c03#026"],"tokens":1309,"ms":309.9,"error":null}
+
+event: model
+data: {"step":2,"kind":"tools","ms":1.7,"inputTokens":4765,"outputTokens":74,"text":"The key passage is c03/p020. Let me confirm the details."}
+
+event: read
+data: {"step":2,"id":"jungle-book/en/c03/p020","n":1,"passages":[],"tokens":0,"ms":0,"error":null}
+
+event: model
+data: {"step":3,"kind":"tools","ms":1.6,"inputTokens":4872,"outputTokens":111,"text":"```json\n{\n  \"answerable\": true,\n  \"answer\": \"Мастер Слова выпросил у Хатхи Дикого Слона Балу, а Хатхи отвёл Маугли к пруду, где Змеиное слово дала ему водяная змея — сам Балу не мог его произнести [jungle-book/en/c03/p020].\",\n  \"citations\": [\"jungle-book/en/c03/p020\"],\n  \"language\": \"ru\"\n}\n```"}
+
+event: answer
+data: {"answerable":true,"text":"Мастер Слова выпросил у Хатхи Дикого Слона Балу, а Хатхи отвёл Маугли к пруду, где Змеиное слово дала ему водяная змея — сам Балу не мог его произнести [jungle-book/en/c03/p020].","language":"ru","failed":false}
+
+event: citations
+data: {"citations":[{"id":"jungle-book/en/c03/p020","book":"jungle-book","edition":"jungle-book/en","bookTitle":"The Jungle Book","chapter":{"id":"jungle-book/en/c03","number":3,"title":"Kaa’s Hunting"},"start":44531,"end":45036,"text":"“There--there! That was worth a little bruise,” said the brown bear tenderly. “Some day thou wilt remember me.” Then he turned aside to tell Bagheera how he had begged the Master Words from Hathi the Wild Elephant, who knows all about these things, and how Hathi had taken Mowgli down to a pool to get the Snake Word from a water-snake, because Baloo could not pronounce it, and how Mowgli was now reasonably safe against all accidents in the jungle, because neither snake, bird, nor beast would hurt him."}],"invalidCitations":[],"uncited":false,"misquotes":[]}
+
+event: usage
+data: {"modelCalls":3,"inputTokens":10881,"outputTokens":309,"cachedInputTokens":4608,"costUsd":0.000426,"timings":[{"stage":"model","ms":7.1},{"stage":"tools","ms":326.4}],"totalMs":346.7,"problems":null}
+
+event: done
+data: {}
+

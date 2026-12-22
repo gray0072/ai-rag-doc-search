@@ -1,0 +1,7 @@
+# Web app (I16): dependencies, build output, test and Playwright output.
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo

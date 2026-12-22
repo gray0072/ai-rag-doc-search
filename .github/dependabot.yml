@@ -34,3 +34,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # I16: the web app (src/web/package.json).
+  - package-ecosystem: npm
+    directory: /src/web
+    schedule:
+      interval: weekly
+    groups:
+      react:
+        patterns: ["react", "react-dom", "react-router", "@types/react*"]
+      tooling:
+        patterns: ["vite", "vitest", "@vitejs/*", "eslint*", "@eslint/*", "typescript*", "prettier", "tailwindcss", "@tailwindcss/*"]
+      testing:
+        patterns: ["@playwright/test", "@testing-library/*", "jsdom"]

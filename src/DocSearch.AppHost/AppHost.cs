@@ -14,9 +14,17 @@ var database = postgres.AddDatabase("docsearch");
 
 // The API reads the OpenRouter key from its own user secrets (Development):
 // `dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api`.
-builder.AddProject<Projects.DocSearch_Api>("api")
+var api = builder.AddProject<Projects.DocSearch_Api>("api")
     .WithReference(database)
     .WaitFor(database)
     .WithHttpHealthCheck("/health");
+
+// The web app (I16, ADR-0011): the Vite dev server of src/web, `npm install` before the start. The API address comes as
+// service discovery variables; the dev server proxies the browser's /api calls to it (src/web/vite.config.ts).
+builder.AddViteApp("web", "../web")
+    .WithNpm(install: true)
+    .WithReference(api)
+    .WaitFor(api)
+    .WithExternalHttpEndpoints();
 
 await builder.Build().RunAsync();

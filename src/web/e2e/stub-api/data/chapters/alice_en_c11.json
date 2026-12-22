@@ -1,0 +1,539 @@
+{
+  "id": "alice/en/c11",
+  "book": "alice",
+  "edition": "alice/en",
+  "language": "en",
+  "bookTitle": "Alice's Adventures in Wonderland",
+  "number": 11,
+  "title": "Chapter XI. Who Stole the Tarts?",
+  "paragraphs": [
+    {
+      "id": "alice/en/c11/p001",
+      "kind": "prose",
+      "start": 121354,
+      "end": 122085,
+      "text": "The King and Queen of Hearts were seated on their throne when they arrived, with a great crowd assembled about them—all sorts of little birds and beasts, as well as the whole pack of cards: the Knave was standing before them, in chains, with a soldier on each side to guard him; and near the King was the White Rabbit, with a trumpet in one hand, and a scroll of parchment in the other. In the very middle of the court was a table, with a large dish of tarts upon it: they looked so good, that it made Alice quite hungry to look at them—“I wish they’d get the trial done,” she thought, “and hand round the refreshments!” But there seemed to be no chance of this, so she began looking at everything about her, to pass away the time."
+    },
+    {
+      "id": "alice/en/c11/p002",
+      "kind": "prose",
+      "start": 122087,
+      "end": 122329,
+      "text": "Alice had never been in a court of justice before, but she had read about them in books, and she was quite pleased to find that she knew the name of nearly everything there. “That’s the judge,” she said to herself, “because of his great wig.”"
+    },
+    {
+      "id": "alice/en/c11/p003",
+      "kind": "prose",
+      "start": 122331,
+      "end": 122538,
+      "text": "The judge, by the way, was the King; and as he wore his crown over the wig, (look at the frontispiece if you want to see how he did it,) he did not look at all comfortable, and it was certainly not becoming."
+    },
+    {
+      "id": "alice/en/c11/p004",
+      "kind": "prose",
+      "start": 122540,
+      "end": 122986,
+      "text": "“And that’s the jury-box,” thought Alice, “and those twelve creatures,” (she was obliged to say “creatures,” you see, because some of them were animals, and some were birds,) “I suppose they are the jurors.” She said this last word two or three times over to herself, being rather proud of it: for she thought, and rightly too, that very few little girls of her age knew the meaning of it at all. However, “jury-men” would have done just as well."
+    },
+    {
+      "id": "alice/en/c11/p005",
+      "kind": "prose",
+      "start": 122988,
+      "end": 123170,
+      "text": "The twelve jurors were all writing very busily on slates. “What are they doing?” Alice whispered to the Gryphon. “They can’t have anything to put down yet, before the trial’s begun.”"
+    },
+    {
+      "id": "alice/en/c11/p006",
+      "kind": "prose",
+      "start": 123172,
+      "end": 123303,
+      "text": "“They’re putting down their names,” the Gryphon whispered in reply, “for fear they should forget them before the end of the trial.”"
+    },
+    {
+      "id": "alice/en/c11/p007",
+      "kind": "prose",
+      "start": 123305,
+      "end": 123534,
+      "text": "“Stupid things!” Alice began in a loud, indignant voice, but she stopped hastily, for the White Rabbit cried out, “Silence in the court!” and the King put on his spectacles and looked anxiously round, to make out who was talking."
+    },
+    {
+      "id": "alice/en/c11/p008",
+      "kind": "prose",
+      "start": 123536,
+      "end": 123885,
+      "text": "Alice could see, as well as if she were looking over their shoulders, that all the jurors were writing down “stupid things!” on their slates, and she could even make out that one of them didn’t know how to spell “stupid,” and that he had to ask his neighbour to tell him. “A nice muddle their slates’ll be in before the trial’s over!” thought Alice."
+    },
+    {
+      "id": "alice/en/c11/p009",
+      "kind": "prose",
+      "start": 123887,
+      "end": 124365,
+      "text": "One of the jurors had a pencil that squeaked. This of course, Alice could not stand, and she went round the court and got behind him, and very soon found an opportunity of taking it away. She did it so quickly that the poor little juror (it was Bill, the Lizard) could not make out at all what had become of it; so, after hunting all about for it, he was obliged to write with one finger for the rest of the day; and this was of very little use, as it left no mark on the slate."
+    },
+    {
+      "id": "alice/en/c11/p010",
+      "kind": "prose",
+      "start": 124367,
+      "end": 124412,
+      "text": "“Herald, read the accusation!” said the King."
+    },
+    {
+      "id": "alice/en/c11/p011",
+      "kind": "prose",
+      "start": 124414,
+      "end": 124534,
+      "text": "On this the White Rabbit blew three blasts on the trumpet, and then unrolled the parchment scroll, and read as follows:—"
+    },
+    {
+      "id": "alice/en/c11/p012",
+      "kind": "prose",
+      "start": 124536,
+      "end": 124669,
+      "text": "“The Queen of Hearts, she made some tarts, All on a summer day: The Knave of Hearts, he stole those tarts, And took them quite away!”"
+    },
+    {
+      "id": "alice/en/c11/p013",
+      "kind": "prose",
+      "start": 124671,
+      "end": 124722,
+      "text": "“Consider your verdict,” the King said to the jury."
+    },
+    {
+      "id": "alice/en/c11/p014",
+      "kind": "prose",
+      "start": 124724,
+      "end": 124819,
+      "text": "“Not yet, not yet!” the Rabbit hastily interrupted. “There’s a great deal to come before that!”"
+    },
+    {
+      "id": "alice/en/c11/p015",
+      "kind": "prose",
+      "start": 124821,
+      "end": 124949,
+      "text": "“Call the first witness,” said the King; and the White Rabbit blew three blasts on the trumpet, and called out, “First witness!”"
+    },
+    {
+      "id": "alice/en/c11/p016",
+      "kind": "prose",
+      "start": 124951,
+      "end": 125188,
+      "text": "The first witness was the Hatter. He came in with a teacup in one hand and a piece of bread-and-butter in the other. “I beg pardon, your Majesty,” he began, “for bringing these in: but I hadn’t quite finished my tea when I was sent for.”"
+    },
+    {
+      "id": "alice/en/c11/p017",
+      "kind": "prose",
+      "start": 125190,
+      "end": 125256,
+      "text": "“You ought to have finished,” said the King. “When did you begin?”"
+    },
+    {
+      "id": "alice/en/c11/p018",
+      "kind": "prose",
+      "start": 125258,
+      "end": 125409,
+      "text": "The Hatter looked at the March Hare, who had followed him into the court, arm-in-arm with the Dormouse. “Fourteenth of March, I think it was,” he said."
+    },
+    {
+      "id": "alice/en/c11/p019",
+      "kind": "prose",
+      "start": 125411,
+      "end": 125444,
+      "text": "“Fifteenth,” said the March Hare."
+    },
+    {
+      "id": "alice/en/c11/p020",
+      "kind": "prose",
+      "start": 125446,
+      "end": 125478,
+      "text": "“Sixteenth,” added the Dormouse."
+    },
+    {
+      "id": "alice/en/c11/p021",
+      "kind": "prose",
+      "start": 125480,
+      "end": 125661,
+      "text": "“Write that down,” the King said to the jury, and the jury eagerly wrote down all three dates on their slates, and then added them up, and reduced the answer to shillings and pence."
+    },
+    {
+      "id": "alice/en/c11/p022",
+      "kind": "prose",
+      "start": 125663,
+      "end": 125712,
+      "text": "“Take off your hat,” the King said to the Hatter."
+    },
+    {
+      "id": "alice/en/c11/p023",
+      "kind": "prose",
+      "start": 125714,
+      "end": 125747,
+      "text": "“It isn’t mine,” said the Hatter."
+    },
+    {
+      "id": "alice/en/c11/p024",
+      "kind": "prose",
+      "start": 125749,
+      "end": 125844,
+      "text": "“Stolen!” the King exclaimed, turning to the jury, who instantly made a memorandum of the fact."
+    },
+    {
+      "id": "alice/en/c11/p025",
+      "kind": "prose",
+      "start": 125846,
+      "end": 125941,
+      "text": "“I keep them to sell,” the Hatter added as an explanation; “I’ve none of my own. I’m a hatter.”"
+    },
+    {
+      "id": "alice/en/c11/p026",
+      "kind": "prose",
+      "start": 125943,
+      "end": 126043,
+      "text": "Here the Queen put on her spectacles, and began staring at the Hatter, who turned pale and fidgeted."
+    },
+    {
+      "id": "alice/en/c11/p027",
+      "kind": "prose",
+      "start": 126045,
+      "end": 126144,
+      "text": "“Give your evidence,” said the King; “and don’t be nervous, or I’ll have you executed on the spot.”"
+    },
+    {
+      "id": "alice/en/c11/p028",
+      "kind": "prose",
+      "start": 126146,
+      "end": 126365,
+      "text": "This did not seem to encourage the witness at all: he kept shifting from one foot to the other, looking uneasily at the Queen, and in his confusion he bit a large piece out of his teacup instead of the bread-and-butter."
+    },
+    {
+      "id": "alice/en/c11/p029",
+      "kind": "prose",
+      "start": 126367,
+      "end": 126682,
+      "text": "Just at this moment Alice felt a very curious sensation, which puzzled her a good deal until she made out what it was: she was beginning to grow larger again, and she thought at first she would get up and leave the court; but on second thoughts she decided to remain where she was as long as there was room for her."
+    },
+    {
+      "id": "alice/en/c11/p030",
+      "kind": "prose",
+      "start": 126684,
+      "end": 126789,
+      "text": "“I wish you wouldn’t squeeze so,” said the Dormouse, who was sitting next to her. “I can hardly breathe.”"
+    },
+    {
+      "id": "alice/en/c11/p031",
+      "kind": "prose",
+      "start": 126791,
+      "end": 126848,
+      "text": "“I can’t help it,” said Alice very meekly: “I’m growing.”"
+    },
+    {
+      "id": "alice/en/c11/p032",
+      "kind": "prose",
+      "start": 126850,
+      "end": 126900,
+      "text": "“You’ve no right to grow here,” said the Dormouse."
+    },
+    {
+      "id": "alice/en/c11/p033",
+      "kind": "prose",
+      "start": 126902,
+      "end": 126979,
+      "text": "“Don’t talk nonsense,” said Alice more boldly: “you know you’re growing too.”"
+    },
+    {
+      "id": "alice/en/c11/p034",
+      "kind": "prose",
+      "start": 126981,
+      "end": 127149,
+      "text": "“Yes, but I grow at a reasonable pace,” said the Dormouse: “not in that ridiculous fashion.” And he got up very sulkily and crossed over to the other side of the court."
+    },
+    {
+      "id": "alice/en/c11/p035",
+      "kind": "prose",
+      "start": 127151,
+      "end": 127439,
+      "text": "All this time the Queen had never left off staring at the Hatter, and, just as the Dormouse crossed the court, she said to one of the officers of the court, “Bring me the list of the singers in the last concert!” on which the wretched Hatter trembled so, that he shook both his shoes off."
+    },
+    {
+      "id": "alice/en/c11/p036",
+      "kind": "prose",
+      "start": 127441,
+      "end": 127549,
+      "text": "“Give your evidence,” the King repeated angrily, “or I’ll have you executed, whether you’re nervous or not.”"
+    },
+    {
+      "id": "alice/en/c11/p037",
+      "kind": "prose",
+      "start": 127551,
+      "end": 127755,
+      "text": "“I’m a poor man, your Majesty,” the Hatter began, in a trembling voice, “—and I hadn’t begun my tea—not above a week or so—and what with the bread-and-butter getting so thin—and the twinkling of the tea—”"
+    },
+    {
+      "id": "alice/en/c11/p038",
+      "kind": "prose",
+      "start": 127757,
+      "end": 127800,
+      "text": "“The twinkling of the what?” said the King."
+    },
+    {
+      "id": "alice/en/c11/p039",
+      "kind": "prose",
+      "start": 127802,
+      "end": 127846,
+      "text": "“It began with the tea,” the Hatter replied."
+    },
+    {
+      "id": "alice/en/c11/p040",
+      "kind": "prose",
+      "start": 127848,
+      "end": 127946,
+      "text": "“Of course twinkling begins with a T!” said the King sharply. “Do you take me for a dunce? Go on!”"
+    },
+    {
+      "id": "alice/en/c11/p041",
+      "kind": "prose",
+      "start": 127948,
+      "end": 128049,
+      "text": "“I’m a poor man,” the Hatter went on, “and most things twinkled after that—only the March Hare said—”"
+    },
+    {
+      "id": "alice/en/c11/p042",
+      "kind": "prose",
+      "start": 128051,
+      "end": 128107,
+      "text": "“I didn’t!” the March Hare interrupted in a great hurry."
+    },
+    {
+      "id": "alice/en/c11/p043",
+      "kind": "prose",
+      "start": 128109,
+      "end": 128136,
+      "text": "“You did!” said the Hatter."
+    },
+    {
+      "id": "alice/en/c11/p044",
+      "kind": "prose",
+      "start": 128138,
+      "end": 128171,
+      "text": "“I deny it!” said the March Hare."
+    },
+    {
+      "id": "alice/en/c11/p045",
+      "kind": "prose",
+      "start": 128173,
+      "end": 128226,
+      "text": "“He denies it,” said the King: “leave out that part.”"
+    },
+    {
+      "id": "alice/en/c11/p046",
+      "kind": "prose",
+      "start": 128228,
+      "end": 128395,
+      "text": "“Well, at any rate, the Dormouse said—” the Hatter went on, looking anxiously round to see if he would deny it too: but the Dormouse denied nothing, being fast asleep."
+    },
+    {
+      "id": "alice/en/c11/p047",
+      "kind": "prose",
+      "start": 128397,
+      "end": 128468,
+      "text": "“After that,” continued the Hatter, “I cut some more bread-and-butter—”"
+    },
+    {
+      "id": "alice/en/c11/p048",
+      "kind": "prose",
+      "start": 128470,
+      "end": 128525,
+      "text": "“But what did the Dormouse say?” one of the jury asked."
+    },
+    {
+      "id": "alice/en/c11/p049",
+      "kind": "prose",
+      "start": 128527,
+      "end": 128568,
+      "text": "“That I can’t remember,” said the Hatter."
+    },
+    {
+      "id": "alice/en/c11/p050",
+      "kind": "prose",
+      "start": 128570,
+      "end": 128638,
+      "text": "“You must remember,” remarked the King, “or I’ll have you executed.”"
+    },
+    {
+      "id": "alice/en/c11/p051",
+      "kind": "prose",
+      "start": 128640,
+      "end": 128770,
+      "text": "The miserable Hatter dropped his teacup and bread-and-butter, and went down on one knee. “I’m a poor man, your Majesty,” he began."
+    },
+    {
+      "id": "alice/en/c11/p052",
+      "kind": "prose",
+      "start": 128772,
+      "end": 128816,
+      "text": "“You’re a very poor speaker,” said the King."
+    },
+    {
+      "id": "alice/en/c11/p053",
+      "kind": "prose",
+      "start": 128818,
+      "end": 129135,
+      "text": "Here one of the guinea-pigs cheered, and was immediately suppressed by the officers of the court. (As that is rather a hard word, I will just explain to you how it was done. They had a large canvas bag, which tied up at the mouth with strings: into this they slipped the guinea-pig, head first, and then sat upon it.)"
+    },
+    {
+      "id": "alice/en/c11/p054",
+      "kind": "prose",
+      "start": 129137,
+      "end": 129394,
+      "text": "“I’m glad I’ve seen that done,” thought Alice. “I’ve so often read in the newspapers, at the end of trials, “There was some attempts at applause, which was immediately suppressed by the officers of the court,” and I never understood what it meant till now.”"
+    },
+    {
+      "id": "alice/en/c11/p055",
+      "kind": "prose",
+      "start": 129396,
+      "end": 129470,
+      "text": "“If that’s all you know about it, you may stand down,” continued the King."
+    },
+    {
+      "id": "alice/en/c11/p056",
+      "kind": "prose",
+      "start": 129472,
+      "end": 129541,
+      "text": "“I can’t go no lower,” said the Hatter: “I’m on the floor, as it is.”"
+    },
+    {
+      "id": "alice/en/c11/p057",
+      "kind": "prose",
+      "start": 129543,
+      "end": 129585,
+      "text": "“Then you may sit down,” the King replied."
+    },
+    {
+      "id": "alice/en/c11/p058",
+      "kind": "prose",
+      "start": 129587,
+      "end": 129641,
+      "text": "Here the other guinea-pig cheered, and was suppressed."
+    },
+    {
+      "id": "alice/en/c11/p059",
+      "kind": "prose",
+      "start": 129643,
+      "end": 129726,
+      "text": "“Come, that finished the guinea-pigs!” thought Alice. “Now we shall get on better.”"
+    },
+    {
+      "id": "alice/en/c11/p060",
+      "kind": "prose",
+      "start": 129728,
+      "end": 129844,
+      "text": "“I’d rather finish my tea,” said the Hatter, with an anxious look at the Queen, who was reading the list of singers."
+    },
+    {
+      "id": "alice/en/c11/p061",
+      "kind": "prose",
+      "start": 129846,
+      "end": 129957,
+      "text": "“You may go,” said the King, and the Hatter hurriedly left the court, without even waiting to put his shoes on."
+    },
+    {
+      "id": "alice/en/c11/p062",
+      "kind": "prose",
+      "start": 129959,
+      "end": 130111,
+      "text": "“—and just take his head off outside,” the Queen added to one of the officers: but the Hatter was out of sight before the officer could get to the door."
+    },
+    {
+      "id": "alice/en/c11/p063",
+      "kind": "prose",
+      "start": 130113,
+      "end": 130152,
+      "text": "“Call the next witness!” said the King."
+    },
+    {
+      "id": "alice/en/c11/p064",
+      "kind": "prose",
+      "start": 130154,
+      "end": 130364,
+      "text": "The next witness was the Duchess’s cook. She carried the pepper-box in her hand, and Alice guessed who it was, even before she got into the court, by the way the people near the door began sneezing all at once."
+    },
+    {
+      "id": "alice/en/c11/p065",
+      "kind": "prose",
+      "start": 130366,
+      "end": 130402,
+      "text": "“Give your evidence,” said the King."
+    },
+    {
+      "id": "alice/en/c11/p066",
+      "kind": "prose",
+      "start": 130404,
+      "end": 130428,
+      "text": "“Shan’t,” said the cook."
+    },
+    {
+      "id": "alice/en/c11/p067",
+      "kind": "prose",
+      "start": 130430,
+      "end": 130549,
+      "text": "The King looked anxiously at the White Rabbit, who said in a low voice, “Your Majesty must cross-examine this witness.”"
+    },
+    {
+      "id": "alice/en/c11/p068",
+      "kind": "prose",
+      "start": 130551,
+      "end": 130759,
+      "text": "“Well, if I must, I must,” the King said, with a melancholy air, and, after folding his arms and frowning at the cook till his eyes were nearly out of sight, he said in a deep voice, “What are tarts made of?”"
+    },
+    {
+      "id": "alice/en/c11/p069",
+      "kind": "prose",
+      "start": 130761,
+      "end": 130793,
+      "text": "“Pepper, mostly,” said the cook."
+    },
+    {
+      "id": "alice/en/c11/p070",
+      "kind": "prose",
+      "start": 130795,
+      "end": 130837,
+      "text": "“Treacle,” said a sleepy voice behind her."
+    },
+    {
+      "id": "alice/en/c11/p071",
+      "kind": "prose",
+      "start": 130839,
+      "end": 130991,
+      "text": "“Collar that Dormouse,” the Queen shrieked out. “Behead that Dormouse! Turn that Dormouse out of court! Suppress him! Pinch him! Off with his whiskers!”"
+    },
+    {
+      "id": "alice/en/c11/p072",
+      "kind": "prose",
+      "start": 130993,
+      "end": 131148,
+      "text": "For some minutes the whole court was in confusion, getting the Dormouse turned out, and, by the time they had settled down again, the cook had disappeared."
+    },
+    {
+      "id": "alice/en/c11/p073",
+      "kind": "prose",
+      "start": 131150,
+      "end": 131368,
+      "text": "“Never mind!” said the King, with an air of great relief. “Call the next witness.” And he added in an undertone to the Queen, “Really, my dear, you must cross-examine the next witness. It quite makes my forehead ache!”"
+    },
+    {
+      "id": "alice/en/c11/p074",
+      "kind": "prose",
+      "start": 131370,
+      "end": 131669,
+      "text": "Alice watched the White Rabbit as he fumbled over the list, feeling very curious to see what the next witness would be like, “—for they haven’t got much evidence yet,” she said to herself. Imagine her surprise, when the White Rabbit read out, at the top of his shrill little voice, the name “Alice!”"
+    }
+  ],
+  "previous": {
+    "id": "alice/en/c10",
+    "number": 10,
+    "title": "Chapter X. The Lobster Quadrille"
+  },
+  "next": {
+    "id": "alice/en/c12",
+    "number": 12,
+    "title": "Chapter XII. Alice’s Evidence"
+  }
+}

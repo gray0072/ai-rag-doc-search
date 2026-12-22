@@ -39,6 +39,7 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Golden set, experiment configs, reports | `evals/datasets/`, `evals/configs/`, `evals/reports/` (from I03/I04) |
 | Pipeline shared by the lab and the service: configuration, LLM stages, factory, answerer and agent | `src/DocSearch.Pipeline` |
 | Service (M5): Aspire AppHost, API, EF Core storage, ingestion, search, answers, paragraphs, conversations | `src/DocSearch.AppHost`, `src/DocSearch.ServiceDefaults`, `src/DocSearch.Api`, `src/DocSearch.Infrastructure`; [spec 09](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md) |
+| Web app (I16): chat, reading pane, library; Vite + React + TypeScript, Vitest, Playwright smoke test against a stub API | `src/web`; [spec 10](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md) |
 | Tests: unit, integration (Testcontainers), shared fakes | `tests/DocSearch.UnitTests`, `tests/DocSearch.IntegrationTests`, `tests/DocSearch.Testing` |
 | CI and Dependabot | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 | FilmSearch, for reuse of the provider layer and conventions | `../ai-rag-film-search` (its AGENTS.md has many pitfalls of the same tools) |
@@ -198,6 +199,17 @@ dotnet test --project tests/DocSearch.IntegrationTests   # Testcontainers Postgr
 dotnet tool restore                                       # dotnet-ef (local tool, .config/dotnet-tools.json)
 dotnet ef migrations add I14_AddSomething --project src/DocSearch.Infrastructure --output-dir Persistence/Migrations
 dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api   # the API's OpenRouter key
+```
+
+Web app (I16, `src/web`, Node 24; design: [spec 10](docs/spec/10-web-app.md)):
+
+```bash
+cd src/web && npm install                       # once; the AppHost runs it on start (AddViteApp, WithNpm)
+npm run dev                                     # http://localhost:5173, /api proxied to API_URL or http://127.0.0.1:5190
+npm run lint && npm run format:check && npm run typecheck && npm test   # the CI web job before the build
+npm run build && npm run e2e                    # Playwright smoke test: vite preview + stub API (e2e/stub-api) on 4190
+npm run stub-api:record -- http://127.0.0.1:5190   # re-record the stub's responses from a running API ($0: cached golden questions)
+BASE_URL=<web url> npm run screenshots          # docs/images/screenshots (I22); stores new conversations
 ```
 
 Configuration files, metrics and report layout: [evals/README.md](evals/README.md).
@@ -401,6 +413,25 @@ Service pitfalls (M5, from I14):
   `Npgsql.*`, `EFCore.*`, `dotnet-ef`) and GitHub Actions. It does not see the Aspire AppHost SDK version in
   `DocSearch.AppHost.csproj` or the pgvector image tag (C# strings in `AppHost.cs` and `PostgresFixture.cs`): update
   them by hand, the tag in both places.
+
+Web app pitfalls (I16):
+- The API types of the web app are hand-written (`src/web/src/api/types.ts`, [ADR-0011](docs/adr/0011-web-app-stack.md)):
+  a change of a C# contract record (`Modules/*/…Contracts.cs`) changes that file in the same commit, and the stub
+  recordings (`npm run stub-api:record`) when the app reads the changed field.
+- The browser calls only `/api` on its own origin; Vite proxies it (dev and `vite preview`). Aspire passes the API as
+  `API_HTTP` / `services__api__http__0`; the plain-HTTP endpoint is used first (Node does not trust the ASP.NET Core
+  dev certificate). The SSE stream goes through the proxy unbuffered; a proxy in production (I21) must not buffer it.
+- Chapter titles carry the book's own numbering ("Chapter I. The Cyclone" is `oz/en/c02`; Oz has an Introduction as
+  chapter 1): show the title, never "number. title".
+- A model call that answers instead of calling tools has the answer JSON as its `model` event text: the step list
+  hides text that looks like JSON.
+- Running the AppHost from a worktree without `.cache/`: set `AI__CachePath=<repository>/.cache/ai-cache.db` in the
+  environment of `dotnet run --project src/DocSearch.AppHost`; the API inherits it and reads the lab's cache.
+- The screenshots script and `stub-api:record` ask the real service: each run stores conversations (the record script
+  deletes its own). The existing conversations show in the sidebar of the screenshots.
+- Playwright needs its browser once per machine: `npx playwright install chromium` (CI: `--with-deps`).
+- `.editorconfig` gives `ts`, `tsx`, `js`, `mjs`, `css` and `html` 2-space indents; Prettier reads it (the web code
+  would otherwise be formatted with the repository's 4 spaces).
 
 ## Git
 

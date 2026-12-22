@@ -153,10 +153,11 @@ public sealed class ParagraphReader(DocSearchDbContext db)
 /// <summary>Registers the reading of stored documents (I15).</summary>
 public static class ReadingSetup
 {
-    /// <summary><see cref="ParagraphReader"/>, scoped. Needs <c>AddDatabase</c>.</summary>
+    /// <summary><see cref="ParagraphReader"/> and <see cref="LibraryReader"/>, scoped. Needs <c>AddDatabase</c>.</summary>
     public static IServiceCollection AddReading(this IServiceCollection services)
     {
         services.TryAddScoped<ParagraphReader>();
+        services.TryAddScoped<LibraryReader>();
         return services;
     }
 }

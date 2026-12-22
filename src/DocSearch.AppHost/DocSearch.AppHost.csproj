@@ -1,6 +1,6 @@
 <Project Sdk="Aspire.AppHost.Sdk/13.6.5">
 
-  <!-- Local orchestration (ADR-0008, spec 09 §1): PostgreSQL + pgvector and the API. -->
+  <!-- Local orchestration (ADR-0008, spec 09 §1): PostgreSQL + pgvector, the API and the web app (I16). -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
   </ItemGroup>
 

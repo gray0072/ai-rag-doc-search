@@ -88,6 +88,8 @@ document, incremental re-indexing, an API and UI, observability) are planned for
   conversations with follow-up rewriting, with the lab's answers on all 183 dev queries
   ([09 §4](09-service.md#post-apiask), [ADR-0010](../adr/0010-answers-api-streaming-conversations.md),
   [parity report](../../evals/reports/2026-12-22_EXP-M5_i15-parity.md)).
+- I16 (done): a web app (Vite + React) with the chat, streamed steps, numbered citations, a reading pane and a
+  library ([10 — Web app](10-web-app.md), [ADR-0011](../adr/0011-web-app-stack.md)).
 - Next: a chat UI with expandable citations (I16) and document upload, versions and incremental re-indexing (I17),
   which can run in parallel; then access rights per document (I18), observability and cost tracking (I19),
   evaluation in CI (I20), deployment (I21).
@@ -139,6 +141,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 07 | [Evaluation](07-evaluation.md): golden set, metrics, judge, reports |
 | 08 | [Research plan](08-research-plan.md): the experiments, their questions, variables and hypotheses |
 | 09 | [Service](09-service.md): data model, ingestion, search, answers and conversations API, configuration of the service (M5) |
+| 10 | [Web app](10-web-app.md): chat with streamed steps and numbered citations, reading pane, library (M5, I16) |
 
 ---
 

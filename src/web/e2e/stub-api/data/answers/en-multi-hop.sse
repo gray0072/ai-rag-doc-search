@@ -1,0 +1,24 @@
+event: started
+data: {"question":"Who threw the Tin Woodman onto the rocks, and who mended him afterwards?","language":"en","method":"agent","conversationId":"01a29e42-14c6-75e5-9d58-8775407b8851","turnId":"01a29e42-14c6-73d1-9920-196cb47341c1"}
+
+event: model
+data: {"step":1,"kind":"tools","ms":1.3,"inputTokens":1238,"outputTokens":60,"text":null}
+
+event: search
+data: {"step":1,"query":"Tin Woodman thrown onto rocks mended","book":"oz","passages":["oz/en/c14#002","oz/en/c14#003","oz/en/c13#013","oz/en/c14#006","oz/en/c14#007","oz/en/c06#004","oz/en/c06#005"],"tokens":1899,"ms":14.7,"error":null}
+
+event: model
+data: {"step":2,"kind":"tools","ms":1.2,"inputTokens":3226,"outputTokens":133,"text":"{\"answerable\": true, \"answer\": \"The Winged Monkeys seized the Tin Woodman and dropped him onto a country covered with sharp rocks [oz/en/c13/p050]. Afterwards the Winkies carried him back to the Yellow Castle, and their tinsmiths hammered, bent and soldered him back into shape [oz/en/c14/p007, oz/en/c14/p010, oz/en/c14/p011].\", \"citations\": [\"oz/en/c13/p050\", \"oz/en/c14/p007\", \"oz/en/c14/p010\", \"oz/en/c14/p011\"], \"language\": \"en\"}"}
+
+event: answer
+data: {"answerable":true,"text":"The Winged Monkeys seized the Tin Woodman and dropped him onto a country covered with sharp rocks [oz/en/c13/p050]. Afterwards the Winkies carried him back to the Yellow Castle, and their tinsmiths hammered, bent and soldered him back into shape [oz/en/c14/p007, oz/en/c14/p010, oz/en/c14/p011].","language":"en","failed":false}
+
+event: citations
+data: {"citations":[{"id":"oz/en/c13/p050","book":"oz","edition":"oz/en","bookTitle":"The Wonderful Wizard of Oz","chapter":{"id":"oz/en/c13","number":13,"title":"Chapter XII. The Search for the Wicked Witch"},"start":119194,"end":119483,"text":"Some of the Monkeys seized the Tin Woodman and carried him through the air until they were over a country thickly covered with sharp rocks. Here they dropped the poor Woodman, who fell a great distance to the rocks, where he lay so battered and dented that he could neither move nor groan."},{"id":"oz/en/c14/p007","book":"oz","edition":"oz/en","bookTitle":"The Wonderful Wizard of Oz","chapter":{"id":"oz/en/c14","number":14,"title":"Chapter XIII. The Rescue"},"start":129866,"end":130134,"text":"The Winkies lifted him tenderly in their arms, and carried him back to the Yellow Castle again, Dorothy shedding a few tears by the way at the sad plight of her old friend, and the Lion looking sober and sorry. When they reached the castle Dorothy said to the Winkies:"},{"id":"oz/en/c14/p010","book":"oz","edition":"oz/en","bookTitle":"The Wonderful Wizard of Oz","chapter":{"id":"oz/en/c14","number":14,"title":"Chapter XIII. The Rescue"},"start":130236,"end":130497,"text":"“Then bring them to me,” she said. And when the tinsmiths came, bringing with them all their tools in baskets, she inquired, “Can you straighten out those dents in the Tin Woodman, and bend him back into shape again, and solder him together where he is broken?”"},{"id":"oz/en/c14/p011","book":"oz","edition":"oz/en","bookTitle":"The Wonderful Wizard of Oz","chapter":{"id":"oz/en/c14","number":14,"title":"Chapter XIII. The Rescue"},"start":130499,"end":131119,"text":"The tinsmiths looked the Woodman over carefully and then answered that they thought they could mend him so he would be as good as ever. So they set to work in one of the big yellow rooms of the castle and worked for three days and four nights, hammering and twisting and bending and soldering and polishing and pounding at the legs and body and head of the Tin Woodman, until at last he was straightened out into his old form, and his joints worked as well as ever. To be sure, there were several patches on him, but the tinsmiths did a good job, and as the Woodman was not a vain man he did not mind the patches at all."}],"invalidCitations":[],"uncited":false,"misquotes":[]}
+
+event: usage
+data: {"modelCalls":2,"inputTokens":4464,"outputTokens":193,"cachedInputTokens":768,"costUsd":0.000237,"timings":[{"stage":"model","ms":2.5},{"stage":"tools","ms":16.5}],"totalMs":37.5,"problems":null}
+
+event: done
+data: {}
+

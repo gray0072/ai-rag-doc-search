@@ -19,3 +19,4 @@ Template: [0000-template.md](0000-template.md).
 | [0008](0008-service-architecture.md) | Service architecture: a modular monolith next to the lab, one shared pipeline library | Accepted |
 | [0009](0009-vector-storage-pgvector.md) | Vector storage in pgvector: exact scan by default, an HNSW index on halfvec behind a setting | Accepted |
 | [0010](0010-answers-api-streaming-conversations.md) | Answers API: SSE progress events, the answer as one event, conversations by question rewriting, RAG from a second measured file | Accepted |
+| [0011](0011-web-app-stack.md) | Web app: a Vite + React single-page app with the FilmSearch stack, hand-written API types, a stub API for tests | Accepted |

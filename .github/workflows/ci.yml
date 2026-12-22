@@ -48,3 +48,51 @@ jobs:
       # is faked; the migrations test also fails on model changes without a migration.
       - name: Integration tests
         run: dotnet test --no-build --configuration Release --project tests/DocSearch.IntegrationTests/DocSearch.IntegrationTests.csproj
+
+  # I16: the web app (src/web, ADR-0011). No .NET and no API: the Playwright smoke test runs the production build
+  # (`vite preview`) against the stub API (e2e/stub-api, responses recorded from the service).
+  web:
+    name: Web lint, typecheck, tests, build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: src/web/.nvmrc
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Smoke test (Playwright, stub API)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: src/web/playwright-report
+          retention-days: 7

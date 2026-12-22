@@ -31,6 +31,10 @@
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
     <!-- I14: DbContext registration with connection retries, a health check and Npgsql telemetry (EnrichNpgsqlDbContext). -->
     <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.5" />
+    <!-- I16: the web app (Vite dev server) in the AppHost (AddViteApp), as in FilmSearch. -->
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="13.6.5" />
+    <!-- I16: transitive pin of the AppHost's YamlDotNet; 18.1.0 has a high-severity advisory (GHSA-r5w3-c3gf-w53h, NU1903 fails the restore). -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup Label="Service: ASP.NET Core and extensions">
     <!-- Spec 09 §4: the OpenAPI document of the API. -->

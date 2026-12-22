@@ -1,0 +1,84 @@
+{
+  "id": "01a29e42-14c6-75e5-9d58-8775407b8851",
+  "title": "Who threw the Tin Woodman onto the rocks, and who mended him afterwards?",
+  "createdAt": "2026-12-22T14:57:40.571132+00:00",
+  "updatedAt": "2026-12-22T14:57:40.571132+00:00",
+  "turns": [
+    {
+      "id": "01a29e42-14c6-73d1-9920-196cb47341c1",
+      "seq": 1,
+      "question": "Who threw the Tin Woodman onto the rocks, and who mended him afterwards?",
+      "standaloneQuestion": null,
+      "language": "en",
+      "method": "agent",
+      "answer": {
+        "answerable": true,
+        "text": "The Winged Monkeys seized the Tin Woodman and dropped him onto a country covered with sharp rocks [oz/en/c13/p050]. Afterwards the Winkies carried him back to the Yellow Castle, and their tinsmiths hammered, bent and soldered him back into shape [oz/en/c14/p007, oz/en/c14/p010, oz/en/c14/p011]."
+      },
+      "citations": [
+        {
+          "id": "oz/en/c13/p050",
+          "book": "oz",
+          "edition": "oz/en",
+          "bookTitle": "The Wonderful Wizard of Oz",
+          "chapter": {
+            "id": "oz/en/c13",
+            "number": 13,
+            "title": "Chapter XII. The Search for the Wicked Witch"
+          },
+          "start": 119194,
+          "end": 119483,
+          "text": "Some of the Monkeys seized the Tin Woodman and carried him through the air until they were over a country thickly covered with sharp rocks. Here they dropped the poor Woodman, who fell a great distance to the rocks, where he lay so battered and dented that he could neither move nor groan."
+        },
+        {
+          "id": "oz/en/c14/p007",
+          "book": "oz",
+          "edition": "oz/en",
+          "bookTitle": "The Wonderful Wizard of Oz",
+          "chapter": {
+            "id": "oz/en/c14",
+            "number": 14,
+            "title": "Chapter XIII. The Rescue"
+          },
+          "start": 129866,
+          "end": 130134,
+          "text": "The Winkies lifted him tenderly in their arms, and carried him back to the Yellow Castle again, Dorothy shedding a few tears by the way at the sad plight of her old friend, and the Lion looking sober and sorry. When they reached the castle Dorothy said to the Winkies:"
+        },
+        {
+          "id": "oz/en/c14/p010",
+          "book": "oz",
+          "edition": "oz/en",
+          "bookTitle": "The Wonderful Wizard of Oz",
+          "chapter": {
+            "id": "oz/en/c14",
+            "number": 14,
+            "title": "Chapter XIII. The Rescue"
+          },
+          "start": 130236,
+          "end": 130497,
+          "text": "“Then bring them to me,” she said. And when the tinsmiths came, bringing with them all their tools in baskets, she inquired, “Can you straighten out those dents in the Tin Woodman, and bend him back into shape again, and solder him together where he is broken?”"
+        },
+        {
+          "id": "oz/en/c14/p011",
+          "book": "oz",
+          "edition": "oz/en",
+          "bookTitle": "The Wonderful Wizard of Oz",
+          "chapter": {
+            "id": "oz/en/c14",
+            "number": 14,
+            "title": "Chapter XIII. The Rescue"
+          },
+          "start": 130499,
+          "end": 131119,
+          "text": "The tinsmiths looked the Woodman over carefully and then answered that they thought they could mend him so he would be as good as ever. So they set to work in one of the big yellow rooms of the castle and worked for three days and four nights, hammering and twisting and bending and soldering and polishing and pounding at the legs and body and head of the Tin Woodman, until at last he was straightened out into his old form, and his joints worked as well as ever. To be sure, there were several patches on him, but the tinsmiths did a good job, and as the Woodman was not a vain man he did not mind the patches at all."
+        }
+      ],
+      "usage": {
+        "inputTokens": 4464,
+        "outputTokens": 193,
+        "costUsd": 0.000237
+      },
+      "createdAt": "2026-12-22T14:57:40.571132+00:00"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "question": "Who threw the Tin Woodman onto the rocks, and who mended him afterwards?",
+    "file": "answers/en-multi-hop.sse",
+    "conversation": "answers/en-multi-hop.conversation.json"
+  },
+  {
+    "question": "Кто получил Змеиное слово для Маугли и почему Балу не мог сделать это сам?",
+    "file": "answers/ru-multi-hop.sse",
+    "conversation": "answers/ru-multi-hop.conversation.json"
+  },
+  {
+    "question": "Vilken jurymedlem slutade med att skriva med ett finger istället för en penna, och varför?",
+    "file": "answers/sv-multi-hop.sse",
+    "conversation": "answers/sv-multi-hop.conversation.json"
+  },
+  {
+    "question": "What was Dorothy's surname?",
+    "file": "answers/en-refusal.sse",
+    "conversation": "answers/en-refusal.conversation.json"
+  }
+]

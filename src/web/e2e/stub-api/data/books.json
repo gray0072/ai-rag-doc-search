@@ -1,0 +1,344 @@
+[
+  {
+    "book": "alice",
+    "edition": "alice/en",
+    "language": "en",
+    "title": "Alice's Adventures in Wonderland",
+    "author": "Lewis Carroll",
+    "translator": null,
+    "version": 1,
+    "paragraphs": 799,
+    "chapters": [
+      {
+        "id": "alice/en/c01",
+        "number": 1,
+        "title": "Chapter I. Down the Rabbit-Hole",
+        "paragraphs": 30
+      },
+      {
+        "id": "alice/en/c02",
+        "number": 2,
+        "title": "Chapter II. The Pool of Tears",
+        "paragraphs": 26
+      },
+      {
+        "id": "alice/en/c03",
+        "number": 3,
+        "title": "Chapter III. A Caucus-Race and a Long Tale",
+        "paragraphs": 48
+      },
+      {
+        "id": "alice/en/c04",
+        "number": 4,
+        "title": "Chapter IV. The Rabbit Sends in a Little Bill",
+        "paragraphs": 42
+      },
+      {
+        "id": "alice/en/c05",
+        "number": 5,
+        "title": "Chapter V. Advice from a Caterpillar",
+        "paragraphs": 78
+      },
+      {
+        "id": "alice/en/c06",
+        "number": 6,
+        "title": "Chapter VI. Pig and Pepper",
+        "paragraphs": 80
+      },
+      {
+        "id": "alice/en/c07",
+        "number": 7,
+        "title": "Chapter VII. A Mad Tea-Party",
+        "paragraphs": 105
+      },
+      {
+        "id": "alice/en/c08",
+        "number": 8,
+        "title": "Chapter VIII. The Queen’s Croquet-Ground",
+        "paragraphs": 71
+      },
+      {
+        "id": "alice/en/c09",
+        "number": 9,
+        "title": "Chapter IX. The Mock Turtle’s Story",
+        "paragraphs": 92
+      },
+      {
+        "id": "alice/en/c10",
+        "number": 10,
+        "title": "Chapter X. The Lobster Quadrille",
+        "paragraphs": 81
+      },
+      {
+        "id": "alice/en/c11",
+        "number": 11,
+        "title": "Chapter XI. Who Stole the Tarts?",
+        "paragraphs": 74
+      },
+      {
+        "id": "alice/en/c12",
+        "number": 12,
+        "title": "Chapter XII. Alice’s Evidence",
+        "paragraphs": 72
+      }
+    ]
+  },
+  {
+    "book": "jungle-book",
+    "edition": "jungle-book/en",
+    "language": "en",
+    "title": "The Jungle Book",
+    "author": "Rudyard Kipling",
+    "translator": null,
+    "version": 1,
+    "paragraphs": 937,
+    "chapters": [
+      {
+        "id": "jungle-book/en/c01",
+        "number": 1,
+        "title": "Mowgli’s Brothers",
+        "paragraphs": 149
+      },
+      {
+        "id": "jungle-book/en/c02",
+        "number": 2,
+        "title": "Hunting-Song of the Seeonee Pack",
+        "paragraphs": 4
+      },
+      {
+        "id": "jungle-book/en/c03",
+        "number": 3,
+        "title": "Kaa’s Hunting",
+        "paragraphs": 175
+      },
+      {
+        "id": "jungle-book/en/c04",
+        "number": 4,
+        "title": "Road-Song of the Bandar-Log",
+        "paragraphs": 5
+      },
+      {
+        "id": "jungle-book/en/c05",
+        "number": 5,
+        "title": "“Tiger! Tiger!”",
+        "paragraphs": 116
+      },
+      {
+        "id": "jungle-book/en/c06",
+        "number": 6,
+        "title": "Mowgli’s Song",
+        "paragraphs": 2
+      },
+      {
+        "id": "jungle-book/en/c07",
+        "number": 7,
+        "title": "The White Seal",
+        "paragraphs": 107
+      },
+      {
+        "id": "jungle-book/en/c08",
+        "number": 8,
+        "title": "Lukannon",
+        "paragraphs": 7
+      },
+      {
+        "id": "jungle-book/en/c09",
+        "number": 9,
+        "title": "“Rikki-Tikki-Tavi”",
+        "paragraphs": 114
+      },
+      {
+        "id": "jungle-book/en/c10",
+        "number": 10,
+        "title": "Darzee’s Chant",
+        "paragraphs": 6
+      },
+      {
+        "id": "jungle-book/en/c11",
+        "number": 11,
+        "title": "Toomai of the Elephants",
+        "paragraphs": 84
+      },
+      {
+        "id": "jungle-book/en/c12",
+        "number": 12,
+        "title": "Shiv and the Grasshopper",
+        "paragraphs": 4
+      },
+      {
+        "id": "jungle-book/en/c13",
+        "number": 13,
+        "title": "Her Majesty’s Servants",
+        "paragraphs": 150
+      },
+      {
+        "id": "jungle-book/en/c14",
+        "number": 14,
+        "title": "Parade Song of the Camp Animals",
+        "paragraphs": 14
+      }
+    ]
+  },
+  {
+    "book": "oz",
+    "edition": "oz/en",
+    "language": "en",
+    "title": "The Wonderful Wizard of Oz",
+    "author": "L. Frank Baum",
+    "translator": null,
+    "version": 1,
+    "paragraphs": 1109,
+    "chapters": [
+      {
+        "id": "oz/en/c01",
+        "number": 1,
+        "title": "Introduction",
+        "paragraphs": 5
+      },
+      {
+        "id": "oz/en/c02",
+        "number": 2,
+        "title": "Chapter I. The Cyclone",
+        "paragraphs": 20
+      },
+      {
+        "id": "oz/en/c03",
+        "number": 3,
+        "title": "Chapter II. The Council with the Munchkins",
+        "paragraphs": 59
+      },
+      {
+        "id": "oz/en/c04",
+        "number": 4,
+        "title": "Chapter III. How Dorothy Saved the Scarecrow",
+        "paragraphs": 56
+      },
+      {
+        "id": "oz/en/c05",
+        "number": 5,
+        "title": "Chapter IV. The Road Through the Forest",
+        "paragraphs": 37
+      },
+      {
+        "id": "oz/en/c06",
+        "number": 6,
+        "title": "Chapter V. The Rescue of the Tin Woodman",
+        "paragraphs": 52
+      },
+      {
+        "id": "oz/en/c07",
+        "number": 7,
+        "title": "Chapter VI. The Cowardly Lion",
+        "paragraphs": 47
+      },
+      {
+        "id": "oz/en/c08",
+        "number": 8,
+        "title": "Chapter VII. The Journey to the Great Oz",
+        "paragraphs": 41
+      },
+      {
+        "id": "oz/en/c09",
+        "number": 9,
+        "title": "Chapter VIII. The Deadly Poppy Field",
+        "paragraphs": 56
+      },
+      {
+        "id": "oz/en/c10",
+        "number": 10,
+        "title": "Chapter IX. The Queen of the Field Mice",
+        "paragraphs": 41
+      },
+      {
+        "id": "oz/en/c11",
+        "number": 11,
+        "title": "Chapter X. The Guardian of the Gate",
+        "paragraphs": 57
+      },
+      {
+        "id": "oz/en/c12",
+        "number": 12,
+        "title": "Chapter XI. The Wonderful City of Oz",
+        "paragraphs": 101
+      },
+      {
+        "id": "oz/en/c13",
+        "number": 13,
+        "title": "Chapter XII. The Search for the Wicked Witch",
+        "paragraphs": 83
+      },
+      {
+        "id": "oz/en/c14",
+        "number": 14,
+        "title": "Chapter XIII. The Rescue",
+        "paragraphs": 29
+      },
+      {
+        "id": "oz/en/c15",
+        "number": 15,
+        "title": "Chapter XIV. The Winged Monkeys",
+        "paragraphs": 43
+      },
+      {
+        "id": "oz/en/c16",
+        "number": 16,
+        "title": "Chapter XV. The Discovery of Oz, the Terrible",
+        "paragraphs": 92
+      },
+      {
+        "id": "oz/en/c17",
+        "number": 17,
+        "title": "Chapter XVI. The Magic Art of the Great Humbug",
+        "paragraphs": 41
+      },
+      {
+        "id": "oz/en/c18",
+        "number": 18,
+        "title": "Chapter XVII. How the Balloon Was Launched",
+        "paragraphs": 33
+      },
+      {
+        "id": "oz/en/c19",
+        "number": 19,
+        "title": "Chapter XVIII. Away to the South",
+        "paragraphs": 47
+      },
+      {
+        "id": "oz/en/c20",
+        "number": 20,
+        "title": "Chapter XIX. Attacked by the Fighting Trees",
+        "paragraphs": 27
+      },
+      {
+        "id": "oz/en/c21",
+        "number": 21,
+        "title": "Chapter XX. The Dainty China Country",
+        "paragraphs": 45
+      },
+      {
+        "id": "oz/en/c22",
+        "number": 22,
+        "title": "Chapter XXI. The Lion Becomes the King of Beasts",
+        "paragraphs": 25
+      },
+      {
+        "id": "oz/en/c23",
+        "number": 23,
+        "title": "Chapter XXII. The Country of the Quadlings",
+        "paragraphs": 29
+      },
+      {
+        "id": "oz/en/c24",
+        "number": 24,
+        "title": "Chapter XXIII. Glinda The Good Witch Grants Dorothy’s Wish",
+        "paragraphs": 40
+      },
+      {
+        "id": "oz/en/c25",
+        "number": 25,
+        "title": "Chapter XXIV. Home Again",
+        "paragraphs": 3
+      }
+    ]
+  }
+]

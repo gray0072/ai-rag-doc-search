@@ -31,6 +31,7 @@ flowchart LR
   the same image), volume `docsearch-postgres-data`, database `docsearch`, persistent lifetime, and the API, which waits
   for the database (`WaitFor`) and is checked on `/health`. The Aspire dashboard shows both, with logs, traces and
   health.
+- The web app over this API (chat, reading pane, library; I16) is [10 — Web app](10-web-app.md).
 - The API is a modular monolith: each module registers itself with `services.AddXxxModule(configuration)` and
   `app.MapXxxEndpoints()`. I14 has the modules `Search` and `Ingestion`; I15 adds `Answers`, `Paragraphs` and
   `Conversations`.
@@ -554,6 +555,8 @@ only the standalone question, so it needs the referent even when retrieval would
 | POST | `/api/search` | Ranked chunks of the configured retrieval (I14, [above](#post-apisearch)). |
 | POST | `/api/ask` | An answer with citations, JSON or SSE (I15, [above](#post-apiask)). |
 | GET | `/api/paragraphs/{id}` | A paragraph and its neighbors in its chapter (I15, [above](#get-apiparagraphsid)). |
+| GET | `/api/books` | The imported books with their chapters (I16, [10 §3](10-web-app.md#library-endpoints-module-library-i16)). |
+| GET | `/api/chapters/{id}` | A whole chapter with the previous and next chapter (I16, [10 §3](10-web-app.md#library-endpoints-module-library-i16)). |
 | GET | `/api/conversations` | The latest conversations (I15, [above](#conversations)). |
 | GET | `/api/conversations/{id}` | A conversation with its turns. |
 | DELETE | `/api/conversations/{id}` | Delete a conversation and its turns. |

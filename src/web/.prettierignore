@@ -1,0 +1,9 @@
+dist
+coverage
+# Playwright output (npm run e2e)
+test-results
+playwright-report
+node_modules
+package-lock.json
+# Responses recorded from the real service (npm run stub-api:record)
+e2e/stub-api/data

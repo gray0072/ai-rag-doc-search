@@ -1,0 +1,30 @@
+event: started
+data: {"question":"What was Dorothy's surname?","language":"en","method":"agent","conversationId":"01a29e42-204f-7a10-a127-6949b06c8c3e","turnId":"01a29e42-204f-75f4-ac06-7fdac45e0c69"}
+
+event: model
+data: {"step":1,"kind":"tools","ms":1.2,"inputTokens":1227,"outputTokens":56,"text":null}
+
+event: search
+data: {"step":1,"query":"Dorothy surname name","book":"oz","passages":["oz/en/c04#013","oz/en/c03#012","oz/en/c02#002","oz/en/c02#004","oz/en/c03#004","oz/en/c04#008","oz/en/c04#007"],"tokens":1912,"ms":18.1,"error":null}
+
+event: model
+data: {"step":2,"kind":"tools","ms":1.9,"inputTokens":3229,"outputTokens":54,"text":null}
+
+event: search
+data: {"step":2,"query":"Gale","book":"oz","passages":["oz/en/c15#009","oz/en/c15#011","oz/en/c09#008","oz/en/c09#007","oz/en/c09#009","oz/en/c09#006","oz/en/c09#004","oz/en/c02#005"],"tokens":1975,"ms":15.4,"error":null}
+
+event: model
+data: {"step":3,"kind":"tools","ms":1.7,"inputTokens":5281,"outputTokens":63,"text":"{\"answerable\": false, \"answer\": \"The passages do not give Dorothy's surname; she is only ever called Dorothy, living with Uncle Henry and Aunt Em in Kansas [oz/en/c02/p001].\", \"citations\": [\"oz/en/c02/p001\"], \"language\": \"en\"}"}
+
+event: answer
+data: {"answerable":false,"text":"The passages do not give Dorothy's surname; she is only ever called Dorothy, living with Uncle Henry and Aunt Em in Kansas [oz/en/c02/p001].","language":"en","failed":false}
+
+event: citations
+data: {"citations":[{"id":"oz/en/c02/p001","book":"oz","edition":"oz/en","bookTitle":"The Wonderful Wizard of Oz","chapter":{"id":"oz/en/c02","number":2,"title":"Chapter I. The Cyclone"},"start":1218,"end":2063,"text":"Dorothy lived in the midst of the great Kansas prairies, with Uncle Henry, who was a farmer, and Aunt Em, who was the farmer’s wife. Their house was small, for the lumber to build it had to be carried by wagon many miles. There were four walls, a floor and a roof, which made one room; and this room contained a rusty looking cookstove, a cupboard for the dishes, a table, three or four chairs, and the beds. Uncle Henry and Aunt Em had a big bed in one corner, and Dorothy a little bed in another corner. There was no garret at all, and no cellar—except a small hole dug in the ground, called a cyclone cellar, where the family could go in case one of those great whirlwinds arose, mighty enough to crush any building in its path. It was reached by a trap door in the middle of the floor, from which a ladder led down into the small, dark hole."}],"invalidCitations":[],"uncited":false,"misquotes":[]}
+
+event: usage
+data: {"modelCalls":3,"inputTokens":9737,"outputTokens":173,"cachedInputTokens":4096,"costUsd":0.000331,"timings":[{"stage":"model","ms":4.8},{"stage":"tools","ms":37}],"totalMs":53.8,"problems":null}
+
+event: done
+data: {}
+
