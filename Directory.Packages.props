@@ -41,11 +41,11 @@
   </ItemGroup>
   <ItemGroup Label="Service: data">
     <!-- Spec 09 §2: EF Core storage. Pinned so transitive references (Npgsql, Aspire) and Design use the same version. -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <!-- dotnet ef migrations add (design time only, PrivateAssets all). -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
-    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <!-- Spec 09 §2: snake_case table and column names. -->
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <!-- Spec 09 §2: the pgvector `vector` type, cosine distance and the Npgsql mapping of Pgvector.Vector. -->
