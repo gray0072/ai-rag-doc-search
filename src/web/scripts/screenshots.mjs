@@ -6,8 +6,8 @@
 //
 // BASE_URL defaults to http://localhost:5173 (`npm run dev`). OUT_DIR defaults to docs/images/screenshots of the
 // repository. Names limit which files are written (e.g. `-- chat-answer library`); the whole flow still runs. The
-// questions are dev questions of the golden set, so the real service answers them from the cache ($0); every run
-// stores new conversations (they show in the sidebar of the next shots).
+// questions are dev questions of the golden set, so the real service answers them from the cache ($0). The
+// conversations of a run belong to its own anonymous visitor (the ds_anon cookie) and are deleted at the end (I22).
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -80,6 +80,22 @@ try {
   await page.goto("/read/oz/en/c14?p=oz/en/c14/p010");
   await page.locator('[data-highlighted="true"]').waitFor();
   await shot("reader");
+
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").waitFor();
+  await shot("sign-in");
 } finally {
+  await deleteConversations();
   await browser.close();
+}
+
+/** Deletes the conversations of this run's visitor, so the screenshots leave nothing in the service. */
+async function deleteConversations() {
+  const response = await context.request.get("/api/conversations");
+  if (!response.ok()) return;
+  const items = await response.json();
+  for (const conversation of items) {
+    await context.request.delete(`/api/conversations/${conversation.id}`);
+  }
+  console.log(`deleted ${items.length} conversation(s)`);
 }

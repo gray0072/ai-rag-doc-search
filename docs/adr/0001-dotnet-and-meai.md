@@ -32,3 +32,8 @@ the lab in .NET.
   inspired by RAGAS but not identical; reports say so.
 - The provider layer and conventions of FilmSearch are copied, not referenced as a package; both projects can evolve.
 - If a Python tool would save a lot of time in one experiment, a sidecar is fine; if that happens often, revisit this ADR.
+
+---
+
+**Next:** [ADR-0002](0002-research-lab-first.md) · **See also:** [Spec 02: architecture](../spec/02-architecture.md) ·
+[I00 plan](../plan/iterations/I00-preparation.md) · [I02 plan](../plan/iterations/I02-ai-providers-caches.md) · [All ADRs](README.md)

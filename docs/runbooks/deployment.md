@@ -72,8 +72,9 @@ Migrations must be backward compatible (expand now, contract in a later release)
 
 ## 4. Back up and restore
 
-- `./backup.sh` writes `backups/docsearch-<UTC time>.dump` (`pg_dump --format=custom`, about 30 MB with the vectors of
-  the books) and keeps the last 10. `deploy.sh` runs it before every deploy; schedule it too:
+- `./backup.sh` writes `backups/docsearch-<UTC time>.dump` (`pg_dump --format=custom`, about 15 MB with the vectors of
+  the books, measured in [I21](../plan/iterations/I21-deployment.md)) and keeps the last 10. `deploy.sh` runs it before
+  every deploy; schedule it too:
 
   ```bash
   crontab -e    # 0 3 * * * cd /srv/docsearch && ./backup.sh >> backups/backup.log 2>&1
@@ -170,3 +171,8 @@ cd ../src/web && E2E_BASE_URL=http://127.0.0.1:8088 npm run e2e:stack
 
 The containers are `docsearch-<service>-1`, the volumes `docsearch_<name>`; the AppHost's `docsearch-postgres` is a
 different container. Clean up with `docker compose down -v` and `docker images --filter label=project=docsearch`.
+
+---
+
+**See also:** [Spec 15: deployment](../spec/15-deployment.md) · [ADR-0016](../adr/0016-deployment-docker-compose.md) ·
+[I21 plan](../plan/iterations/I21-deployment.md) · [Runbook: observability](observability.md) · [Docs hub](../README.md)

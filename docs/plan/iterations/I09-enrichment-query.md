@@ -82,3 +82,8 @@ judge ($0.49) and rerank calls of new candidate lists.
 - I13: re-check `multi-query` 5 + the question with the reranker on a fresh or larger dev set before adopting it.
 - The dev split is near its ceiling with the reranker (recall@B2000 0.94, MRR 0.91 on 55 questions): differences of a
   few points cannot show on it; golden set v2 could add harder dev questions.
+
+---
+
+**Previous:** [I08](I08-grounded-answers.md) · **Next:** [I10](I10-rag-vs-long-context.md) ·
+**See also:** [Journal: M3](../../journal/m3-answer-research.md) · [Guide: enrichment](../../guide/08-enrichment.md) · [Guide: query transformations](../../guide/09-query-transformations.md) · [Roadmap](../roadmap.md)

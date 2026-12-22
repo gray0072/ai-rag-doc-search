@@ -207,3 +207,8 @@ Checks of the CI step, run locally exactly as CI runs it (`bash tools/eval/ci-ca
 - I22: link the handbook page and spec 14 from the documentation hub; the handbook folder starts with this page.
 - I19: user feedback (thumbs down) could choose the live turns to judge first.
 - A turn could store the ids of its context passages, so the live judge sees the whole context (a schema change).
+
+---
+
+**Previous:** [I19](I19-observability-cost.md) · **Next:** [I21](I21-deployment.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 14: evaluation in CI](../../spec/14-evaluation-ci.md) · [ADR-0014](../../adr/0014-evaluation-in-ci-cache-replay.md) · [Roadmap](../roadmap.md)

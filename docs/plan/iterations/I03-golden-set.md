@@ -119,3 +119,8 @@ set, a cloud drafter can be compared on the same chapter (`lab dataset draft -b 
 evals/datasets/drafts/compare/...`).
 
 Session: S04.
+
+---
+
+**Previous:** [I02](I02-ai-providers-caches.md) · **Next:** [I04](I04-retrieval-eval-baselines.md) ·
+**See also:** [Journal: M1](../../journal/m1-foundation.md) · [Spec 07: evaluation](../../spec/07-evaluation.md) · [Guide: the evaluation method](../../guide/02-evaluation-method.md) · [Roadmap](../roadmap.md)

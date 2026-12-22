@@ -85,3 +85,8 @@ USD at the configured prices: answer model, reranking and query texts (DeepSeek)
 - An agent with a cheaper search (no reranker, or a smaller top) to cut the 1.7 rerank calls per question.
 - ru/sv questions: give the agent the English names of the glossary, or translate the question first
   (`translate-to-en`, EXP-11), to avoid wrong query translations.
+
+---
+
+**Previous:** [I11](I11-cross-lingual.md) · **Next:** [I13](I13-final.md) ·
+**See also:** [Journal: M4](../../journal/m4-beyond-the-basics.md) · [Guide: agents](../../guide/12-agents.md) · [Roadmap](../roadmap.md)

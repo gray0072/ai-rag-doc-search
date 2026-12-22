@@ -1,5 +1,7 @@
 # Books
 
+> [Docs](../../docs/README.md) › Books
+
 Three public-domain books, each as one Markdown file per language edition. Open any file in a Markdown preview to read
 it; the first lines name the author, translator, year and source.
 
@@ -20,3 +22,8 @@ Known differences between editions: [spec 03 §1](../../docs/spec/03-corpus.md#1
   the golden set. Run the dataset validator after any change.
 - `private/` is gitignored: put your own copies of other translations there (same format) for reading. Nothing in the
   repository depends on it.
+
+---
+
+**See also:** [Corpus tools](../../tools/corpus/README.md) · [Spec 03: corpus](../../docs/spec/03-corpus.md) ·
+[ADR-0003](../../docs/adr/0003-corpus-public-domain-editions.md) · [Guide: the problem](../../docs/guide/01-the-problem.md)

@@ -33,3 +33,7 @@ AI-engineering skills this iteration trains.
 ## Result
 _Filled in at the end: what was done, deviations from the plan, decisions, numbers (before/after), links to reports,
 follow-ups, sessions (S..)._
+
+---
+
+**See also:** [Roadmap](../roadmap.md) · [ADR template](../../adr/0000-template.md) · [Docs hub](../../README.md)

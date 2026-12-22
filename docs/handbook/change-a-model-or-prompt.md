@@ -1,6 +1,6 @@
 # How to change a model or a prompt safely
 
-> [Docs](../README.md) › Handbook › Change a model or a prompt
+> [Docs](../README.md) › [Handbook](README.md) › Change a model or a prompt
 
 For the AI engineer: the steps that take a change of a model, a prompt or a pipeline setting from an idea to `main`
 with its numbers. The rules behind them: [spec 14](../spec/14-evaluation-ci.md),
@@ -99,4 +99,4 @@ change or an experiment — and then goes through the steps above.
 
 ---
 
-**See also:** [spec 14](../spec/14-evaluation-ci.md) · [ADR-0014](../adr/0014-evaluation-in-ci-cache-replay.md) · [evals/README.md](../../evals/README.md) · [AGENTS.md](../../AGENTS.md)
+**See also:** [AI engineer guide](ai-engineer.md) · [Configuration reference](configuration.md) · [spec 14](../spec/14-evaluation-ci.md) · [ADR-0014](../adr/0014-evaluation-in-ci-cache-replay.md) · [evals/README.md](../../evals/README.md) · [AGENTS.md](../../AGENTS.md) · [Handbook](README.md)

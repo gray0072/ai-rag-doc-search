@@ -79,7 +79,7 @@ document, incremental re-indexing, an API and UI, observability) are built in M5
 - Answers with citations and refusal, through local (LM Studio) or cloud (OpenRouter) models.
 - An evaluation harness: golden set, retrieval metrics, answer metrics with an LLM judge, reports in `evals/reports/`.
 
-### Next (milestone M5, in progress, planned in the [roadmap](../plan/roadmap.md): I14–I22)
+### The service (milestone M5, done) and the showcase (M6, done; [roadmap](../plan/roadmap.md): I14–I22)
 - The research is done ([summary](../research/summary.md)); the recommended pipeline moves into a service:
   [09 — Service](09-service.md), [ADR-0008](../adr/0008-service-architecture.md).
 - I14 (done): .NET Aspire, PostgreSQL + pgvector, ingestion of the books, a search API with the same numbers as
@@ -103,7 +103,10 @@ document, incremental re-indexing, an API and UI, observability) are built in M5
 - I21 (done): Docker images of the API and the web app, one compose file with PostgreSQL, a Caddy reverse proxy with
   TLS, a release workflow that smoke-tests the stack offline before it pushes the images, and scripts for deploy,
   rollback, backup and restore ([15 — Deployment](15-deployment.md), [ADR-0016](../adr/0016-deployment-docker-compose.md)).
-- Next: the documentation showcase (I22).
+- I22 (done): the documentation showcase: a README with screenshots, the [documentation hub](../README.md) by role
+  and by question, the [guide](../guide/README.md), the [build journal](../journal/README.md), the
+  [handbook](../handbook/README.md) and the [website](https://gray0072.github.io/ai-rag-doc-search/).
+- Next: nothing is planned; open items are the owner's review of the golden set (I03) and a public demo server.
 
 ### Out of scope
 - Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a

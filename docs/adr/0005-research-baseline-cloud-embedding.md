@@ -43,3 +43,8 @@ the local quality option, to be re-checked when the GPU budget is known (I08).
 - Cost is negligible now (< $0.05 per corpus build); it is logged in every report, so a growing corpus would show.
 - Reversal: set the baseline's `embedding` to `qwen3-emb-8b` with `"prefixes": false`, or to `embeddinggemma`; the
   vectors of all three are cached.
+
+---
+
+**Previous:** [ADR-0004](0004-ai-cache-sqlite.md) · **Next:** [ADR-0006](0006-llm-listwise-reranking.md) ·
+**See also:** [Guide: embeddings](../guide/04-embeddings.md) · [I06 plan](../plan/iterations/I06-embedding-study.md) · [Models](../research/models.md) · [All ADRs](README.md)

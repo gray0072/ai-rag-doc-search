@@ -105,3 +105,8 @@ The service refuses to start with content capture outside Development.
   `Budgets:ServiceDailyUsd` / `Budgets:ClientDailyUsd` in configuration, or wait for `resetsAt` (UTC midnight).
 - Metrics in the dashboard: `docsearch.answer.cost`, `docsearch.ai.cost` (by model), `docsearch.ai.calls` versus
   `docsearch.ai.cache.hits`, `docsearch.budget.refusals`.
+
+---
+
+**See also:** [Spec 13: observability](../spec/13-observability.md) · [ADR-0013](../adr/0013-observability-genai-traces.md) ·
+[I19 plan](../plan/iterations/I19-observability-cost.md) · [Runbook: deployment](deployment.md) · [Guide: cost](../guide/15-cost.md)

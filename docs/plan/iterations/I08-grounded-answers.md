@@ -132,3 +132,8 @@ Context variants of `deepseek-flash` on 30 dev questions (correctness, − 2000 
 - Gemma 4 E4B cites ids that are not in the passages (28 in 60 answers) and answers unanswerable questions: not usable
   as answer model without a stricter prompt.
 - Top up the OpenRouter key before I09 (the baseline embeds, reranks and answers there).
+
+---
+
+**Previous:** [I07](I07-hybrid-rerank.md) · **Next:** [I09](I09-enrichment-query.md) ·
+**See also:** [Journal: M3](../../journal/m3-answer-research.md) · [Spec 06: answering](../../spec/06-answering.md) · [Guide: grounded answers](../../guide/07-grounded-answers.md) · [Roadmap](../roadmap.md)

@@ -176,3 +176,8 @@ Cost per answer and per day is visible and capped; users rate answers; a runbook
 
 **Merge with I17** (built in parallel): the migration was generated again on top of I17's
 (`20261222153425_I19_AddTurnCostAndFeedback`, the same `Up`/`Down` as before), so the model snapshot has both.
+
+---
+
+**Previous:** [I18](I18-users-access-rights.md) · **Next:** [I20](I20-evaluation-ci.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 13: observability](../../spec/13-observability.md) · [ADR-0013](../../adr/0013-observability-genai-traces.md) · [Runbook: observability](../../runbooks/observability.md) · [Roadmap](../roadmap.md)

@@ -516,3 +516,8 @@ ADR-0010, with a close look at the places where the parallel steps 3 and 5 met (
   pitfall, a paragraphs note); spec 00 "Next" (I15 done; I16 and I17 next), spec 02 (layout and §7), spec 06 (where
   the checks and the answerers live, the service since I15); docs hub; findings (an EXP-M5 row with the dev numbers
   and a "Follow-up questions" default); the prompt log outcome. No code change. Cost $0.
+
+---
+
+**Previous:** [I14](I14-service-skeleton-search-api.md) · **Next:** [I16](I16-chat-ui.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 09: service](../../spec/09-service.md) · [ADR-0010](../../adr/0010-answers-api-streaming-conversations.md) · [Guide: from the lab to a service](../../guide/14-from-lab-to-service.md) · [Roadmap](../roadmap.md)

@@ -166,3 +166,8 @@ Notes:
 - The OpenRouter profiles were not called in I02: the lab has no OpenRouter key yet
   (`dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab`). Their ids, context
   lengths and prices are from OpenRouter's model lists on 2026-12-10.
+
+---
+
+**See also:** [Findings](findings.md) · [ADR-0005](../adr/0005-research-baseline-cloud-embedding.md) ·
+[Guide: embeddings](../guide/04-embeddings.md) · [Guide: cost](../guide/15-cost.md)

@@ -25,3 +25,8 @@ Template: [0000-template.md](0000-template.md).
 | [0014](0014-evaluation-in-ci-cache-replay.md) | Evaluation in CI: offline replay of the golden set from a CI cache in a release asset, gates by paired confidence intervals | Accepted |
 | [0015](0015-users-and-document-access.md) | Users and access per document: Identity with cookies, access lists per edition, the filter inside the vector query, no access scope in the AI cache keys | Accepted |
 | [0016](0016-deployment-docker-compose.md) | Deployment: Docker Compose on one host, Caddy at the edge, the AI cache in a volume, a smoke test on the offline CI cache | Accepted |
+
+---
+
+**See also:** [Spec](../spec/00-overview.md) · [Roadmap](../plan/roadmap.md) · [Guide](../guide/README.md) ·
+[Research summary](../research/summary.md) · [Docs hub](../README.md)

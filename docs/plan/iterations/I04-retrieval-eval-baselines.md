@@ -126,3 +126,8 @@ and random 0.01–0.03; reports committed and findings updated.
 - I08: re-score the closed-book answers with the calibrated judge; the owner may re-grade the sheets.
 
 Session: S05.
+
+---
+
+**Previous:** [I03](I03-golden-set.md) · **Next:** [I05](I05-chunking-study.md) ·
+**See also:** [Journal: M2](../../journal/m2-retrieval-research.md) · [Spec 07: evaluation](../../spec/07-evaluation.md) · [Guide: the evaluation method](../../guide/02-evaluation-method.md) · [Guide: hybrid search](../../guide/05-hybrid-search-and-routing.md) · [Roadmap](../roadmap.md)

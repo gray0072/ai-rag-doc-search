@@ -45,7 +45,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | I19 | [Observability, cost and feedback](iterations/I19-observability-cost.md) | — | I15 | 1 | done |
 | I20 | [Evaluation in CI and on live answers](iterations/I20-evaluation-ci.md) | — | I15 | 1 | done |
 | I21 | [Containers and deployment](iterations/I21-deployment.md) | smoke test | I16, I19 | 1–2 | done |
-| I22 | [Documentation and project showcase](iterations/I22-documentation-showcase.md) | — | I16 (best after I21) | 3–4 | todo |
+| I22 | [Documentation and project showcase](iterations/I22-documentation-showcase.md) | — | I16 (best after I21) | 3–4 | done |
 
 I09, I10 and I11 depend only on I08 and can run in any order or in parallel sessions. In M5, I14 comes first; then
 I15 and I17 can run in parallel, and I19 and I20 after I15. "parity" in the Experiments column: the iteration proves

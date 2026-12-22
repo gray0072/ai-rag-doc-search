@@ -69,3 +69,8 @@ What the baseline configuration uses now, and why. Updated when an experiment ch
 | Multi-step retrieval | research baseline: none, one retrieval per question; **recommended pipeline** (`evals/configs/recommended.json`, [ADR-0007](../adr/0007-recommended-pipeline.md)): the agent (`answer.method: agent`, `agent.v2`, 6 rounds) over the baseline retrieval | EXP-12 (test: +0.04 [+0.02, +0.07] on three types, 1.9× the cost, 1.5× the latency; dev +0.02 inside the CI); EXP-13 (test, all types: +0.03 [0.00, +0.06]) |
 | Follow-up questions (service) | rewritten into a standalone question in the follow-up's language (`query-condense.v1`, `deepseek-flash`, the last 3 turns), then answered like a first question | EXP-M5 in I15 (dev: rewrite − golden −0.033 [−0.122, +0.044] recall@B2000; raw follow-ups keep the recall but lose rank) |
 | Answer judge | `claude-haiku` (`anthropic/claude-haiku-5.5`), `judge-correctness.v1`, `judge-faithfulness.v1`; `deepseek-flash` for Claude answers | EXP-07 (kappa 0.84 against 40 hand labels) |
+
+---
+
+**See also:** [Research summary](summary.md) · [Models](models.md) · [Guide](../guide/README.md) ·
+[Spec 08: research plan](../spec/08-research-plan.md) · [Evaluation reports](../../evals/README.md)

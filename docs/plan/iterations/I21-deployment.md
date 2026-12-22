@@ -233,3 +233,8 @@ The first start of a production stack has an empty cache: the import embeds the 
 
 ### Sessions
 - S18 (2026-12-22): this iteration, in a parallel worktree next to I18.
+
+---
+
+**Previous:** [I20](I20-evaluation-ci.md) · **Next:** [I22](I22-documentation-showcase.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 15: deployment](../../spec/15-deployment.md) · [ADR-0016](../../adr/0016-deployment-docker-compose.md) · [Runbook: deployment](../../runbooks/deployment.md) · [Roadmap](../roadmap.md)

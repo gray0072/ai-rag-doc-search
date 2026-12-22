@@ -107,3 +107,8 @@ model's prefixes, dimensions and context length mean in practice.
   above 2k tokens; I07 implements `IReranker` over `/rerank` (llama.cpp and OpenRouter share the request shape) and
   warms the server up before timing; I08/I10 load chat models with a larger context.
 - Session: S03.
+
+---
+
+**Previous:** [I01](I01-skeleton-corpus.md) · **Next:** [I03](I03-golden-set.md) ·
+**See also:** [Journal: M1](../../journal/m1-foundation.md) · [Spec 02: architecture](../../spec/02-architecture.md) · [ADR-0004](../../adr/0004-ai-cache-sqlite.md) · [Models](../../research/models.md) · [Roadmap](../roadmap.md)

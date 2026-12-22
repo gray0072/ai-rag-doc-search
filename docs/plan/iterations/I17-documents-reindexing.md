@@ -214,3 +214,8 @@ Done on 2026-12-22 (session S18).
   `ServedEditions` (the agent's `read`) and `ParagraphReader`.
 - I21: no worker image is needed; a second API replica is safe (one job at a time across processes), or set
   `Jobs:RunWorker=false` on all but one.
+
+---
+
+**Previous:** [I16](I16-chat-ui.md) · **Next:** [I18](I18-users-access-rights.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 11: documents](../../spec/11-documents.md) · [ADR-0012](../../adr/0012-documents-versions-job-queue.md) · [Roadmap](../roadmap.md)

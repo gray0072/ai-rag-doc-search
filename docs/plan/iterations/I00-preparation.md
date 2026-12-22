@@ -32,3 +32,8 @@ in the repository in all available public-domain translations.
   the Windows command line are mangled, so URLs are percent-encoded by Python before `curl` (`tools/corpus/download.sh`).
 - The stack and the research-first shape were decided by analogy with FilmSearch (ADR-0001, ADR-0002).
 - Session: S01.
+
+---
+
+**Next:** [I01](I01-skeleton-corpus.md) ·
+**See also:** [Journal: M1](../../journal/m1-foundation.md) · [Spec overview](../../spec/00-overview.md) · [ADR-0001](../../adr/0001-dotnet-and-meai.md) · [ADR-0002](../../adr/0002-research-lab-first.md) · [Roadmap](../roadmap.md)

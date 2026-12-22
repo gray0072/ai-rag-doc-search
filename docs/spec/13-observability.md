@@ -188,3 +188,9 @@ production, re-run the question in Development, where the AI cache usually makes
 ## 7. Requirements
 
 [FR-S25..S29](01-requirements.md#service) in spec 01.
+
+---
+
+**Previous:** [12 — Users and access](12-users-access.md) · **Next:** [14 — Evaluation in CI](14-evaluation-ci.md) ·
+**See also:** [ADR-0013](../adr/0013-observability-genai-traces.md) · [Runbook: observability](../runbooks/observability.md) ·
+[I19 plan](../plan/iterations/I19-observability-cost.md) · [Guide: cost](../guide/15-cost.md)

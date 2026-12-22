@@ -89,3 +89,9 @@ Option 3 with 3d and the paired interval:
 - Watch: the asset size (16.3 MB now; ~12 KB per new query vector). If the release assets grow large, delete assets
   that no commit on `main` names.
 - Reversal: drop the `eval` job from `.github/workflows/ci.yml`; the lab commands stay useful locally.
+
+---
+
+**Previous:** [ADR-0013](0013-observability-genai-traces.md) · **Next:** [ADR-0015](0015-users-and-document-access.md) ·
+**See also:** [Spec 14: evaluation in CI](../spec/14-evaluation-ci.md) · [I20 plan](../plan/iterations/I20-evaluation-ci.md) ·
+[ADR-0004: AI cache](0004-ai-cache-sqlite.md) · [Guide: from the lab to a service](../guide/14-from-lab-to-service.md) · [All ADRs](README.md)

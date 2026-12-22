@@ -58,3 +58,8 @@ recommended unless the user names the document.
   help the local embedding, EXP-13; a local Gemma 4 E4B can write them, EXP-08), no reranker or a local LLM reranker, Gemma 4 12B QAT for answers (EXP-07); measured as
   separate stages, not as one pipeline.
 - Reversal: set `answer` in `recommended.json` to the RAG answer of `baseline.json`; all answers are cached.
+
+---
+
+**Previous:** [ADR-0006](0006-llm-listwise-reranking.md) · **Next:** [ADR-0008](0008-service-architecture.md) ·
+**See also:** [Research summary](../research/summary.md) · [Guide: the final combination](../guide/13-final-combination.md) · [I13 plan](../plan/iterations/I13-final.md) · [All ADRs](README.md)

@@ -120,3 +120,8 @@ overlap helps `fixed` and is useless for paragraph chunks — roughly met, both 
   fragmented context.
 
 Session: S06.
+
+---
+
+**Previous:** [I04](I04-retrieval-eval-baselines.md) · **Next:** [I06](I06-embedding-study.md) ·
+**See also:** [Journal: M2](../../journal/m2-retrieval-research.md) · [Spec 04: chunking](../../spec/04-chunking.md) · [Guide: chunking](../../guide/03-chunking.md) · [Roadmap](../roadmap.md)

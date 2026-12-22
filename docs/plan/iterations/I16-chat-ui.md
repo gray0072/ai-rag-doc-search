@@ -168,3 +168,8 @@ two DeepSeek calls $0.00034). Everything else was a cache hit.
   stub; a compose smoke needs its own spec or the real questions).
 - I22: run `npm run screenshots` against the real stack (after I17–I21) and put the PNGs in the README.
 - If the API settles, generate the TypeScript types from the OpenAPI document (ADR-0011, option 2).
+
+---
+
+**Previous:** [I15](I15-answers-api.md) · **Next:** [I17](I17-documents-reindexing.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 10: web app](../../spec/10-web-app.md) · [ADR-0011](../../adr/0011-web-app-stack.md) · [Roadmap](../roadmap.md)

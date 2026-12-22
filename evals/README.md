@@ -196,3 +196,8 @@ applies to:
 
 Paired comparisons (`lab eval diff`, and the comparison table of a report) take the difference per question and
 bootstrap it: an interval that contains 0 means **no difference**.
+
+---
+
+**See also:** [Spec 07: evaluation](../docs/spec/07-evaluation.md) · [Spec 14: evaluation in CI](../docs/spec/14-evaluation-ci.md) ·
+[Findings](../docs/research/findings.md) · [Guide: the evaluation method](../docs/guide/02-evaluation-method.md)

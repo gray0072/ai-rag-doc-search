@@ -57,3 +57,8 @@ latency. The listwise answers are cached as chat responses (temperature 0), so a
   `retrieval.books`) for EXP-11 (translated queries make BM25 useful for ru/sv) and EXP-13.
 - Reversal: set `rerank` to `none` or to `{ "method": "cross-encoder", "profile": "qwen3-reranker-8b-cloud" }`; all
   scores and answers of the measured rerankers are cached.
+
+---
+
+**Previous:** [ADR-0005](0005-research-baseline-cloud-embedding.md) · **Next:** [ADR-0007](0007-recommended-pipeline.md) ·
+**See also:** [Spec 05: retrieval](../spec/05-retrieval.md) · [Guide: rerankers](../guide/06-rerankers.md) · [I07 plan](../plan/iterations/I07-hybrid-rerank.md) · [All ADRs](README.md)

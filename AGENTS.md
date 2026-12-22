@@ -11,14 +11,14 @@ Swedish translations where free ones exist. A .NET 10 console lab (`DocSearch.La
 embeddings, answers questions with citations, and runs experiments against a golden set: which chunking, which embedding
 model, hybrid search, rerankers, contextual retrieval, RAG versus long context, cross-lingual retrieval, agents. AI goes
 through Microsoft.Extensions.AI with OpenAI-compatible providers: LM Studio locally (default), OpenRouter in the cloud.
-The research (I00–I13) is done ([summary](docs/research/summary.md)). The service is milestone M5 (I14–I21; I22 is the
-documentation showcase): since I14 an Aspire AppHost runs PostgreSQL + pgvector and an API that imports the books and
-answers `POST /api/search` with the recommended retrieval; since I15 `POST /api/ask` answers with the agent (or
-single-shot RAG) as JSON or Server-Sent Events, with resolved citations and conversations; both with the lab's numbers
-(parity runs). Since I18 users sign in (ASP.NET Core Identity, a cookie), `/api/admin` needs the role `admin`, and
-each document has an access list (public, users, groups) that every read path enforces; anonymous visitors read the
-public corpus. Since I21 it also runs from Docker images with one compose file behind Caddy (`deploy/`). Lab and
-service share one pipeline library (`DocSearch.Pipeline`,
+The research (I00–I13) is done ([summary](docs/research/summary.md)). The service is milestone M5 (I14–I21; I22, the
+documentation showcase, added the hub, guide, journal, handbook and website): since I14 an Aspire AppHost runs
+PostgreSQL + pgvector and an API that imports the books and answers `POST /api/search` with the recommended retrieval;
+since I15 `POST /api/ask` answers with the agent (or single-shot RAG) as JSON or Server-Sent Events, with resolved
+citations and conversations; both with the lab's numbers (parity runs). Since I18 users sign in (ASP.NET Core Identity,
+a cookie), `/api/admin` needs the role `admin`, and each document has an access list (public, users, groups) that every
+read path enforces; anonymous visitors read the public corpus. Since I21 it also runs from Docker images with one
+compose file behind Caddy (`deploy/`). Lab and service share one pipeline library (`DocSearch.Pipeline`,
 [ADR-0008](docs/adr/0008-service-architecture.md)). It is the sibling of
 [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search) (FilmSearch, at `../ai-rag-film-search`), whose
 conventions and provider code it reuses. The owner's goal is to grow from full-stack developer to AI engineer, so
@@ -37,6 +37,8 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Research findings and current defaults | [docs/research/findings.md](docs/research/findings.md) |
 | Candidate models, exact ids, status | [docs/research/models.md](docs/research/models.md) |
 | Prompt history (one file per session) | [docs/prompts/](docs/prompts/README.md) |
+| Documentation hub, guide, build journal, handbook (I22) | [docs/README.md](docs/README.md), [docs/guide/](docs/guide/README.md), [docs/journal/](docs/journal/README.md), [docs/handbook/](docs/handbook/README.md) (configuration reference: [configuration.md](docs/handbook/configuration.md)) |
+| Documentation website (VitePress), link check, Docs workflow | [tools/docs-site/](tools/docs-site/README.md), `.github/workflows/docs.yml`; <https://gray0072.github.io/ai-rag-doc-search/> |
 | Books (Markdown, one file per edition) | [data/books/](data/books/README.md) |
 | Corpus download and build scripts | [tools/corpus/](tools/corpus/README.md) |
 | Golden set, experiment configs, reports | `evals/datasets/`, `evals/configs/`, `evals/reports/` (from I03/I04) |
@@ -239,7 +241,7 @@ npm run dev                                     # http://localhost:5173, /api pr
 npm run lint && npm run format:check && npm run typecheck && npm test   # the CI web job before the build
 npm run build && npm run e2e                    # Playwright smoke test: vite preview + stub API (e2e/stub-api) on 4190
 npm run stub-api:record -- http://127.0.0.1:5190   # re-record the stub's responses from a running API ($0: cached golden questions)
-BASE_URL=<web url> npm run screenshots          # docs/images/screenshots (I22); stores new conversations
+BASE_URL=<web url> npm run screenshots          # docs/images/screenshots (I22); deletes the conversations it made
 ```
 
 Deployment (I21, `deploy/`; design: [spec 15](docs/spec/15-deployment.md), operations: [runbook](docs/runbooks/deployment.md)):
@@ -253,6 +255,13 @@ docker compose -f compose.yaml -f compose.build.yaml -f compose.smoke.yaml up -d
 cd src/web && E2E_BASE_URL=http://127.0.0.1:8088 npm run e2e:stack   # Playwright smoke test of the stack
 ./deploy.sh <tag> | ./backup.sh | ./restore.sh <dump> [tag]          # on the server (deploy/)
 docker compose down -v                          # stop and delete the stack's volumes (database, AI cache, certificates)
+```
+
+Documentation (I22; Node 24; every page has a breadcrumb at the top and a "See also" line at the bottom):
+
+```bash
+node tools/docs-site/check-links.mjs           # every relative link and anchor of the repository's Markdown (CI: Docs workflow)
+cd tools/docs-site && npm install && npm run build   # the website in dist/ (fails on a dead page link); npm run dev to preview
 ```
 
 Configuration files, metrics and report layout: [evals/README.md](evals/README.md).

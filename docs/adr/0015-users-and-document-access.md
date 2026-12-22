@@ -109,3 +109,9 @@ Forces:
 - Reversal: switching to an external identity provider replaces the Auth module and the Identity tables; the access
   lists keep user ids and need only a mapping. Moving to per-chunk access would add a column the vector query filters
   on, in the same place.
+
+---
+
+**Previous:** [ADR-0014](0014-evaluation-in-ci-cache-replay.md) · **Next:** [ADR-0016](0016-deployment-docker-compose.md) ·
+**See also:** [Spec 12: users and access](../spec/12-users-access.md) · [I18 plan](../plan/iterations/I18-users-access-rights.md) ·
+[Guide: from the lab to a service](../guide/14-from-lab-to-service.md) · [All ADRs](README.md)

@@ -138,3 +138,8 @@ fail); H7 met.
   with a user-chosen document.
 - Agent: a completeness check of lists before answering; give it the glossary's English names for ru/sv questions.
 - A rerank depth larger than the budget holds for small chunks (e.g. 128-token chunks with a 40-deep rerank).
+
+---
+
+**Previous:** [I12](I12-agentic.md) · **Next:** [I14](I14-service-skeleton-search-api.md) ·
+**See also:** [Journal: M4](../../journal/m4-beyond-the-basics.md) · [ADR-0007](../../adr/0007-recommended-pipeline.md) · [Guide: the final combination](../../guide/13-final-combination.md) · [Research summary](../../research/summary.md) · [Roadmap](../roadmap.md)

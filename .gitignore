@@ -46,3 +46,8 @@ evals/datasets/review/
 !.env.example
 deploy/backups/
 deploy/deploy-history.log
+
+# Docs site (VitePress, I22): packages, build output and cache
+tools/docs-site/node_modules/
+tools/docs-site/dist/
+tools/docs-site/.vitepress/cache/

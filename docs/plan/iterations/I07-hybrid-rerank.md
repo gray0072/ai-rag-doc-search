@@ -129,3 +129,8 @@ listwise is as good but seconds slower" — it is better, ~0.75 s slower; "depth
   reranker as the bottleneck.
 
 Session: S08.
+
+---
+
+**Previous:** [I06](I06-embedding-study.md) · **Next:** [I08](I08-grounded-answers.md) ·
+**See also:** [Journal: M2](../../journal/m2-retrieval-research.md) · [Spec 05: retrieval](../../spec/05-retrieval.md) · [ADR-0006](../../adr/0006-llm-listwise-reranking.md) · [Guide: rerankers](../../guide/06-rerankers.md) · [Roadmap](../roadmap.md)

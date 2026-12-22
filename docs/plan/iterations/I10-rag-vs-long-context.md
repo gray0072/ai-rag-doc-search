@@ -96,3 +96,8 @@ prompt cache. Without it (probe): time to first token 1.7 s (book) and 3.2 s (al
 - A second long-context model family when the budget allows (lost in the middle is model-specific).
 - `answer.v1` lets the model say "the book does not tell" with `answerable: true` (2 of 3 unrefused unanswerable
   queries of `long-all`): a prompt or check fix belongs to I13.
+
+---
+
+**Previous:** [I09](I09-enrichment-query.md) · **Next:** [I11](I11-cross-lingual.md) ·
+**See also:** [Journal: M3](../../journal/m3-answer-research.md) · [Guide: RAG versus long context](../../guide/10-long-context.md) · [Roadmap](../roadmap.md)

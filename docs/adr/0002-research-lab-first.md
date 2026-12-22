@@ -30,3 +30,8 @@ The service (M5) is built when the research has chosen a pipeline.
   replace the in-memory store with pgvector.
 - Production concerns (access rights, incremental re-indexing, observability) are deliberately postponed and listed in
   the roadmap so they are not forgotten.
+
+---
+
+**Previous:** [ADR-0001](0001-dotnet-and-meai.md) · **Next:** [ADR-0003](0003-corpus-public-domain-editions.md) ·
+**See also:** [Spec 08: research plan](../spec/08-research-plan.md) · [Roadmap](../plan/roadmap.md) · [Research summary](../research/summary.md) · [All ADRs](README.md)

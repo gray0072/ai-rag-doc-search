@@ -74,3 +74,8 @@ languages.
 - **Follow-ups**: join poem lines of the ru/sv editions into verse blocks in `tools/corpus/build.py` (it moves
   paragraph ids, so before I03 writes evidence, or not at all); drop scene-break paragraphs.
 - Session: S02.
+
+---
+
+**Previous:** [I00](I00-preparation.md) · **Next:** [I02](I02-ai-providers-caches.md) ·
+**See also:** [Journal: M1](../../journal/m1-foundation.md) · [Spec 03: corpus](../../spec/03-corpus.md) · [ADR-0003](../../adr/0003-corpus-public-domain-editions.md) · [Guide: the problem](../../guide/01-the-problem.md) · [Roadmap](../roadmap.md)

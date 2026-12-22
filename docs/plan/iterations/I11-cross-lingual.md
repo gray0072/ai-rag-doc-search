@@ -95,3 +95,8 @@ Reports: [translate dev](../../../evals/reports/2026-12-21_EXP-11_translate-dev.
 - The glossary could be given to the translation prompt (exact name mapping); not tried, the model already keeps names.
 - Golden questions with evidence in a translation (a translation-specific set) would let translated indexes be scored
   by spans; out of scope (ADR-0003 keeps the evidence English).
+
+---
+
+**Previous:** [I10](I10-rag-vs-long-context.md) · **Next:** [I12](I12-agentic.md) ·
+**See also:** [Journal: M4](../../journal/m4-beyond-the-basics.md) · [Guide: cross-lingual retrieval](../../guide/11-cross-lingual.md) · [Roadmap](../roadmap.md)

@@ -68,3 +68,9 @@ Reuse the FilmSearch patterns, with two differences.
   cost per turn is what the budgets and the usage report need.
 - **Budgets per conversation** (FilmSearch also has them). The agent's step cap and token budget (I15) already bound
   one answer; per conversation adds little here.
+
+---
+
+**Previous:** [ADR-0012](0012-documents-versions-job-queue.md) · **Next:** [ADR-0014](0014-evaluation-in-ci-cache-replay.md) ·
+**See also:** [Spec 13: observability](../spec/13-observability.md) · [I19 plan](../plan/iterations/I19-observability-cost.md) ·
+[Runbook: observability](../runbooks/observability.md) · [Guide: cost](../guide/15-cost.md) · [All ADRs](README.md)

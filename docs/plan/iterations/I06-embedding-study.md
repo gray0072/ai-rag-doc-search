@@ -117,3 +117,8 @@ prefixes matter more for small models — refuted (they help EmbeddingGemma and 
 - M5: Gemini at 768 dimensions equals 3072: a 4× smaller pgvector index.
 
 Session: S07.
+
+---
+
+**Previous:** [I05](I05-chunking-study.md) · **Next:** [I07](I07-hybrid-rerank.md) ·
+**See also:** [Journal: M2](../../journal/m2-retrieval-research.md) · [ADR-0005](../../adr/0005-research-baseline-cloud-embedding.md) · [Guide: embeddings](../../guide/04-embeddings.md) · [Models](../../research/models.md) · [Roadmap](../roadmap.md)

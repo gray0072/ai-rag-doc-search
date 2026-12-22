@@ -40,3 +40,8 @@ experiments; nothing in the repository depends on it.
 - The Russian *Alice* differs from the original in places; a question answerable in English may be unanswerable in it.
 - If a public-domain translation appears (or an older one is converted from pre-reform spelling), it can be added with
   the same build script.
+
+---
+
+**Previous:** [ADR-0002](0002-research-lab-first.md) · **Next:** [ADR-0004](0004-ai-cache-sqlite.md) ·
+**See also:** [Spec 03: corpus](../spec/03-corpus.md) · [Books](../../data/books/README.md) · [I01 plan](../plan/iterations/I01-skeleton-corpus.md) · [All ADRs](README.md)

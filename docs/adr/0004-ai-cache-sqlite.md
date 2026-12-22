@@ -40,3 +40,8 @@ as raw float32 bytes.
 - One connection behind a lock: fine for a console app; parallel embedding requests wait for each other only while
   reading or writing the cache, not while the model works.
 - To reverse: implement the two decorators over another store; nothing outside `DocSearch.AI.Caching` knows SQLite.
+
+---
+
+**Previous:** [ADR-0003](0003-corpus-public-domain-editions.md) · **Next:** [ADR-0005](0005-research-baseline-cloud-embedding.md) ·
+**See also:** [Spec 02: architecture](../spec/02-architecture.md) · [I02 plan](../plan/iterations/I02-ai-providers-caches.md) · [Guide: cost](../guide/15-cost.md) · [ADR-0014](0014-evaluation-in-ci-cache-replay.md)

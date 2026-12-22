@@ -100,6 +100,7 @@ environment, partly from `deploy/.env` (gitignored; `deploy/.env.example` is com
 | `ALLOW_REGISTRATION` | `Auth__AllowRegistration` | true | false: `POST /api/auth/register` answers 403 `registrationClosed`. |
 | `BUDGET_SERVICE_DAILY_USD`, `BUDGET_CLIENT_DAILY_USD` | `Budgets__*` | 1.00, 0.25 | Daily budgets ([13 §4](13-observability.md#budgets)). |
 | `COMPOSE_PROFILES`, `OTEL_EXPORTER_OTLP_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | `telemetry` and `http://dashboard:18889` for the dashboard; any OTLP endpoint works. |
+| `DASHBOARD_PORT` | | 18888 | The dashboard's port on the host's loopback (profile `telemetry`; added to `.env.example` in I22). |
 
 Fixed in `compose.yaml`: `ASPNETCORE_ENVIRONMENT=Production` (no OpenAPI document, no content capture; since I18 the
 admin endpoints are mapped in every environment behind the role `admin`), `Database__MigrateOnStartup=true` (advisory lock, I14), `Ingestion__ImportOnStartup=true` (idempotent: an

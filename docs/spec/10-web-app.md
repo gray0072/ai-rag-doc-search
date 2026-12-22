@@ -217,8 +217,9 @@ with the previous / next buttons; each is a URL.
   the conversations it created.
 - **Screenshots** for the docs (I22): `BASE_URL=<web url> npm run screenshots [-- name…]` drives a running app (the
   AppHost's web URL; or the stub API with `API_URL=http://127.0.0.1:4190 npm run dev`) and writes `chat-empty`,
-  `chat-answer`, `chat-reading-pane`, `chat-russian`, `chat-refusal`, `library` and `reader` (1440 × 900, PNG) to
-  `docs/images/screenshots` (`OUT_DIR` overrides). Every run stores new conversations in the real service.
+  `chat-answer`, `chat-reading-pane`, `chat-russian`, `chat-refusal`, `library`, `reader` and (I22) `sign-in`
+  (1440 × 900, PNG) to `docs/images/screenshots` (`OUT_DIR` overrides). The conversations of a run belong to its own
+  anonymous visitor and are deleted at the end (I22).
 
 ## 9. Later
 

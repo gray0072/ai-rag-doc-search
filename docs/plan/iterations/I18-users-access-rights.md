@@ -192,3 +192,8 @@ set in the image; an integration test checks that a second host over the same fo
 a sign-in step in the stack smoke test with the admin of `compose.smoke.yaml`; lines in spec 15 and the deployment
 runbook (HTTPS for sign-in, admin password rotation, the keys volume). `LlmListwiseReranker.LineBreak` (I21) is
 unchanged.
+
+---
+
+**Previous:** [I17](I17-documents-reindexing.md) · **Next:** [I19](I19-observability-cost.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 12: users and access](../../spec/12-users-access.md) · [ADR-0015](../../adr/0015-users-and-document-access.md) · [Roadmap](../roadmap.md)

@@ -488,3 +488,8 @@ A review of the whole change (`6a8d9a3..` the step 9 commit) against AGENTS.md, 
   AppHost SDK version and the pgvector image tag (C# strings, updated by hand; noted in the file and AGENTS.md). Local
   run with the CI commands (Release): build and format clean, 409 unit tests (35 s) and 38 integration tests (1 min 15 s)
   green; both YAML files parse. NuGet caching skipped as in FilmSearch (no lock files). Money spent: $0.
+
+---
+
+**Previous:** [I13](I13-final.md) · **Next:** [I15](I15-answers-api.md) ·
+**See also:** [Journal: M5](../../journal/m5-service.md) · [Spec 09: service](../../spec/09-service.md) · [ADR-0008](../../adr/0008-service-architecture.md) · [ADR-0009](../../adr/0009-vector-storage-pgvector.md) · [Guide: from the lab to a service](../../guide/14-from-lab-to-service.md) · [Roadmap](../roadmap.md)

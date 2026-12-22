@@ -103,3 +103,8 @@ Option **1** with **a**, **i**, **A** and **I**, reusing FilmSearch's layout (`d
 - Reversal: the images are platform-neutral: Azure Container Apps or Kubernetes can run them with a managed PostgreSQL
   with pgvector and the platform's ingress instead of Caddy. Seeding the cache (option C) can be added later with a
   script and no change to the images.
+
+---
+
+**Previous:** [ADR-0015](0015-users-and-document-access.md) · **See also:** [Spec 15: deployment](../spec/15-deployment.md) ·
+[I21 plan](../plan/iterations/I21-deployment.md) · [Runbook: deployment](../runbooks/deployment.md) · [All ADRs](README.md) · [Docs hub](../README.md)
