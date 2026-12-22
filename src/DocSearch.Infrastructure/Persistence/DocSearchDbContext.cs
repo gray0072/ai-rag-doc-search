@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 namespace DocSearch.Infrastructure.Persistence;
 
 /// <summary>
-/// The EF Core context of the service (spec 09 §2): documents, chapters, paragraphs, chunks and their embeddings in the
-/// schema <c>docs</c>, snake_case names. Entity configurations live in <c>Configurations/</c> of this assembly.
+/// The EF Core context of the service (spec 09 §2): documents, chapters, paragraphs, chunks and their embeddings, and
+/// the conversations with their turns (I15), in the schema <c>docs</c>, snake_case names. Entity configurations live in <c>Configurations/</c> of this assembly.
 /// </summary>
 public sealed class DocSearchDbContext(DbContextOptions<DocSearchDbContext> options) : DbContext(options)
 {
@@ -19,6 +19,10 @@ public sealed class DocSearchDbContext(DbContextOptions<DocSearchDbContext> opti
     public DbSet<ChunkRecord> Chunks => Set<ChunkRecord>();
 
     public DbSet<ChunkEmbeddingRecord> ChunkEmbeddings => Set<ChunkEmbeddingRecord>();
+
+    public DbSet<ConversationRecord> Conversations => Set<ConversationRecord>();
+
+    public DbSet<TurnRecord> Turns => Set<TurnRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

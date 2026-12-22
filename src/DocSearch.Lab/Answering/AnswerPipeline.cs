@@ -1,4 +1,5 @@
-using DocSearch.AI.Prompts;
+using System.Security.Cryptography;
+using System.Text;
 using DocSearch.Core.Answering;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Evaluation;
@@ -7,7 +8,7 @@ using DocSearch.Core.Text;
 using DocSearch.Lab.Ai;
 using DocSearch.Lab.Pipeline;
 using DocSearch.Pipeline;
-using Microsoft.Extensions.AI;
+using DocSearch.Pipeline.Answering;
 
 namespace DocSearch.Lab.Answering;
 
@@ -44,21 +45,17 @@ public sealed class AnswerPipeline
     private readonly TimeProvider _timeProvider;
 
     private AnswerPipeline(
-        PipelineConfig config, BuiltIndex? index, LlmAnswerer answerer, BookCorpus corpus, IChatClient? agentClient, PromptTemplate? agentPrompt, IBookRouter? router, TimeProvider timeProvider)
+        PipelineConfig config, IReadOnlyList<Edition> editions, BuiltIndex? index, LlmAnswerer answerer, AgentAnswerer? agent, BookCorpus corpus, IBookRouter? router,
+        TimeProvider timeProvider)
     {
         Config = config;
         Index = index;
         Answerer = answerer;
+        Agent = agent;
         _corpus = corpus;
         _router = router;
         _timeProvider = timeProvider;
-        _editions = [.. config.Editions.Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus."))];
-        if (agentClient is not null)
-        {
-            var answer = config.Answer!;
-            Agent = new AgentAnswerer(
-                agentClient, agentPrompt!, answer.Profile, index!.Retriever, _editions, config.Retrieval.Depth, config.Retrieval.K, answer.ContextBudget!.Value, answer.Steps!.Value, timeProvider);
-        }
+        _editions = editions;
     }
 
     public PipelineConfig Config { get; }
@@ -79,6 +76,22 @@ public sealed class AnswerPipeline
     public bool ClosedBook => Answer.Method == AnswerMethods.ClosedBook;
 
     public bool LongContext => Answer.Method == AnswerMethods.LongContext;
+
+    /// <summary>Answers through a service instead (<c>lab eval answers --api</c>); null: in memory.</summary>
+    private Func<SearchQuery, CancellationToken, Task<AskResult>>? Remote { get; init; }
+
+    /// <summary>
+    /// The same configuration answered by <paramref name="ask"/> (the service of <c>lab eval answers --api</c>, spec 09
+    /// §6): the evaluator then checks, scores and judges its results exactly as this pipeline's own. Only the
+    /// <c>rag</c> and <c>agent</c> methods, whose judge reads the answer's own context.
+    /// </summary>
+    public AnswerPipeline Through(Func<SearchQuery, CancellationToken, Task<AskResult>> ask)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        return Answer.Method is AnswerMethods.Rag or AnswerMethods.Agent
+            ? new AnswerPipeline(Config, _editions, Index, Answerer, Agent, _corpus, _router, _timeProvider) { Remote = ask }
+            : throw new ArgumentException($"Only the 'rag' and 'agent' methods can answer through the API, not '{Answer.Method}' ({Config.Name}).");
+    }
 
     /// <param name="config">A configuration with an answer section.</param>
     /// <param name="corpus">The corpus.</param>
@@ -103,18 +116,17 @@ public sealed class AnswerPipeline
         var index = needsIndex
             ? await IndexBuilder.BuildAsync(config, corpus, evidence, ai, timeProvider, cancellationToken, cold).ConfigureAwait(false)
             : null;
-        var client = ai.Providers.CreateChatClient(answer.Profile, cacheResponses: true, readCache: !cold);
-        var prompt = ai.Prompts.GetById(answer.Prompt!);
-        var answerer = new LlmAnswerer(client, agent ? ai.Prompts.Get("answer") : prompt, answer.Profile, answer.Method, timeProvider);
+        var editions = config.Editions.Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus.")).ToList();
+        var answerer = AnswerFactory.CreateAnswerer(config, ai, timeProvider, cold);
+        var agentAnswerer = agent ? AnswerFactory.CreateAgent(config, ai, index!.Retriever, editions, timeProvider, coldQueries: cold) : null;
         IBookRouter? router = null;
         if (answer.Method == AnswerMethods.LongContext && LongContextScopes.UsesRouter(answer.Scope!))
         {
             var books = config.Retrieval.Books ?? throw new ArgumentException($"The long-context scope '{answer.Scope}' needs a book router: 'retrieval.books' with filter 'router'.");
-            var editions = config.Editions.Select(id => corpus.FindEdition(id) ?? throw new ArgumentException($"No edition '{id}' in the corpus.")).ToList();
             router = new LlmBookRouter(ai.Providers.CreateChatClient(books.Profile, cacheResponses: true, readCache: !cold), ai.Prompts.GetById(books.Prompt!), editions, books.Profile!);
         }
 
-        return new AnswerPipeline(config, index, answerer, corpus, agent ? client : null, agent ? prompt : null, router, timeProvider);
+        return new AnswerPipeline(config, editions, index, answerer, agentAnswerer, corpus, router, timeProvider);
     }
 
     /// <param name="query">The question.</param>
@@ -123,6 +135,11 @@ public sealed class AnswerPipeline
     public async Task<AskResult> AskAsync(SearchQuery query, CancellationToken cancellationToken, QuestionHint? hint = null)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (Remote is not null)
+        {
+            return await Remote(query, cancellationToken).ConfigureAwait(false);
+        }
+
         if (Agent is not null)
         {
             var agent = await Agent.AnswerAsync(query, cancellationToken).ConfigureAwait(false);
@@ -301,6 +318,7 @@ public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, A
             Answerable = question.Answerable,
             Passages = [.. asked.Context.Passages.Select(p => p.Chunk.Id)],
             ContextTokens = asked.Context.Tokens,
+            ContextHash = asked.Context.Passages.Count == 0 ? null : HashOf(asked.Context.Render()),
             Refused = asked.Checked.Refused,
             Answer = asked.Answer.Answer.Answer,
             Citations = asked.Checked.Citations,
@@ -321,4 +339,7 @@ public sealed class AnswerEvaluator(BookCorpus corpus, EvidenceSpans evidence, A
             Problems = problems.Count > 0 ? problems : null,
         };
     }
+
+    /// <summary>The first 16 hex digits of the SHA-256 of a text (<see cref="AnswerOutcome.ContextHash"/>).</summary>
+    public static string HashOf(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 }

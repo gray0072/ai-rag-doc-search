@@ -9,6 +9,7 @@ using DocSearch.Lab.Ai;
 using DocSearch.Lab.Answering;
 using DocSearch.Lab.Eval;
 using DocSearch.Pipeline;
+using DocSearch.Pipeline.Answering;
 using DocSearch.UnitTests.AI;
 using DocSearch.UnitTests.Evaluation;
 

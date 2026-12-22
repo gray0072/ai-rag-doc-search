@@ -13,6 +13,13 @@ public sealed class PipelineOptions
 
     /// <summary>The pipeline configuration file (the lab's format); a relative path is resolved against the repository root.</summary>
     public string ConfigFile { get; set; } = "evals/configs/recommended.json";
+
+    /// <summary>
+    /// The file whose <c>answer</c> section serves <c>method: rag</c> of <c>POST /api/ask</c> (spec 09 §4): single-shot RAG
+    /// over the same editions, index and retrieval as <see cref="ConfigFile"/>. Not read when <see cref="ConfigFile"/>
+    /// answers with <c>rag</c> itself.
+    /// </summary>
+    public string RagConfigFile { get; set; } = "evals/configs/baseline.json";
 }
 
 /// <summary>The <c>Corpus</c> section (spec 09 §5).</summary>
@@ -30,36 +37,103 @@ public sealed class CorpusOptions
 /// <summary>
 /// The pipeline configuration the service runs (ADR-0008: a file the harness has measured), loaded and checked once
 /// at startup. <see cref="ConfigFile"/> is the configured path (what responses and reports name), <see cref="FullPath"/>
-/// the file that was read.
+/// the file that was read. <see cref="RagConfig"/> is the configuration whose <c>answer</c> section serves
+/// <c>method: rag</c> (I15): the file of <c>Pipeline:RagConfigFile</c>, or the main file when it answers with
+/// <c>rag</c> itself.
 /// </summary>
-public sealed record ServicePipeline(PipelineConfig Config, string ConfigFile, string FullPath)
+public sealed record ServicePipeline(PipelineConfig Config, string ConfigFile, string FullPath, PipelineConfig RagConfig, string RagConfigFile)
 {
-    /// <summary>Loads and validates the file with the lab's loader, then the service's own rules (<see cref="Check"/>).</summary>
-    /// <exception cref="InvalidDataException">The file is invalid or the service cannot run it; the message says why.</exception>
+    /// <summary>Loads and validates the files with the lab's loader, then the service's own rules (<see cref="Check"/>, <see cref="CheckRag"/>).</summary>
+    /// <exception cref="InvalidDataException">A file is invalid or the service cannot run it; the message says why.</exception>
     public static ServicePipeline Load(PipelineOptions options, AiOptions ai)
     {
         ArgumentNullException.ThrowIfNull(options);
-        string path;
-        PipelineConfig config;
-        try
+        var (config, path) = LoadFile("Pipeline:ConfigFile", options.ConfigFile);
+        var errors = Check(config, ai);
+        if (errors.Count > 0)
         {
-            path = RepositoryPaths.Resolve(options.ConfigFile);
-            config = PipelineConfigLoader.Load(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
-        {
-            throw new InvalidDataException($"Pipeline:ConfigFile '{options.ConfigFile}': {ex.Message}", ex);
+            throw new InvalidDataException($"Pipeline:ConfigFile '{options.ConfigFile}': " + string.Join(" ", errors));
         }
 
-        var errors = Check(config, ai);
-        return errors.Count == 0
-            ? new ServicePipeline(config, options.ConfigFile, path)
-            : throw new InvalidDataException($"Pipeline:ConfigFile '{options.ConfigFile}': " + string.Join(" ", errors));
+        if (config.Answer?.Method == AnswerMethods.Rag)
+        {
+            return new ServicePipeline(config, options.ConfigFile, path, config, options.ConfigFile);
+        }
+
+        var (rag, _) = LoadFile("Pipeline:RagConfigFile", options.RagConfigFile);
+        var ragErrors = CheckRag(config, rag, ai);
+        return ragErrors.Count == 0
+            ? new ServicePipeline(config, options.ConfigFile, path, rag, options.RagConfigFile)
+            : throw new InvalidDataException($"Pipeline:RagConfigFile '{options.RagConfigFile}': " + string.Join(" ", ragErrors));
     }
 
     /// <summary>
-    /// What the service cannot run (spec 09 §5): retrieval modes that need an in-memory index, and profiles that are not
-    /// in the service's <c>AI</c> section. The query-side stages (book router, query transformations, reranker) are the
+    /// What the service cannot answer with from the RAG file (spec 09 §4): another method than <c>rag</c>, an answer
+    /// profile the service does not configure, or other editions, index or retrieval than the main file (RAG must answer
+    /// over the same index and search).
+    /// </summary>
+    public static IReadOnlyList<string> CheckRag(PipelineConfig main, PipelineConfig rag, AiOptions ai)
+    {
+        ArgumentNullException.ThrowIfNull(main);
+        ArgumentNullException.ThrowIfNull(rag);
+        ArgumentNullException.ThrowIfNull(ai);
+        var errors = new List<string>();
+        if (rag.Answer is not { } answer)
+        {
+            errors.Add("the file has no 'answer' section; it serves method 'rag' of POST /api/ask.");
+        }
+        else
+        {
+            if (answer.Method != AnswerMethods.Rag)
+            {
+                errors.Add($"answer.method is '{answer.Method}'; the file serves method '{AnswerMethods.Rag}', so it must be '{AnswerMethods.Rag}'.");
+            }
+
+            RequireChat(errors, ai, "answer.profile", answer.Profile);
+        }
+
+        var differ = new List<string>();
+        if (Json(main.Editions) != Json(rag.Editions))
+        {
+            differ.Add("editions");
+        }
+
+        if (Json(main.Index) != Json(rag.Index))
+        {
+            differ.Add("index");
+        }
+
+        if (Json(main.Retrieval) != Json(rag.Retrieval))
+        {
+            differ.Add("retrieval");
+        }
+
+        if (differ.Count > 0)
+        {
+            errors.Add($"its {string.Join(", ", differ)} differ from Pipeline:ConfigFile '{main.Name}'; RAG must answer over the same index and search.");
+        }
+
+        return errors;
+    }
+
+    private static (PipelineConfig Config, string Path) LoadFile(string key, string file)
+    {
+        try
+        {
+            var path = RepositoryPaths.Resolve(file);
+            return (PipelineConfigLoader.Load(path), path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        {
+            throw new InvalidDataException($"{key} '{file}': {ex.Message}", ex);
+        }
+    }
+
+    private static string Json<T>(T value) => System.Text.Json.JsonSerializer.Serialize(value, PipelineConfig.JsonOptions);
+
+    /// <summary>
+    /// What the service cannot run (spec 09 §5): retrieval modes that need an in-memory index, an answer method other than
+    /// <c>agent</c> or <c>rag</c> (or no answer section), and profiles that are not in the service's <c>AI</c> section. The query-side stages (book router, query transformations, reranker) are the
     /// shared code and work.
     /// </summary>
     public static IReadOnlyList<string> Check(PipelineConfig config, AiOptions ai)
@@ -78,6 +152,21 @@ public sealed record ServicePipeline(PipelineConfig Config, string ConfigFile, s
         if (config.Index.Embedding is { } embedding && !ai.EmbeddingProfiles.ContainsKey(embedding))
         {
             errors.Add($"index.embedding '{embedding}' is not in AI:EmbeddingProfiles of the service ({Names(ai.EmbeddingProfiles.Keys)}).");
+        }
+
+        if (config.Answer is not { } answer)
+        {
+            errors.Add("the file has no 'answer' section; the service answers with it (POST /api/ask, spec 09 §4).");
+        }
+        else
+        {
+            if (answer.Method is not (AnswerMethods.Agent or AnswerMethods.Rag))
+            {
+                errors.Add(
+                    $"answer.method '{answer.Method}' is not served; the service answers with '{AnswerMethods.Agent}' or '{AnswerMethods.Rag}' (spec 09 §4).");
+            }
+
+            RequireChat(errors, ai, "answer.profile", answer.Profile);
         }
 
         RequireChat(errors, ai, "index.context.profile", config.Index.Context?.Profile);

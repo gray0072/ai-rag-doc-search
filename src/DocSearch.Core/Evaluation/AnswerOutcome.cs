@@ -29,6 +29,13 @@ public sealed record AnswerOutcome
     /// <summary>Tokens of the passage block (neutral tokenizer).</summary>
     public int ContextTokens { get; init; }
 
+    /// <summary>
+    /// SHA-256 of the passage block as the model saw it (first 16 hex digits): two runs with the same hash showed the
+    /// model the same passage texts (the API parity of spec 09 §6 compares it); null without passages and in reports
+    /// before I15.
+    /// </summary>
+    public string? ContextHash { get; init; }
+
     public required bool Refused { get; init; }
 
     public required string Answer { get; init; }

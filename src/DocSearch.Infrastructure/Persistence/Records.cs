@@ -149,3 +149,60 @@ public sealed class ChunkEmbeddingRecord
 
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+/// <summary>A stored conversation (I15, spec 09 §2): every <c>POST /api/ask</c> is a turn of one. No owner yet (I18).</summary>
+public sealed class ConversationRecord
+{
+    public Guid Id { get; set; }
+
+    /// <summary>The first question, at most 80 characters.</summary>
+    public required string Title { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>The time of the last turn.</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public List<TurnRecord> Turns { get; } = [];
+}
+
+/// <summary>An answered question of a conversation.</summary>
+public sealed class TurnRecord
+{
+    public Guid Id { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    /// <summary>1, 2, … in the conversation.</summary>
+    public int Seq { get; set; }
+
+    /// <summary>The question as asked.</summary>
+    public required string Question { get; set; }
+
+    /// <summary>The rewrite of a follow-up that was answered instead; null when the question was not rewritten.</summary>
+    public string? StandaloneQuestion { get; set; }
+
+    /// <summary><c>en</c>, <c>ru</c> or <c>sv</c>.</summary>
+    public required string Language { get; set; }
+
+    /// <summary><c>agent</c> or <c>rag</c>.</summary>
+    public required string Method { get; set; }
+
+    /// <summary>The answer text with its citation brackets.</summary>
+    public required string Answer { get; set; }
+
+    public bool Answerable { get; set; }
+
+    /// <summary>The valid cited paragraph ids, in order of first mention; resolved when the conversation is read.</summary>
+    public required List<string> Citations { get; set; }
+
+    /// <summary>Input tokens of the answer-model calls and the rewrite of the turn.</summary>
+    public long InputTokens { get; set; }
+
+    public long OutputTokens { get; set; }
+
+    /// <summary>The tokens priced with <c>AI:Pricing</c>; null without a price.</summary>
+    public decimal? CostUsd { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}

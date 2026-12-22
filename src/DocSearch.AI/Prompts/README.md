@@ -30,3 +30,4 @@ version; old versions stay, so a report can be reproduced with the prompt it use
 | `query-step-back` | `retrieval.query.method: step-back` (I09, EXP-09): a more general question about the episode the question depends on | v1 |
 | `query-translate-to-en` | `retrieval.query.method: translate-to-en` (I11, EXP-11): a faithful English translation of a ru or sv question, names as the English book has them; an English question is not sent | v1 |
 | `agent` | `answer.method: agent` (I12, EXP-12): search and read with tools for up to `{{steps}}` rounds of at most `{{calls}}` calls, then the JSON answer of `answer.v1` with the same rules | v1 |
+| `query-condense` | The service's follow-up rewrite (I15, spec 09 §2; `lab eval followups`): the last question of a conversation as a standalone question in its own language, names instead of pronouns, the history as untrusted data; returned unchanged when it stands alone | v1 |

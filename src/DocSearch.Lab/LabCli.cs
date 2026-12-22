@@ -20,7 +20,7 @@ public static class LabCli
     /// <param name="error">Errors and log lines.</param>
     /// <param name="ai">Opens the AI session of a command; null for the configured providers (tests pass fakes).</param>
     /// <param name="timeProvider">Clock of timings and report dates; null for the system clock.</param>
-    /// <param name="apiTransport">HTTP handler of <c>lab eval retrieval --api</c>; null for a real connection (tests pass fakes).</param>
+    /// <param name="apiTransport">HTTP handler of <c>lab eval retrieval --api</c> and <c>lab eval answers --api</c>; null for a real connection (tests pass fakes).</param>
     public static RootCommand Create(
         TextWriter output, TextWriter error, LabAiFactory? ai = null, TimeProvider? timeProvider = null, Func<HttpMessageHandler>? apiTransport = null)
     {

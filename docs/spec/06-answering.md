@@ -31,7 +31,8 @@ The answer model's output is validated for form only (a non-empty answer, a lang
 repaired by a retry, because whether the model cites correctly is what the evaluation measures. An answer that is
 still invalid after the retry becomes the fallback refusal "could not answer" and is counted.
 
-After the model answers, the lab checks:
+After the model answers, the lab and the service check (`AnswerChecks` in `DocSearch.Core`; the service returns the
+results with the answer, [09 §4](09-service.md#post-apiask)):
 
 | Check | Action |
 |---|---|
@@ -138,6 +139,15 @@ are cached like other chat calls; the tool declarations are part of the key.
 **Since EXP-13** the agent (`agent.v2`, 6 rounds) over the baseline retrieval is the **recommended pipeline**
 (`evals/configs/recommended.json`, [ADR-0007](../adr/0007-recommended-pipeline.md)): test correctness 0.95 vs 0.92 for
 single-shot RAG over all question types. Single-shot RAG stays the research baseline (`baseline.json`).
+
+**Code and the service (since I15).** The single-shot answerer (`LlmAnswerer`) and the agent (`AgentAnswerer`) live in
+`DocSearch.Pipeline/Answering`, built from a configuration by `AnswerFactory`, so the lab and the service run the same
+code with the same messages and tools; the lab keeps its answer pipeline and the judge. The agent takes optional
+per-run extras (`AgentRunOptions`) whose defaults keep the lab's behavior: an observer called after each model call and
+each tool call (the service's progress events) and a token budget (the service's guardrail). The service answers with
+the agent or RAG through `POST /api/ask` ([09 §4](09-service.md#post-apiask),
+[ADR-0010](../adr/0010-answers-api-streaming-conversations.md)); the parity run gave the lab's answers on all 183 dev
+queries ([09 §6](09-service.md#answers-i15)).
 
 ---
 

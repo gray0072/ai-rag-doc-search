@@ -12,6 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="DocSearch.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DocSearch.Core\DocSearch.Core.csproj" />
     <ProjectReference Include="..\DocSearch.AI\DocSearch.AI.csproj" />
     <ProjectReference Include="..\DocSearch.Pipeline\DocSearch.Pipeline.csproj" />

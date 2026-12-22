@@ -1,10 +1,9 @@
 using DocSearch.AI.Chat;
 using DocSearch.AI.Prompts;
 using DocSearch.Core.Answering;
-using DocSearch.Pipeline;
 using Microsoft.Extensions.AI;
 
-namespace DocSearch.Lab.Answering;
+namespace DocSearch.Pipeline.Answering;
 
 /// <summary>
 /// The answer model of spec 06 §1: the question and the numbered passages go in, a <see cref="GroundedAnswer"/> comes

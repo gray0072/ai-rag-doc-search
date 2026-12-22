@@ -60,6 +60,11 @@ From M5 ([09 — Service](09-service.md), [ADR-0008](../adr/0008-service-archite
 | FR-S3 | `POST /api/search` `{ question, k?, books? }` returns the ranked chunks of the configured pipeline in en, ru or sv: chunk text, book, chapter, paragraph ids, offsets, the vector-search similarity and rank, the reranker's order and the time of each stage. |
 | FR-S4 | The API runs a pipeline configuration file of the lab's format (default `evals/configs/recommended.json`), with the same parser and retrieval stages as the lab. `lab eval retrieval --api <url>` scores the API like an in-memory run; on dev the paired differences of recall@B2000 and MRR are 0.00, or explained per query. |
 | FR-S5 | Errors are RFC 9457 Problem Details (400 for invalid input such as an unknown book, 503 when the query cannot be embedded or nothing is imported); the API serves an OpenAPI document and the health endpoints `/health` (with the database) and `/alive`. |
+| FR-S6 | `POST /api/ask` `{ question, method?, books?, language?, conversationId? }` answers in the language of the question with the method of the configuration (the agent of `recommended.json`) or single-shot RAG (`method: rag`, the answer section of a second measured file). The response has the answer, `answerable`, the valid citations each resolved to its paragraph text, chapter and offsets, the invalid (hallucinated) citations apart, the context passages, the agent's steps, usage and timings. Requests are bounded by a step cap, a token budget, a time limit and a cap on concurrent answers (I15). |
+| FR-S7 | With `Accept: text/event-stream` the same endpoint streams Server-Sent Events: `started`, the agent's `model`, `search` and `read` steps as they happen, then `answer`, `citations`, `usage` and `done`. A failure after the stream started is an `error` event `{ code, message }` and the end of the stream, never a broken connection; validation errors come before the stream as Problem Details (I15). |
+| FR-S8 | `GET /api/paragraphs/{id}?before=&after=` returns a paragraph with up to 20 neighbors on each side in its chapter, with book, chapter, offsets and whether the chapter goes on beyond the window (I15). |
+| FR-S9 | Each ask is a turn of a stored conversation. A follow-up (`conversationId`) is rewritten into a standalone question in its own language from the last turns before it is answered; the conversations can be listed, read with their turns and citations, and deleted. The rewrite is measured on a set of follow-ups (raw, rewritten, golden question) (I15). |
+| FR-S10 | `lab eval answers --api <url>` scores and judges the API's answers like an in-memory run; on dev the answers, citations and contexts are identical (from the cache), or each differing query is explained (I15). |
 
 ## 2. Non-functional
 
@@ -73,6 +78,7 @@ From M5 ([09 — Service](09-service.md), [ADR-0008](../adr/0008-service-archite
 | NFR-6 | **Untrusted text.** Book text and model output are data, never instructions, when they go into a prompt. |
 | NFR-7 | **Tests without models.** Unit tests do not need LM Studio or network: fake embedding generators and scripted chat clients, as in FilmSearch. |
 | NFR-8 | **Build hygiene.** .NET 10, nullable, warnings as errors, `dotnet format` clean. |
+| NFR-9 | **Bounded work per request** (service, from I15). One API request cannot run without limits: the agent's rounds, the input tokens of its model calls, the time of the request and the number of answers running at once are capped by settings; a capped agent still answers from what it found. |
 
 ---
 

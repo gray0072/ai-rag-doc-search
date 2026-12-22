@@ -13,8 +13,10 @@ model, hybrid search, rerankers, contextual retrieval, RAG versus long context, 
 through Microsoft.Extensions.AI with OpenAI-compatible providers: LM Studio locally (default), OpenRouter in the cloud.
 The research (I00–I13) is done ([summary](docs/research/summary.md)). The service is milestone M5 (I14–I21; I22 is the
 documentation showcase): since I14 an Aspire AppHost runs PostgreSQL + pgvector and an API that imports the books and
-answers `POST /api/search` with the recommended retrieval, with the lab's numbers (parity run). Lab and service share
-one pipeline library (`DocSearch.Pipeline`, [ADR-0008](docs/adr/0008-service-architecture.md)). It is the sibling of
+answers `POST /api/search` with the recommended retrieval; since I15 `POST /api/ask` answers with the agent (or
+single-shot RAG) as JSON or Server-Sent Events, with resolved citations and conversations; both with the lab's numbers
+(parity runs). Lab and service share one pipeline library (`DocSearch.Pipeline`,
+[ADR-0008](docs/adr/0008-service-architecture.md)). It is the sibling of
 [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search) (FilmSearch, at `../ai-rag-film-search`), whose
 conventions and provider code it reuses. The owner's goal is to grow from full-stack developer to AI engineer, so
 **explain AI-specific decisions** briefly when you make them.
@@ -35,8 +37,8 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Books (Markdown, one file per edition) | [data/books/](data/books/README.md) |
 | Corpus download and build scripts | [tools/corpus/](tools/corpus/README.md) |
 | Golden set, experiment configs, reports | `evals/datasets/`, `evals/configs/`, `evals/reports/` (from I03/I04) |
-| Pipeline shared by the lab and the service: configuration, LLM stages, factory | `src/DocSearch.Pipeline` |
-| Service (M5): Aspire AppHost, API, EF Core storage, ingestion, search | `src/DocSearch.AppHost`, `src/DocSearch.ServiceDefaults`, `src/DocSearch.Api`, `src/DocSearch.Infrastructure`; [spec 09](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md) |
+| Pipeline shared by the lab and the service: configuration, LLM stages, factory, answerer and agent | `src/DocSearch.Pipeline` |
+| Service (M5): Aspire AppHost, API, EF Core storage, ingestion, search, answers, paragraphs, conversations | `src/DocSearch.AppHost`, `src/DocSearch.ServiceDefaults`, `src/DocSearch.Api`, `src/DocSearch.Infrastructure`; [spec 09](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md) |
 | Tests: unit, integration (Testcontainers), shared fakes | `tests/DocSearch.UnitTests`, `tests/DocSearch.IntegrationTests`, `tests/DocSearch.Testing` |
 | CI and Dependabot | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 | FilmSearch, for reuse of the provider layer and conventions | `../ai-rag-film-search` (its AGENTS.md has many pitfalls of the same tools) |
@@ -172,9 +174,10 @@ dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/exp-10/r
 dotnet run --project src/DocSearch.Lab -- ask "question" -c evals/configs/exp-12/agent-3.json   # agent with search/read tools; prints its trace
 dotnet run --project src/DocSearch.Lab -- eval labels -r <answers.json>#<run> [-r ...] -n 40   # answers to label by hand
 dotnet run --project src/DocSearch.Lab -- eval judge-agreement -j claude-haiku [-j deepseek-flash] [-e EXP-07]  # judge vs hand labels
+dotnet run --project src/DocSearch.Lab -- eval followups -c evals/configs/recommended.json [-p deepseek-flash] [-l ru] [-e EXP-M5 --label x]  # raw vs rewritten vs golden follow-ups (I15)
 ```
 
-Service (I14; Docker needed for the AppHost and the integration tests; design: [spec 09](docs/spec/09-service.md)):
+Service (I14, I15; Docker needed for the AppHost and the integration tests; design: [spec 09](docs/spec/09-service.md)):
 
 ```bash
 dotnet run --project src/DocSearch.AppHost      # PostgreSQL + pgvector (docsearch-postgres) and the API; dashboard URL in the console
@@ -182,7 +185,14 @@ curl http://127.0.0.1:5190/health               # the API (launch profile ports:
 curl -X POST http://127.0.0.1:5190/api/admin/import   # import the books again (Development only); returns the report, 409 while one runs
 curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" -d '{"question":"Who is Toto?","k":5,"books":["oz"]}'  # hits, timings
 curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" --data-binary @question-ru.json  # ru/sv: a UTF-8 file
+curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" -d '{"question":"Who is Toto?"}'  # agent answer, citations, passages, steps, usage
+curl -N -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" -H "Accept: text/event-stream" -d '{"question":"Who is Toto?","method":"rag"}'  # SSE events
+curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" --data-binary @ask-ru.json  # {"question":"…","language":"ru"} in a UTF-8 file
+curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?before=2&after=2"   # a paragraph with its neighbors in the chapter (I15); 404 paragraphNotFound
+curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" -d '{"question":"How long was he?","conversationId":"<id>"}'  # a follow-up: rewritten with the history, then answered
+curl http://127.0.0.1:5190/api/conversations            # the latest 50; also GET and DELETE /api/conversations/<id>
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190 -e EXP-M5 --label x  # parity: in memory vs the service
+dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/recommended.json --api http://127.0.0.1:5190 -s dev -j claude-haiku -e EXP-M5 --label x  # answer parity (agent); -c evals/configs/baseline.json: rag
 dotnet test --project tests/DocSearch.UnitTests          # unit tests only (no Docker)
 dotnet test --project tests/DocSearch.IntegrationTests   # Testcontainers PostgreSQL + the API in process
 dotnet tool restore                                       # dotnet-ef (local tool, .config/dotnet-tools.json)
@@ -285,7 +295,10 @@ Service pitfalls (M5, from I14):
 - The configuration, its loader, the chunker and enrichment factory, the query embedder, the LLM retrieval
   stages and `PipelineFactory.WrapCandidates` live in `src/DocSearch.Pipeline` (namespace `DocSearch.Pipeline`), shared
   by the lab and the service ([ADR-0008](docs/adr/0008-service-architecture.md)); the lab's `DocSearch.Lab.Pipeline`
-  keeps the in-memory index build, `chunks inspect` and the embedding bench. Shared code gets models through
+  keeps the in-memory index build, `chunks inspect` and the embedding bench. Since I15 `LlmAnswerer`, `AgentAnswerer`,
+  `AnswerFactory` (builds both from a configuration) and `QuestionCondenser` are in `DocSearch.Pipeline.Answering`;
+  the lab keeps `AnswerPipeline` and `AnswerJudge`. `AgentRunOptions` (an `IAgentObserver`, a token budget) default
+  to the lab's run: the same messages and tools, so the same cache keys. Shared code gets models through
   `IPipelineAi` (providers and prompts; `LabAiSession` implements it), never through lab types. `StructuredChat` is in
   `DocSearch.AI.Chat`.
 - Service projects (I14, [ADR-0008](docs/adr/0008-service-architecture.md)): `DocSearch.AppHost` (Aspire),
@@ -332,6 +345,41 @@ Service pitfalls (M5, from I14):
   With a warm cache the dev run (183 queries, both runs) takes ~10 s and $0; a query whose top 20 candidates came out
   in another order costs one rerank call (~$0.0002). I14: 183 of 183 identical, with the exact scan and with the
   forced HNSW index.
+- Answers (I15, spec 09 §4): `Infrastructure/Answers/AnswerService` runs the agent or RAG of `AnswerFactory` over the
+  search's own pipeline and editions (`SearchService.GetPipelineAsync`); `rag` answers with the `answer` section of
+  `Pipeline:RagConfigFile` (`baseline.json`, checked at startup to have the main file's editions, index and retrieval).
+  The service sends the lab's messages and tools, so a question the lab answered is all cache hits (the API log shows
+  `chat deepseek-flash: cache hit` per call and `Answer agent: ... $x`; `costUsd` prices the cached tokens, it is not
+  money paid). Query ids reach no prompt or cache key. A `books` filter or `Answers:MaxSteps` below `answer.steps`
+  changes the agent's tools or system prompt: such answers miss the lab's cache. The SSE is written by hand
+  (`AskEventStream`, the agent's observer); validation, 429 and `indexNotReady` are Problem Details before the stream.
+  Paragraphs (`GET /api/paragraphs/{**id}`, `Infrastructure/Reading/ParagraphReader`) come from the database (latest
+  document version), so a translated edition, which the service does not import, is a 404 `paragraphNotFound`.
+- Answer parity (I15, spec 09 §6): `lab eval answers --api <url>` adds a run `<name>@api` per configuration (method
+  `agent` or `rag` only; `-c baseline.json` for RAG, whose service configuration is `Pipeline:RagConfigFile`) after the
+  in-memory run. It rebuilds the context from the response's `passages` (lab chunks cut to `paragraphIds`, `read`
+  passages with `AgentContext.ReadPassage`) and stops (exit code 2) when a rebuilt passage's text differs from the
+  service's; the trace's model calls have no tokens (the JSON has only `usage.modelCalls`). The *API parity* section
+  compares answer text, citations, context (`contextHash`), tool calls and metrics per query. A first run that answers
+  new questions can differ on a few queries: the en/ru/sv variants of one question run at the same time and the agent
+  often searches the same text in two of them; both miss the cache, both call the provider, the cache keeps the last
+  result, so the in-memory run used an embedding or rerank answer the service then cannot read (I15: 6 of 183, $0.001
+  of service calls). Run it again: with everything cached it was 183 of 183 identical, $0.
+- Answer integration tests (`AnswersApiFixture`): the fake provider's `ChatResponder` answers rerank calls (response
+  format `ranking`) with the reversed top 20 and answer calls by a per-question script (`fixture.Script(question,
+  FakeOpenAIProvider.ToolCalls(...), AnswersApiFixture.Answer(...))`; no script: a refusal). Chat responses are cached
+  in memory, so every test uses its own question; settings that change a guardrail get their own factory
+  (`fixture.CreateFactory(settings)`, its own cache). The fake reports 40 input tokens per chat call (`PromptTokens`).
+  Rewrite calls (response format `standalone_question`) keep the follow-up unless `fixture.ScriptRewrite(followUp,
+  standalone)`; `fixture.FailRewrite = true` makes them fail with 500.
+- Conversations (I15, spec 09 §4): every ask is a turn (`ConversationStore`, tables `conversations` and `turns`). A
+  follow-up goes through `QuestionCondenser` (`query-condense.v1`, the main file's answer profile) and the standalone
+  question is answered, so it shares the cache of the same question asked alone. The turn is saved after the answer is
+  complete and before the `answer` event, with no cancellation: a failed or cancelled answer stores nothing (the
+  `started` event's new `conversationId` then gives 404). One OpenRouter provider of DeepSeek answers the rewrite with
+  `{"question":""}` (3 of 45 in EXP-M5): the follow-up is then answered as asked with a `rewrite: …` problem.
+  `lab eval followups` scores a follow-up with its golden question's evidence (query ids `<golden>/<language>`);
+  `evals/datasets/followups.jsonl` is checked by `FollowUpSet.Validate` (dev, answerable, one per golden question).
 - Service vector search ([ADR-0009](docs/adr/0009-vector-storage-pgvector.md)): the vector column is an untyped
   `vector` (several models side by side); the exact scan is the default (`Search:VectorIndex = Exact`); `Hnsw` uses
   the partial index `ix_chunk_embeddings_hnsw_3072` on `halfvec(3072)` (HNSW on `vector` stops at 2000 dimensions, on

@@ -8,6 +8,7 @@ using DocSearch.Lab.Ai;
 using DocSearch.Lab.Answering;
 using DocSearch.Lab.Eval;
 using DocSearch.Pipeline;
+using DocSearch.Pipeline.Answering;
 using DocSearch.UnitTests.AI;
 using DocSearch.UnitTests.Evaluation;
 using Microsoft.Extensions.AI;
@@ -137,15 +138,6 @@ public sealed class AgentTests : IDisposable
         result.Checked.Hallucinated.ShouldBe([Bran]); // nothing was shown, so the citation is not valid
         _fake.Requests.Last().Body.ShouldContain("Your answer has problems");
     }
-
-    [Theory]
-    [InlineData("{\"a\":1}", "{\"a\":1}")]
-    [InlineData("The passages answer it.\n\n```json\n{\"a\":1}\n```", "{\"a\":1}")]
-    [InlineData("```json\n{\"a\":1}\n```\nDone.", "{\"a\":1}")]
-    [InlineData("Answer: {\"a\":{\"b\":2}} as asked", "{\"a\":{\"b\":2}}")]
-    [InlineData("He got bran brains.", "He got bran brains.")]
-    public void The_json_of_a_final_reply_is_taken_from_the_text_around_it(string reply, string json) =>
-        AgentAnswerer.JsonPart(reply).ShouldBe(json);
 
     [Fact]
     public void Calls_with_tools_are_cached_under_a_key_that_includes_the_tools()

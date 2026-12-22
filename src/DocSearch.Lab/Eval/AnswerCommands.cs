@@ -157,15 +157,17 @@ public static partial class AnswerCommands
     }
 
     public static IEnumerable<Command> CreateEvalCommands(
-        Option<string?> books, Option<string?> file, Option<string?> reports, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
+        Option<string?> books, Option<string?> file, Option<string?> reports, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider,
+        Func<HttpMessageHandler>? apiTransport = null)
     {
-        yield return CreateAnswersCommand(books, file, reports, ai, output, error, timeProvider);
+        yield return CreateAnswersCommand(books, file, reports, ai, output, error, timeProvider, apiTransport);
         yield return CreateLabelsCommand(books, file, output, error);
         yield return CreateAgreementCommand(reports, ai, output, error, timeProvider);
     }
 
     private static Command CreateAnswersCommand(
-        Option<string?> books, Option<string?> file, Option<string?> reports, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider)
+        Option<string?> books, Option<string?> file, Option<string?> reports, LabAiFactory ai, TextWriter output, TextWriter error, TimeProvider timeProvider,
+        Func<HttpMessageHandler>? apiTransport)
     {
         var configs = new Option<string[]>("--config", "-c") { Description = "Configuration files with an answer section, one run each (repeatable).", Required = true, Arity = ArgumentArity.OneOrMore };
         var set = new Option<string[]>("--set") { Description = "Override a configuration value in every run (repeatable).", Arity = ArgumentArity.ZeroOrMore };
@@ -182,9 +184,13 @@ public static partial class AnswerCommands
         var parallel = new Option<int>("--parallel", "-p") { Description = "Queries answered at a time.", DefaultValueFactory = _ => 4 };
         var cold = new Option<bool>("--cold") { Description = "Retrieval and answer calls skip the cache read (the judge still reads it): real latency." };
         var bookFilter = EvalCommands.BookOption();
+        var api = new Option<string?>("--api")
+        {
+            Description = "Base URL of the service (http://127.0.0.1:5190): each configuration (method rag or agent) also answers through its POST /api/ask as run '<name>@api', after the in-memory run, scored and judged the same way (spec 09 §6). The service must report the same configuration.",
+        };
         var answers = new Command("answers", "Answer the golden questions with each configuration and score the answers: correctness, faithfulness, citations, refusals, language, cost (spec 07 §5).")
         {
-            configs, set, split, languages, types, count, experiment, label, baseline, judge, noJudge, parallel, cold, bookFilter,
+            configs, set, split, languages, types, count, experiment, label, baseline, judge, noJudge, parallel, cold, bookFilter, api,
         };
         answers.SetAction((r, ct) => EvalCommands.RunAsync(error, async () =>
         {
@@ -201,8 +207,27 @@ public static partial class AnswerCommands
                 throw new ArgumentException($"Two configurations are named '{duplicate.Key}'.");
             }
 
+            var apiUrl = r.GetValue(api);
+            if (apiUrl is not null)
+            {
+                if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out var apiUri) || apiUri.Scheme is not ("http" or "https"))
+                {
+                    throw new ArgumentException($"--api needs an http(s) URL, not '{apiUrl}'.");
+                }
+
+                if (r.GetValue(cold))
+                {
+                    throw new ArgumentException("--cold cannot be used with --api: the lab does not control the service's cache.");
+                }
+
+                if (pipelines.FirstOrDefault(p => p.Answer!.Method is not (AnswerMethods.Rag or AnswerMethods.Agent)) is { } other)
+                {
+                    throw new ArgumentException($"The service answers with 'rag' or 'agent', not '{other.Answer!.Method}' ({other.Name}).");
+                }
+            }
+
             var baselineName = r.GetValue(baseline) ?? pipelines[0].Name;
-            if (!pipelines.Any(p => p.Name == baselineName))
+            if (!pipelines.Any(p => p.Name == baselineName) && !(apiUrl is not null && pipelines.Any(p => EvalCommands.ApiRunName(p.Name) == baselineName)))
             {
                 throw new ArgumentException($"No run named '{baselineName}'.");
             }
@@ -256,12 +281,46 @@ public static partial class AnswerCommands
                     }
                 }, ct).ConfigureAwait(false);
                 var seconds = timeProvider.GetElapsedTime(started).TotalSeconds;
+                runs.Add(Run(pipeline.Name, pipeline, session, outcomes, seconds, mark));
+                output.WriteLine(Invariant($"{pipeline.Name}: {outcomes.Count} queries in {seconds:0} s"));
+                if (apiUrl is not null)
+                {
+                    // The same questions through the service, after the in-memory run has cached every answer it made.
+                    using var http = new HttpClient(apiTransport?.Invoke() ?? new SocketsHttpHandler { UseProxy = !new Uri(apiUrl).IsLoopback }, disposeHandler: true)
+                    {
+                        Timeout = TimeSpan.FromMinutes(3),
+                    };
+                    var stats = built.Index!.Stats;
+                    var chunks = built.Index.Chunks.ToDictionary(c => c.Id, StringComparer.Ordinal);
+                    var remote = new ApiAnswerer(
+                        http, apiUrl, pipeline, stats.Enrichment is { } enrichment ? $"{stats.Chunker} + {enrichment}" : stats.Chunker, chunks.GetValueOrDefault, corpus.FindEdition, timeProvider);
+                    var name = EvalCommands.ApiRunName(pipeline.Name);
+                    mark = session.Ledger.Entries.Count;
+                    started = timeProvider.GetTimestamp();
+                    done = 0;
+                    var remoteOutcomes = await evaluator.RunAsync(built.Through(remote.AskAsync), questions, langs, r.GetValue(parallel), _ =>
+                    {
+                        var n = Interlocked.Increment(ref done);
+                        if (n % 25 == 0 || n == total)
+                        {
+                            error.WriteLine(Invariant($"{name}: {n} / {total}"));
+                        }
+                    }, ct).ConfigureAwait(false);
+                    seconds = timeProvider.GetElapsedTime(started).TotalSeconds;
+                    var reported = remote.Configuration ?? throw new ArgumentException("No question to send to the API: the selection is empty.");
+                    runs.Add(Run(name, pipeline, session, remoteOutcomes, seconds, mark) with { Api = new ApiAnswerRun(apiUrl, remote.Method, reported) });
+                    output.WriteLine(Invariant($"{name}: {reported.Name} ({reported.File}) at {apiUrl}, {remoteOutcomes.Count} queries in {seconds:0} s"));
+                }
+            }
+
+            static AnswerRun Run(string name, PipelineConfig pipeline, LabAiSession session, IReadOnlyList<AnswerOutcome> outcomes, double seconds, int mark)
+            {
                 var profile = session.Providers.Options.GetChatProfile(pipeline.Answer!.Profile);
                 var pricing = session.Providers.Options.FindPricing(profile.Model);
                 long input = outcomes.Sum(o => o.InputTokens), outputTokens = outcomes.Sum(o => o.OutputTokens), cachedInput = outcomes.Sum(o => o.CachedInputTokens);
-                runs.Add(new AnswerRun
+                return new AnswerRun
                 {
-                    Name = pipeline.Name,
+                    Name = name,
                     Config = JsonNode.Parse(PipelineConfigLoader.ToJson(pipeline))!.AsObject(),
                     AnswerProfile = pipeline.Answer.Profile,
                     AnswerModel = profile.Model,
@@ -275,8 +334,7 @@ public static partial class AnswerCommands
                     Usage = EvalCommands.Usage(session.Ledger.Entries.Skip(mark)),
                     Seconds = Math.Round(seconds, 1),
                     Queries = outcomes,
-                });
-                output.WriteLine(Invariant($"{pipeline.Name}: {outcomes.Count} queries in {seconds:0} s"));
+                };
             }
 
             var root = RepositoryPaths.FindRoot();

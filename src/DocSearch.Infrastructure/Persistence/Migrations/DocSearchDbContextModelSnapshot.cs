@@ -185,6 +185,36 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                     b.ToTable("chunks", "docs");
                 });
 
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ConversationRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conversations");
+
+                    b.HasIndex("UpdatedAt")
+                        .HasDatabaseName("ix_conversations_updated_at");
+
+                    b.ToTable("conversations", "docs");
+                });
+
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.DocumentRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -312,6 +342,83 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                     b.ToTable("paragraphs", "docs");
                 });
 
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.TurnRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("answer");
+
+                    b.Property<bool>("Answerable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("answerable");
+
+                    b.PrimitiveCollection<List<string>>("Citations")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("citations");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<decimal?>("CostUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("cost_usd");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("InputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("language");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("method");
+
+                    b.Property<long>("OutputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("question");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<string>("StandaloneQuestion")
+                        .HasColumnType("text")
+                        .HasColumnName("standalone_question");
+
+                    b.HasKey("Id")
+                        .HasName("pk_turns");
+
+                    b.HasIndex("ConversationId", "Seq")
+                        .IsUnique()
+                        .HasDatabaseName("ix_turns_conversation_id_seq");
+
+                    b.ToTable("turns", "docs");
+                });
+
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ChapterRecord", b =>
                 {
                     b.HasOne("DocSearch.Infrastructure.Persistence.DocumentRecord", null)
@@ -359,6 +466,16 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_paragraphs_documents_document_id");
                 });
 
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.TurnRecord", b =>
+                {
+                    b.HasOne("DocSearch.Infrastructure.Persistence.ConversationRecord", null)
+                        .WithMany("Turns")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_turns_conversations_conversation_id");
+                });
+
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ChapterRecord", b =>
                 {
                     b.Navigation("Paragraphs");
@@ -367,6 +484,11 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ChunkRecord", b =>
                 {
                     b.Navigation("Embeddings");
+                });
+
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ConversationRecord", b =>
+                {
+                    b.Navigation("Turns");
                 });
 
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.DocumentRecord", b =>

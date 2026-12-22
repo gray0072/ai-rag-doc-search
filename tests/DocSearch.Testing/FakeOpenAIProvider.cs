@@ -22,6 +22,15 @@ public sealed class FakeOpenAIProvider
     /// <summary>Prompt tokens the fake reports as read from its prompt cache (<c>prompt_tokens_details.cached_tokens</c>).</summary>
     public int CachedPromptTokens { get; set; }
 
+    /// <summary>Prompt tokens the fake reports for every chat call (<c>usage.prompt_tokens</c>).</summary>
+    public int PromptTokens { get; set; } = 40;
+
+    /// <summary>
+    /// Answers a chat call by its request body (the parsed JSON) before <see cref="ChatAnswers"/> and
+    /// <see cref="ChatAnswer"/>; null falls through to them. Lets a test answer the reranker and a scripted agent apart.
+    /// </summary>
+    public Func<JsonNode, string?>? ChatResponder { get; set; }
+
     /// <summary>
     /// Answers of the next chat calls, in order; <see cref="ChatAnswer"/> when it is empty. An answer made by
     /// <see cref="ToolCalls"/> becomes a tool-call message (<c>tool_calls</c>, finish reason <c>tool_calls</c>).
@@ -108,14 +117,14 @@ public sealed class FakeOpenAIProvider
                 ["choices"] = new JsonArray(new JsonObject
                 {
                     ["index"] = 0,
-                    ["message"] = Message(ChatAnswers.TryDequeue(out var next) ? next : ChatAnswer, out var finish),
+                    ["message"] = Message(ChatResponder?.Invoke(json) ?? (ChatAnswers.TryDequeue(out var next) ? next : ChatAnswer), out var finish),
                     ["finish_reason"] = finish,
                 }),
                 ["usage"] = new JsonObject
                 {
-                    ["prompt_tokens"] = 40,
+                    ["prompt_tokens"] = PromptTokens,
                     ["completion_tokens"] = 10,
-                    ["total_tokens"] = 50,
+                    ["total_tokens"] = PromptTokens + 10,
                     ["prompt_tokens_details"] = new JsonObject { ["cached_tokens"] = CachedPromptTokens },
                 },
             }.ToJsonString());

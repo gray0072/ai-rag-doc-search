@@ -97,5 +97,5 @@ the index of 930 vectors takes 7.4 MB and 1.3 s to build (the table with its TOA
 
 ---
 
-**Previous:** [ADR-0008](0008-service-architecture.md) · **See also:** [Spec 09 — Service](../spec/09-service.md) ·
+**Previous:** [ADR-0008](0008-service-architecture.md) · **Next:** [ADR-0010](0010-answers-api-streaming-conversations.md) · **See also:** [Spec 09 — Service](../spec/09-service.md) ·
 [I14 plan](../plan/iterations/I14-service-skeleton-search-api.md) · [All ADRs](README.md) · [Docs hub](../README.md)

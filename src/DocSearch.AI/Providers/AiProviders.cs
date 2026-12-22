@@ -30,6 +30,8 @@ public sealed class AiProviders : IDisposable
     private readonly ILoggerFactory _loggerFactory;
     private readonly TimeProvider _timeProvider;
     private readonly Func<HttpMessageHandler>? _transport;
+    // Clients are created from concurrent requests in the service (AnswerService builds its answerers at first use).
+    private readonly Lock _httpClientsLock = new();
     private readonly List<HttpClient> _httpClients = [];
 
     /// <summary>Validates the options; <c>transport</c> creates the innermost HTTP handler of each client (null: the network; tests pass a fake provider).</summary>
@@ -174,9 +176,14 @@ public sealed class AiProviders : IDisposable
 
     public void Dispose()
     {
-        foreach (var client in _httpClients)
+        lock (_httpClientsLock)
         {
-            client.Dispose();
+            foreach (var client in _httpClients)
+            {
+                client.Dispose();
+            }
+
+            _httpClients.Clear();
         }
     }
 
@@ -220,7 +227,11 @@ public sealed class AiProviders : IDisposable
         }
 
         var client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
-        _httpClients.Add(client);
+        lock (_httpClientsLock)
+        {
+            _httpClients.Add(client);
+        }
+
         return client;
     }
 

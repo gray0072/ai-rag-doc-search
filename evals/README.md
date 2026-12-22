@@ -85,6 +85,7 @@ dotnet run --project src/DocSearch.Lab -- ask "What did the Wizard give the Scar
 dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/exp-07/deepseek-flash.json -c evals/configs/exp-07/closed-book-deepseek-flash.json [-s dev] [-l en] [-t multi-hop] [-n 20] [-j deepseek-flash | --no-judge] [-p 4] [--cold] [-e EXP-07 --label x]
 dotnet run --project src/DocSearch.Lab -- eval labels -r evals/reports/<answers>.json#<run> [-r ...] -n 40 [-o evals/datasets/answer-labels.jsonl]
 dotnet run --project src/DocSearch.Lab -- eval judge-agreement [--labels evals/datasets/answer-labels.jsonl] -j claude-haiku -j deepseek-flash [-e EXP-07]
+dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/recommended.json --api http://127.0.0.1:5190 -s dev -j claude-haiku -e EXP-M5 --label i15-parity   # in memory vs POST /api/ask
 ```
 
 - `ask` retrieves, assembles the passages, answers with the configuration's answer model and prints the answer with
@@ -99,6 +100,15 @@ dotnet run --project src/DocSearch.Lab -- eval judge-agreement [--labels evals/d
   from a chapter that is not cited is unsupported). The report adds the answer cost with the provider's prompt cache
   as it was hit (`With provider cache`, the cached share of the input in brackets) next to the full-price cost, and a
   table of correctness by where the evidence sits in the context (`EvidenceDepth`, start / middle / end).
+- `eval answers --api <url>` (I15, [spec 09 §6](../docs/spec/09-service.md#answers-i15)) runs each configuration
+  (method `agent` or `rag`) in memory (`<name>`), then through the service's `POST /api/ask` (`<name>@api`; the
+  configuration's method, the golden language, no book filter). The API run's context is rebuilt from the response's
+  passages (lab chunks by id; `read` passages from their paragraphs; every passage text must equal the lab's
+  rendering), its trace from the steps; then it is checked, scored and judged like the in-memory run. The service must
+  report the same configuration (name, chunking, embedding, answer profile, prompt; for `rag` the service answers with
+  `baseline`, so use `-c evals/configs/baseline.json`). The report adds an `API` header line, the run's `api` field and
+  an *API parity* section (same answer text, citations, context, tool calls, metrics; the queries that differ). Not
+  with `--cold`; an HTTP error stops the run (exit code 3), a 429 is asked again.
 - `eval labels` draws answers (not refusals) from reports into a JSONL file, one per question, with the question, the
   reference, the passages and the answer; a person fills in `correctness` (0, 1, 2), `faithful` (true, false) and
   `labeler`. `eval judge-agreement` judges the labeled answers again and reports Cohen's kappa (correctness) and

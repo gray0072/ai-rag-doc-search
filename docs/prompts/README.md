@@ -68,3 +68,4 @@ Rules:
 | [S14](sessions/2026-12-21_S14_final.md) | 2026-12-21 | I13 | Final combination and write-up |
 | [S15](sessions/2026-12-21_S15_m5-plan.md) | 2026-12-21 | M5 | M5 plan: the service, first iteration |
 | [S16](sessions/2026-12-21_S16_service-skeleton.md) | 2026-12-21 | I14 | Service skeleton, pgvector, ingestion, search API |
+| [S17](sessions/2026-12-22_S17_answers-api.md) | 2026-12-22 | I15 | Answers API: RAG and the agent, streaming, citations |

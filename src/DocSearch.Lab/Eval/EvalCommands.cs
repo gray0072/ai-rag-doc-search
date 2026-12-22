@@ -159,7 +159,8 @@ public static partial class EvalCommands
         eval.Subcommands.Add(CreateRetrievalCommand(books, file, reports, ai, output, error, timeProvider, apiTransport));
         eval.Subcommands.Add(CreateDiffCommand(output, error));
         eval.Subcommands.Add(ClosedBook.CreateCommand(books, file, reports, ai, output, error, timeProvider));
-        foreach (var command in AnswerCommands.CreateEvalCommands(books, file, reports, ai, output, error, timeProvider))
+        eval.Subcommands.Add(FollowUpCommands.CreateCommand(books, file, reports, ai, output, error, timeProvider));
+        foreach (var command in AnswerCommands.CreateEvalCommands(books, file, reports, ai, output, error, timeProvider, apiTransport))
         {
             eval.Subcommands.Add(command);
         }

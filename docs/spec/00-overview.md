@@ -84,9 +84,13 @@ document, incremental re-indexing, an API and UI, observability) are planned for
   [09 — Service](09-service.md), [ADR-0008](../adr/0008-service-architecture.md).
 - I14 (done): .NET Aspire, PostgreSQL + pgvector, ingestion of the books, a search API with the same numbers as
   the lab ([parity report](../../evals/reports/2026-12-21_EXP-M5_i14-parity.md), [ADR-0009](../adr/0009-vector-storage-pgvector.md)).
-- Then: an answers API with streaming (I15), a chat UI with expandable citations (I16), document upload, versions and
-  incremental re-indexing (I17), access rights per document (I18), observability and cost tracking (I19), evaluation
-  in CI (I20), deployment (I21).
+- I15 (done): an answers API with the agent or RAG, SSE progress events, resolved citations, paragraphs and
+  conversations with follow-up rewriting, with the lab's answers on all 183 dev queries
+  ([09 §4](09-service.md#post-apiask), [ADR-0010](../adr/0010-answers-api-streaming-conversations.md),
+  [parity report](../../evals/reports/2026-12-22_EXP-M5_i15-parity.md)).
+- Next: a chat UI with expandable citations (I16) and document upload, versions and incremental re-indexing (I17),
+  which can run in parallel; then access rights per document (I18), observability and cost tracking (I19),
+  evaluation in CI (I20), deployment (I21).
 
 ### Out of scope
 - Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a
@@ -134,7 +138,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 06 | [Answering](06-answering.md): grounded answers, citations, refusal, chat models, long-context baseline |
 | 07 | [Evaluation](07-evaluation.md): golden set, metrics, judge, reports |
 | 08 | [Research plan](08-research-plan.md): the experiments, their questions, variables and hypotheses |
-| 09 | [Service](09-service.md): data model, ingestion, search API, configuration of the service (M5) |
+| 09 | [Service](09-service.md): data model, ingestion, search, answers and conversations API, configuration of the service (M5) |
 
 ---
 

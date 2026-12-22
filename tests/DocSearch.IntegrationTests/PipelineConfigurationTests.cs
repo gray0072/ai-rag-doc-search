@@ -1,10 +1,13 @@
+using DocSearch.Infrastructure.Answers;
+using DocSearch.Infrastructure.Hosting;
 using DocSearch.IntegrationTests.Infrastructure;
 using DocSearch.Pipeline;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace DocSearch.IntegrationTests;
 
-/// <summary>The API checks its pipeline configuration file at startup (spec 09 §5).</summary>
+/// <summary>The API checks its pipeline configuration files and the <c>Answers</c> limits at startup (spec 09 §4, §5).</summary>
 public sealed class PipelineConfigurationTests(PostgresFixture postgres) : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("docsearch-config-").FullName;
@@ -42,7 +45,64 @@ public sealed class PipelineConfigurationTests(PostgresFixture postgres) : IDisp
         error.Message.ShouldContain("missing.json");
     }
 
+    [Fact]
+    public async Task Startup_refuses_an_answer_method_the_service_does_not_serve()
+    {
+        var file = WriteConfig($$"""
+            { "base": {{Quote(Recommended)}}, "name": "closed", "answer": { "method": "closed-book", "profile": "deepseek-flash", "prompt": "answer-closed-book.v1", "steps": null, "contextBudget": null } }
+            """);
+
+        var error = await StartAsync(file);
+
+        error.Message.ShouldContain("answer.method 'closed-book' is not served");
+    }
+
+    [Fact]
+    public async Task Startup_refuses_a_rag_file_with_another_retrieval()
+    {
+        var rag = WriteConfig($$"""{ "base": {{Quote(Baseline)}}, "name": "rag-no-rerank", "retrieval": { "rerank": { "method": "none" } } }""");
+
+        var error = await StartAsync(Recommended, rag);
+
+        error.Message.ShouldContain("Pipeline:RagConfigFile");
+        error.Message.ShouldContain("its retrieval differ from Pipeline:ConfigFile 'recommended'");
+    }
+
+    [Fact]
+    public async Task Startup_refuses_a_rag_file_that_does_not_answer_with_rag()
+    {
+        var error = await StartAsync(Recommended, Recommended);
+
+        error.Message.ShouldContain("Pipeline:RagConfigFile");
+        error.Message.ShouldContain("answer.method is 'agent'");
+    }
+
+    [Fact]
+    public async Task Startup_refuses_answers_limits_below_one()
+    {
+        await using var factory = new DocSearchApiFactory(postgres, settings: new Dictionary<string, string?> { ["Answers:MaxConcurrent"] = "0" });
+
+        var error = Should.Throw<OptionsValidationException>(() => factory.CreateClient());
+
+        error.Message.ShouldContain("Answers:MaxConcurrent must be at least 1");
+    }
+
+    [Fact]
+    public async Task A_rag_configuration_is_its_own_rag_file()
+    {
+        await using var factory = new DocSearchApiFactory(postgres, settings: new Dictionary<string, string?> { ["Pipeline:ConfigFile"] = Baseline });
+        using var client = factory.CreateClient();
+
+        var pipeline = factory.Services.GetRequiredService<ServicePipeline>();
+
+        pipeline.RagConfig.ShouldBeSameAs(pipeline.Config);
+        pipeline.RagConfigFile.ShouldBe(Baseline);
+        factory.Services.GetRequiredService<AnswerService>().Methods.ShouldBe(["rag"]);
+    }
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private static string Baseline => Path.Combine(RepositoryPaths.FindRoot(), "evals", "configs", "baseline.json");
 
     private static string Recommended => Path.Combine(RepositoryPaths.FindRoot(), "evals", "configs", "recommended.json");
 
@@ -55,10 +115,11 @@ public sealed class PipelineConfigurationTests(PostgresFixture postgres) : IDisp
         return path;
     }
 
-    private async Task<OptionsValidationException> StartAsync(string configFile)
+    private async Task<OptionsValidationException> StartAsync(string configFile, string? ragConfigFile = null)
     {
         await using var factory = new DocSearchApiFactory(
-            postgres, settings: new Dictionary<string, string?> { ["Pipeline:ConfigFile"] = configFile });
+            postgres,
+            settings: new Dictionary<string, string?> { ["Pipeline:ConfigFile"] = configFile, ["Pipeline:RagConfigFile"] = ragConfigFile ?? Baseline });
         return Should.Throw<OptionsValidationException>(() => factory.CreateClient());
     }
 }

@@ -2,7 +2,7 @@
 
   <!-- One pipeline definition for the lab and the service (ADR-0008): the configuration file, its loader and validation,
        the chunker and enrichment of a configuration, the query embedder, the LLM retrieval stages and the factory of
-       the RetrievalPipeline around a candidate retriever. -->
+       the RetrievalPipeline around a candidate retriever, the answerer and the agent (Answering/, I15). -->
 
   <ItemGroup>
     <InternalsVisibleTo Include="DocSearch.UnitTests" />

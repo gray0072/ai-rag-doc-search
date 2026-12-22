@@ -102,17 +102,36 @@ public sealed class AgentContext(Func<string, Edition?> editions, ITokenCounter 
             return new AgentToolResult(Invariant($"Nothing new: {all[0].Id}..{all[^1].Id} were shown before."), [], 0);
         }
 
-        var start = fresh[0].Start;
-        var end = fresh[^1].End;
-        var chunk = new Chunk(
-            $"read:{fresh[0].Id}..{fresh[^1].Id}", edition.Id, chapter.Number, start, end, edition.Text[start..end], 0, [.. fresh.Select(p => p.Id)]);
-        var segments = fresh.Select(p => new PassageSegment(p.Id, p.Start, p.End, p.Text.Trim())).ToList();
+        var (chunk, segments) = ReadPassage(edition, chapter, fresh);
         var passage = Render(chunk, edition, segments, _passages.Count + 1);
         _shown.AddRange(segments);
         _passages.Add(passage);
         var note = fresh.Count < all.Count ? Invariant($"\n\n({all.Count - fresh.Count} of the {all.Count} paragraphs were shown before.)") : "";
         var endNote = n >= 0 && last == chapter.Paragraphs.Count - 1 ? "\n\n(End of the chapter.)" : "";
         return new AgentToolResult(passage.Text + note + endNote, [chunk.Id], passage.Tokens);
+    }
+
+    /// <summary>
+    /// The passage of a <c>read</c>: whole paragraphs of one chapter as a chunk with the id
+    /// <c>read:&lt;first&gt;..&lt;last&gt;</c> (the span from the first to the last) and one segment per paragraph.
+    /// The paragraphs left out because they were shown before are not in <paramref name="paragraphs"/>, so the list can
+    /// have gaps. <c>lab eval answers --api</c> rebuilds a service's <c>read</c> passages with it (spec 09 §6).
+    /// </summary>
+    public static (Chunk Chunk, IReadOnlyList<PassageSegment> Segments) ReadPassage(Edition edition, Chapter chapter, IReadOnlyList<Paragraph> paragraphs)
+    {
+        ArgumentNullException.ThrowIfNull(edition);
+        ArgumentNullException.ThrowIfNull(chapter);
+        ArgumentNullException.ThrowIfNull(paragraphs);
+        if (paragraphs.Count == 0)
+        {
+            throw new ArgumentException("A read passage needs at least one paragraph.", nameof(paragraphs));
+        }
+
+        var start = paragraphs[0].Start;
+        var end = paragraphs[^1].End;
+        var chunk = new Chunk(
+            $"read:{paragraphs[0].Id}..{paragraphs[^1].Id}", edition.Id, chapter.Number, start, end, edition.Text[start..end], 0, [.. paragraphs.Select(p => p.Id)]);
+        return (chunk, [.. paragraphs.Select(p => new PassageSegment(p.Id, p.Start, p.End, p.Text.Trim()))]);
     }
 
     /// <summary>The answer context: every passage shown, in the order the agent saw them.</summary>

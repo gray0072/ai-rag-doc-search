@@ -9,7 +9,7 @@ using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
 using Microsoft.Extensions.AI;
 
-namespace DocSearch.Lab.Answering;
+namespace DocSearch.Pipeline.Answering;
 
 /// <summary>An agent answer: the passages it saw, the answer, the trace and the time spent in tools.</summary>
 public sealed record AgentResult(AnswerContext Context, AnswerResult Answer, AgentTrace Trace, TimeSpan ToolTime);
@@ -27,13 +27,23 @@ public sealed record AgentResult(AnswerContext Context, AnswerResult Answer, Age
 /// Tool results are book text, untrusted data (NFR-6): they go into tool messages, the rules into the system prompt.
 /// Invalid arguments, unknown tools and too many calls become an error result the model can read, never an exception.
 /// </para>
+/// <para>
+/// Shared by the lab and the service (ADR-0008): a run can be watched (<see cref="IAgentObserver"/>) and given a token
+/// budget (<see cref="AgentRunOptions"/>); without them it is the run of EXP-12, message for message.
+/// </para>
 /// </summary>
 public sealed class AgentAnswerer
 {
     public const int MaxCallsPerStep = 4;
 
+    /// <summary>The problem of a run that stopped calling tools at its token budget.</summary>
+    public const string BudgetProblem = "agent: token budget reached";
+
     internal const string LimitNote =
         "The step limit is reached: no more tool calls. Answer now from the passages you have, with only the JSON object.";
+
+    internal const string BudgetNote =
+        "The token budget is reached: no more tool calls. Answer now from the passages you have, with only the JSON object.";
 
     private static readonly JsonSerializerOptions ArgumentJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -41,6 +51,7 @@ public sealed class AgentAnswerer
     private readonly IRetriever _retriever;
     private readonly Func<string, Edition?> _editions;
     private readonly IReadOnlyList<string> _books;
+    private readonly IReadOnlySet<string>? _searchBooks;
     private readonly TimeProvider _timeProvider;
     private readonly string _system;
     private readonly int _depth;
@@ -57,9 +68,13 @@ public sealed class AgentAnswerer
     /// <param name="budget">Tokens of new passages per search (<c>answer.contextBudget</c>).</param>
     /// <param name="steps">The most rounds of tool calls.</param>
     /// <param name="timeProvider">Clock of the timings.</param>
+    /// <param name="restrictSearches">
+    /// A search without a book searches only the books of <paramref name="editions"/>: the editions are a subset of
+    /// what the retriever covers (the service's book filter). False: such a search has no book filter.
+    /// </param>
     public AgentAnswerer(
         IChatClient client, PromptTemplate prompt, string profile, IRetriever retriever, IReadOnlyList<Edition> editions,
-        int depth, int k, int budget, int steps, TimeProvider timeProvider)
+        int depth, int k, int budget, int steps, TimeProvider timeProvider, bool restrictSearches = false)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(editions);
@@ -68,6 +83,7 @@ public sealed class AgentAnswerer
         var byId = editions.ToDictionary(e => e.Id, StringComparer.Ordinal);
         _editions = id => byId.GetValueOrDefault(id);
         _books = [.. editions.Select(e => e.Book).Distinct(StringComparer.Ordinal)];
+        _searchBooks = restrictSearches ? _books.ToHashSet(StringComparer.Ordinal) : null;
         _timeProvider = timeProvider;
         _depth = depth;
         _k = k;
@@ -94,9 +110,25 @@ public sealed class AgentAnswerer
     /// <summary>The tool declarations sent to the model.</summary>
     public IList<AITool> Tools { get; }
 
-    public async Task<AgentResult> AnswerAsync(SearchQuery query, CancellationToken cancellationToken)
+    /// <summary>The books the agent can search and read (the enum of the <c>book</c> argument).</summary>
+    public IReadOnlyList<string> Books => _books;
+
+    public Task<AgentResult> AnswerAsync(SearchQuery query, CancellationToken cancellationToken) =>
+        AnswerAsync(query, AgentRunOptions.None, cancellationToken);
+
+    /// <param name="query">The question.</param>
+    /// <param name="runOptions">An observer and a token budget; <see cref="AgentRunOptions.None"/> is the lab's run.</param>
+    /// <param name="cancellationToken">Cancels the calls.</param>
+    public async Task<AgentResult> AnswerAsync(SearchQuery query, AgentRunOptions runOptions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(runOptions);
+        if (runOptions.MaxInputTokens is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(runOptions), runOptions.MaxInputTokens, "The token budget must be positive.");
+        }
+
+        var observer = runOptions.Observer;
         var context = new AgentContext(_editions, O200kTokenCounter.Instance);
         List<ChatMessage> messages = [new(ChatRole.System, _system), new(ChatRole.User, $"Question: {query.Text}")];
         var modelCalls = new List<AgentModelCall>();
@@ -110,12 +142,21 @@ public sealed class AgentAnswerer
         IReadOnlyList<string> answerProblems = [];
         var step = 0;
         var limitHit = false;
+        var budgetHit = false;
 
         while (answer is null)
         {
             if (step == Steps)
             {
                 limitHit = true;
+                break;
+            }
+
+            if (input >= runOptions.MaxInputTokens)
+            {
+                // The budget is checked after a round, so a run always gets its first model call.
+                limitHit = budgetHit = true;
+                problems.Add(BudgetProblem);
                 break;
             }
 
@@ -129,9 +170,14 @@ public sealed class AgentAnswerer
             cached += response.Usage?.CachedInputTokenCount ?? 0;
             var calls = response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToList();
             var text = response.Text.Trim();
-            modelCalls.Add(new AgentModelCall(
+            var modelCall = new AgentModelCall(
                 step, "tools", response.Usage?.InputTokenCount ?? 0, response.Usage?.OutputTokenCount ?? 0, response.Usage?.CachedInputTokenCount ?? 0,
-                Math.Round(elapsed.TotalMilliseconds, 3), text.Length == 0 ? null : text));
+                Math.Round(elapsed.TotalMilliseconds, 3), text.Length == 0 ? null : text);
+            modelCalls.Add(modelCall);
+            if (observer is not null)
+            {
+                await observer.ModelCalledAsync(modelCall, cancellationToken).ConfigureAwait(false);
+            }
 
             if (calls.Count == 0)
             {
@@ -154,7 +200,7 @@ public sealed class AgentAnswerer
 
             messages.Add(new ChatMessage(ChatRole.Assistant, [.. response.Messages.SelectMany(m => m.Contents).Where(c => c is TextContent or FunctionCallContent)]));
             var toolsStarted = _timeProvider.GetTimestamp();
-            var results = await RunToolsAsync(query, step, calls, context, toolCalls, problems, cancellationToken).ConfigureAwait(false);
+            var results = await RunToolsAsync(query, step, calls, context, toolCalls, problems, observer, cancellationToken).ConfigureAwait(false);
             toolTime += _timeProvider.GetElapsedTime(toolsStarted);
             messages.Add(new ChatMessage(ChatRole.Tool, [.. results]));
         }
@@ -164,7 +210,7 @@ public sealed class AgentAnswerer
             // The step limit, or a reply that was not a valid answer: ask for the answer without tools, with the schema.
             if (limitHit)
             {
-                messages.Add(new ChatMessage(ChatRole.User, LimitNote));
+                messages.Add(new ChatMessage(ChatRole.User, budgetHit ? BudgetNote : LimitNote));
             }
 
             var options = new ChatOptions { ResponseFormat = StructuredChat.FormatFor<GroundedAnswer>("answer", "The answer to the question with its citations.") };
@@ -176,9 +222,14 @@ public sealed class AgentAnswerer
             output += final.OutputTokens;
             cached += final.CachedInputTokens;
             attempts += final.Attempts;
-            modelCalls.Add(new AgentModelCall(
+            var modelCall = new AgentModelCall(
                 step + 1, "answer", final.InputTokens, final.OutputTokens, final.CachedInputTokens, Math.Round(elapsed.TotalMilliseconds, 3),
-                final.RawText.Trim() is { Length: > 0 } raw ? raw : null));
+                final.RawText.Trim() is { Length: > 0 } raw ? raw : null);
+            modelCalls.Add(modelCall);
+            if (observer is not null)
+            {
+                await observer.ModelCalledAsync(modelCall, cancellationToken).ConfigureAwait(false);
+            }
             answerProblems = final.Problems;
             answer = final.Value is { Answer: { } a } && !string.IsNullOrWhiteSpace(a) ? final.Value : null;
         }
@@ -203,7 +254,7 @@ public sealed class AgentAnswerer
     /// </summary>
     private async Task<IReadOnlyList<AIContent>> RunToolsAsync(
         SearchQuery question, int step, IReadOnlyList<FunctionCallContent> calls, AgentContext context, List<AgentToolCall> trace, List<string> problems,
-        CancellationToken cancellationToken)
+        IAgentObserver? observer, CancellationToken cancellationToken)
     {
         var accepted = calls.Take(MaxCallsPerStep).ToList();
         var searches = await Task.WhenAll(accepted.Select((c, i) => SearchAsync(question, step, i, c, cancellationToken))).ConfigureAwait(false);
@@ -242,18 +293,28 @@ public sealed class AgentAnswerer
                 outcome = Error($"there is no tool '{call.Name}'; the tools are search and read.");
             }
 
-            trace.Add(new AgentToolCall(step, call.Name, arguments, outcome.Passages, outcome.Tokens, Math.Round(ms, 3), outcome.Error));
+            await AddAsync(new AgentToolCall(step, call.Name, arguments, outcome.Passages, outcome.Tokens, Math.Round(ms, 3), outcome.Error)).ConfigureAwait(false);
             results.Add(new FunctionResultContent(call.CallId, outcome.Text));
         }
 
         foreach (var call in calls.Skip(MaxCallsPerStep))
         {
             var error = Invariant($"at most {MaxCallsPerStep} tool calls in one round; this call was not run, make it in the next round if you still need it.");
-            trace.Add(new AgentToolCall(step, call.Name, JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, object?>(), ArgumentJson), [], 0, 0, error));
+            await AddAsync(new AgentToolCall(step, call.Name, JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, object?>(), ArgumentJson), [], 0, 0, error))
+                .ConfigureAwait(false);
             results.Add(new FunctionResultContent(call.CallId, $"Error: {error}"));
         }
 
         return results;
+
+        async ValueTask AddAsync(AgentToolCall call)
+        {
+            trace.Add(call);
+            if (observer is not null)
+            {
+                await observer.ToolCalledAsync(call, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     private async Task<(IReadOnlyList<Core.Chunking.Chunk>? Ranked, string? Error, TimeSpan Elapsed, string? Problem)> SearchAsync(
@@ -281,7 +342,8 @@ public sealed class AgentAnswerer
             return (null, $"there is no book '{book}'; books: {string.Join(", ", _books)} (or leave \"book\" out).", TimeSpan.Zero, null);
         }
 
-        var query = new SearchQuery(Invariant($"{question.Id}#{step}.{index + 1}"), text, LanguageDetector.Detect(text), book is null ? null : new HashSet<string>(StringComparer.Ordinal) { book });
+        var books = book is null ? _searchBooks : new HashSet<string>(StringComparer.Ordinal) { book };
+        var query = new SearchQuery(Invariant($"{question.Id}#{step}.{index + 1}"), text, LanguageDetector.Detect(text), books);
         var started = _timeProvider.GetTimestamp();
         var result = await _retriever.SearchAsync(query, _depth, cancellationToken).ConfigureAwait(false);
         var problem = result.Problems is { Count: > 0 } list ? $"search: {string.Join("; ", list)}" : null;

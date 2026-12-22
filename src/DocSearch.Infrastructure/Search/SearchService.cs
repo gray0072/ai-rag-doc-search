@@ -35,7 +35,7 @@ public sealed class SearchService(
     TimeProvider timeProvider) : IDisposable
 {
     private readonly SemaphoreSlim _buildGate = new(1, 1);
-    private volatile Built? _built;
+    private volatile SearchPipeline? _built;
 
     /// <summary>The configuration the service runs.</summary>
     public PipelineConfig Config => pipeline.Config;
@@ -65,7 +65,7 @@ public sealed class SearchService(
     public async Task<ServiceSearchResult> SearchAsync(string question, int k, IReadOnlySet<string>? books, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(question);
-        var built = await BuildAsync(cancellationToken).ConfigureAwait(false);
+        var built = await GetPipelineAsync(cancellationToken).ConfigureAwait(false);
         var language = LanguageDetector.Detect(question);
         var query = new SearchQuery("api", question, language, books is { Count: > 0 } ? books : null);
         var result = await built.Retriever.SearchAsync(query, MaxK, cancellationToken).ConfigureAwait(false);
@@ -82,7 +82,13 @@ public sealed class SearchService(
 
     public void Dispose() => _buildGate.Dispose();
 
-    private async Task<Built> BuildAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// The retrieval pipeline and the editions of the books folder, built at the first call. The answers
+    /// (<c>AnswerService</c>) run over the same objects: the agent's <c>search</c> tool and the RAG retrieval are exactly
+    /// this search.
+    /// </summary>
+    /// <exception cref="EmbeddingUnavailableException">The AI clients could not be created (no key).</exception>
+    internal async Task<SearchPipeline> GetPipelineAsync(CancellationToken cancellationToken)
     {
         if (_built is { } built)
         {
@@ -121,7 +127,7 @@ public sealed class SearchService(
             var titles = editions
                 .SelectMany(e => e.Chapters.Select(c => (Key: (e.Id, c.Number), c.Title)))
                 .ToDictionary(x => x.Key, x => x.Title);
-            _built = new Built(retriever, titles);
+            _built = new SearchPipeline(retriever, editions, titles);
             return _built;
         }
         finally
@@ -131,9 +137,11 @@ public sealed class SearchService(
     }
 
     private static string BookOf(string edition) => edition[..edition.IndexOf('/', StringComparison.Ordinal)];
-
-    private sealed record Built(IRetriever Retriever, IReadOnlyDictionary<(string Edition, int Chapter), string> ChapterTitles);
 }
+
+/// <summary>The search pipeline of the service, built once: the retriever, the editions of the configuration (in its order) and their chapter titles.</summary>
+internal sealed record SearchPipeline(
+    IRetriever Retriever, IReadOnlyList<Edition> Editions, IReadOnlyDictionary<(string Edition, int Chapter), string> ChapterTitles);
 
 /// <summary>Registers the search (spec 09 §4).</summary>
 public static class SearchSetup

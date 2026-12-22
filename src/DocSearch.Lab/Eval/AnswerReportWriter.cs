@@ -4,6 +4,7 @@ using System.Text.Json;
 using DocSearch.AI.Usage;
 using DocSearch.Core.Evaluation;
 using DocSearch.Pipeline;
+using DocSearch.Pipeline.Answering;
 
 namespace DocSearch.Lab.Eval;
 
@@ -38,6 +39,12 @@ public static class AnswerReportWriter
 
     private const int FailureCount = 10;
 
+    private const string ParityAnswer = "answer";
+    private const string ParityCitations = "citations";
+    private const string ParityContext = "context";
+    private const string ParityTools = "tool calls";
+    private const string ParityMetrics = "metrics";
+
     private static readonly JsonSerializerOptions IndentedJson = new(RetrievalReport.JsonOptions) { WriteIndented = true };
 
     public static bool LowerIsBetter(string metric) =>
@@ -63,6 +70,13 @@ public static class AnswerReportWriter
             ? Invariant($"| Judge | {j.Profile} (`{j.Model}`), prompts `{j.Prompts}`, temperature 0 |")
             : "| Judge | none (`--no-judge`): correctness, faithfulness and judged citation support are missing |");
         md.AppendLine(Invariant($"| Baseline | `{report.Baseline}` |"));
+        foreach (var run in report.Runs.Where(r => r.Api is not null))
+        {
+            var c = run.Api!.Configuration;
+            md.AppendLine(Invariant(
+                $"| API | `{run.Name}`: `POST {run.Api.Url.TrimEnd('/')}/api/ask` (JSON, method `{run.Api.Method}`, the golden language, no book filter); the service reported configuration `{c.Name}` (`{c.File}`), chunking `{c.Chunking}`, embedding `{c.Embedding}`, answer profile `{c.AnswerProfile}`, prompt `{c.Prompt}`. The service's AI calls are not in the usage table; its context, tool calls and tokens are rebuilt from the response |"));
+        }
+
         md.AppendLine(Invariant($"| Statistics | mean over questions (a question's languages averaged first), 95% bootstrap CI, {Bootstrap.Resamples} resamples |"));
         md.AppendLine(report.ColdQueries
             ? Invariant($"| Latency | cold: retrieval and answer calls were made for every query (`--cold`), {report.Parallel} at a time |")
@@ -133,7 +147,7 @@ public static class AnswerReportWriter
             var answer = Latency(q, o => o.TimingsMs.GetValueOrDefault("answer"));
             var total = Latency(q, o => o.TimingsMs.Where(t => t.Key != "judge").Sum(t => t.Value));
             md.AppendLine(Invariant(
-                $"| `{run.Name}` | {q.Count(o => o.Problems?.Any(p => p.StartsWith("answer:", StringComparison.Ordinal)) == true && o.Answer == Answering.LlmAnswerer.FallbackAnswer)} | {q.Count(o => o.Attempts > 1)} | {q.Sum(o => o.Hallucinated?.Count ?? 0)} | {q.Count(o => o.Metrics.GetValueOrDefault(AnswerMetrics.Uncited) > 0)} | {q.Sum(o => o.Misquotes?.Count ?? 0)} | {q.Average(o => o.Passages.Count):0.0} / {q.Average(o => o.ContextTokens):N0} | {run.AnswerInputTokens / n:N0} / {run.AnswerOutputTokens / n:N0} | {Ms(answer)} | {Ms(total)} | {(run.AnswerUsd is { } usd ? (usd * 100 / n).ToString("0.0000", CultureInfo.InvariantCulture) : "local")} | {(run.AnswerUsdWithProviderCache is { } cached ? Invariant($"{cached * 100 / n:0.0000} ({100.0 * run.AnswerCachedInputTokens / Math.Max(1, run.AnswerInputTokens):0}%)") : "—")} |"));
+                $"| `{run.Name}` | {q.Count(o => o.Problems?.Any(p => p.StartsWith("answer:", StringComparison.Ordinal)) == true && o.Answer == LlmAnswerer.FallbackAnswer)} | {q.Count(o => o.Attempts > 1)} | {q.Sum(o => o.Hallucinated?.Count ?? 0)} | {q.Count(o => o.Metrics.GetValueOrDefault(AnswerMetrics.Uncited) > 0)} | {q.Sum(o => o.Misquotes?.Count ?? 0)} | {q.Average(o => o.Passages.Count):0.0} / {q.Average(o => o.ContextTokens):N0} | {run.AnswerInputTokens / n:N0} / {run.AnswerOutputTokens / n:N0} | {Ms(answer)} | {Ms(total)} | {(run.AnswerUsd is { } usd ? (usd * 100 / n).ToString("0.0000", CultureInfo.InvariantCulture) : "local")} | {(run.AnswerUsdWithProviderCache is { } cached ? Invariant($"{cached * 100 / n:0.0000} ({100.0 * run.AnswerCachedInputTokens / Math.Max(1, run.AnswerInputTokens):0}%)") : "—")} |"));
         }
 
         md.AppendLine();
@@ -172,6 +186,7 @@ public static class AnswerReportWriter
             md.AppendLine();
         }
 
+        WriteApiParity(md, report);
         md.AppendLine("## Per language");
         md.AppendLine();
         md.AppendLine("| Run | " + string.Join(" | ", report.Languages.SelectMany(l => new[] { $"{l} correctness", $"{l} faithfulness", $"{l} language", $"{l} names" })) + " |");
@@ -266,6 +281,96 @@ public static class AnswerReportWriter
         }
 
         return md.ToString();
+    }
+
+    /// <summary>
+    /// Per run through the service (<c>--api</c>), how many queries have the same answer text, citations, context
+    /// (passage ids and texts), tool calls and metrics as the in-memory run of the same configuration, and every query
+    /// that differs with what differs (spec 09 §6).
+    /// </summary>
+    private static void WriteApiParity(StringBuilder md, AnswerReport report)
+    {
+        foreach (var run in report.Runs.Where(r => r.Api is not null))
+        {
+            var local = report.Runs.FirstOrDefault(r => r.Api is null && EvalCommands.ApiRunName(r.Name) == run.Name);
+            if (local is null)
+            {
+                continue;
+            }
+
+            var byQuery = local.Queries.ToDictionary(q => q.Query, StringComparer.Ordinal);
+            var pairs = run.Queries.Where(q => byQuery.ContainsKey(q.Query)).Select(q => (Local: byQuery[q.Query], Api: q)).ToList();
+            var differences = pairs.Select(p => (p.Local, p.Api, Reasons: Differences(p.Local, p.Api))).ToList();
+            var differing = differences.Where(d => d.Reasons.Count > 0).ToList();
+            int Same(string reason) => differences.Count(d => !d.Reasons.Contains(reason));
+            md.AppendLine(Invariant($"## API parity: `{run.Name}` against `{local.Name}`"));
+            md.AppendLine();
+            md.AppendLine("| Queries | Same answer text | Same citations | Same context (passage ids and texts) | Same tool calls | Same metrics | Differ |");
+            md.AppendLine("|---:|---:|---:|---:|---:|---:|---:|");
+            md.AppendLine(Invariant(
+                $"| {pairs.Count} | {Same(ParityAnswer)} | {Same(ParityCitations)} | {Same(ParityContext)} | {Same(ParityTools)} | {Same(ParityMetrics)} | {differing.Count} |"));
+            md.AppendLine();
+            md.AppendLine("Citations: the valid and the hallucinated ids, in order. Context: the passages in prompt order and the hash of the passage block the model read. Tool calls: tool, arguments, new passages and error of every call of an agent. Metrics: every metric of the query, judge verdicts included.");
+            md.AppendLine();
+            var budget = run.Queries.Where(q => q.Problems?.Contains(AgentAnswerer.BudgetProblem) == true).Select(q => q.Query).ToList();
+            if (budget.Count > 0)
+            {
+                md.AppendLine(Invariant($"The service's token budget stopped the agent on {budget.Count} queries: {string.Join(", ", budget)}."));
+                md.AppendLine();
+            }
+
+            if (differing.Count > 0)
+            {
+                md.AppendLine("| Query | Differs in | In memory | API | Problems (API) |");
+                md.AppendLine("|---|---|---|---|---|");
+                foreach (var (a, b, reasons) in differing.Take(30))
+                {
+                    md.AppendLine(Invariant(
+                        $"| {a.Query} | {string.Join(", ", reasons)} | {Cell(a.Answer, 150)} | {Cell(b.Answer, 150)} | {Cell(string.Join("; ", b.Problems ?? []), 120)} |"));
+                }
+
+                if (differing.Count > 30)
+                {
+                    md.AppendLine(Invariant($"| … {differing.Count - 30} more in the JSON report | | | | |"));
+                }
+
+                md.AppendLine();
+            }
+        }
+    }
+
+    /// <summary>What differs between the in-memory answer of a query and the service's.</summary>
+    public static IReadOnlyList<string> Differences(AnswerOutcome a, AnswerOutcome b)
+    {
+        var reasons = new List<string>();
+        if (a.Answer != b.Answer || a.Refused != b.Refused)
+        {
+            reasons.Add(ParityAnswer);
+        }
+
+        if (!a.Citations.SequenceEqual(b.Citations, StringComparer.Ordinal) || !(a.Hallucinated ?? []).SequenceEqual(b.Hallucinated ?? [], StringComparer.Ordinal))
+        {
+            reasons.Add(ParityCitations);
+        }
+
+        if (!a.Passages.SequenceEqual(b.Passages, StringComparer.Ordinal) || a.ContextHash != b.ContextHash)
+        {
+            reasons.Add(ParityContext);
+        }
+
+        static IEnumerable<string> Calls(AnswerOutcome o) =>
+            (o.Agent?.ToolCalls ?? []).Select(c => $"{c.Step} {c.Tool} {c.Arguments} {string.Join(",", c.Passages)} {c.Error}");
+        if (!Calls(a).SequenceEqual(Calls(b), StringComparer.Ordinal))
+        {
+            reasons.Add(ParityTools);
+        }
+
+        if (a.Metrics.Count != b.Metrics.Count || a.Metrics.Any(m => !b.Metrics.TryGetValue(m.Key, out var v) || Math.Abs(v - m.Value) > 1e-9))
+        {
+            reasons.Add(ParityMetrics);
+        }
+
+        return reasons;
     }
 
     /// <summary>What the agents did (EXP-12): rounds, tool calls, the step limit, tokens and time, overall and per type.</summary>

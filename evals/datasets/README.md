@@ -7,6 +7,7 @@
 | [golden.jsonl](golden.jsonl) | The golden set: questions in en, ru and sv with reference answers and evidence quotes | Yes |
 | [glossary.json](glossary.json) | Name forms per book that the ru and sv questions use | Translation input; since I11 also the `names` answer metric |
 | [chapter-map.json](chapter-map.json) | For each translated edition, the chapter of the English original that each of its chapters corresponds to (`null`: none) | `eval retrieval --match chapter` (I11, EXP-11); `lab` checks it against the corpus |
+| [followups.jsonl](followups.jsonl) | Follow-up questions of a conversation, each one leaning on an earlier turn, with the golden question it stands for | `eval followups` (I15, EXP-M5): retrieval of raw, rewritten and golden questions |
 | [drafts/](drafts/) | LLM drafts of questions per chapter, with the checks that failed | No (review material) |
 | `review/golden-review.md` | Review sheet made by `lab dataset review` (gitignored, regenerate it) | No |
 
@@ -69,6 +70,29 @@ dotnet run --project src/DocSearch.Lab -- dataset translate -p gemma-26b-a4b-qat
 5. **Owner review.** Every line is checked by the owner with the book open (`lab dataset review` writes a sheet with the
    evidence paragraphs) and gets `reviewed: true`. Until then the set is a candidate.
 
+## Follow-ups
+
+[followups.jsonl](followups.jsonl) (I15) measures the follow-up rewrite of the service (spec 09 §2,
+[`query-condense.v1`](../../src/DocSearch.AI/Prompts/query-condense.v1.md)). Each line is one short conversation:
+
+| Field | Meaning |
+|---|---|
+| `id` | `fu-NN`, unique |
+| `golden` | The golden question the follow-up stands for: answerable, in `dev`, one follow-up per golden question |
+| `history` | Earlier turns, oldest first: `{question: {en, ru, sv}, answer: {en, ru, sv}}` (one turn in v1) |
+| `followUp` | `en`, `ru`, `sv`: the golden question asked as a follow-up, with a pronoun or a description instead of the name ("How long was he?") |
+
+The answers of the history are short and written by hand, without citations, like an answer the service would store.
+Rules (checked by `FollowUpSet.Validate`, which `eval followups` runs before any model call, and by a unit test on the
+committed file): the golden question exists, is answerable and in `dev`; every text is non-empty; the `ru` texts are in
+Cyrillic. Evidence and metrics come from the golden question, so a follow-up is scored with the golden evidence
+(query ids `<golden>/<language>`).
+
+v1 (2026-12-22, I15): 15 follow-ups (Oz 6, Alice 4, The Jungle Book 5), chosen from the dev split to mix types (fact 7, multi-hop 3,
+aggregation 2, detail 2, paraphrase 1) and to need the history to be understood. They were written by hand from the
+golden questions; the ru and sv forms follow the glossary. Dev only: they tune the rewrite prompt, the test split stays
+untouched.
+
 ## Name forms (glossary)
 
 The ru and sv questions use the forms in [glossary.json](glossary.json): the forms of common published translations
@@ -83,3 +107,4 @@ ru and sv questions test cross-lingual retrieval only.
 | Version | Date | Change |
 |---|---|---|
 | v1 | 2026-12-10 | First version (I03). |
+| followups v1 | 2026-12-22 | 15 follow-ups over dev golden questions (I15). |

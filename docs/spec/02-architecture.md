@@ -59,13 +59,16 @@ src/
                            validation; the chunker and enrichment of a configuration (chunk contexts), the query
                            embedder (IndexEmbedder), the LLM retrieval stages (query transformations, book router,
                            rerankers) and PipelineFactory, which wraps any candidate retriever in the configured
-                           RetrievalPipeline. Hosts give it providers and prompts through IPipelineAi.
-  DocSearch.Lab/           Console app: commands, in-memory index build, answering (RAG, long context, agent),
-                           evaluation harness, report writers.
+                           RetrievalPipeline; the answer model, the agent and the follow-up rewrite (Answering/:
+                           LlmAnswerer, AgentAnswerer, AnswerFactory, QuestionCondenser; since I15). Hosts give it
+                           providers and prompts through IPipelineAi.
+  DocSearch.Lab/           Console app: commands, in-memory index build, answer pipeline (RAG, long context, agent)
+                           and judge, evaluation harness, report writers.
   DocSearch.AppHost/       Aspire: PostgreSQL + pgvector and the API (M5).
   DocSearch.ServiceDefaults/  OpenTelemetry, health checks, resilience defaults (M5).
   DocSearch.Api/           Minimal APIs, one module per feature (M5).
-  DocSearch.Infrastructure/   EF Core, migrations, pgvector retriever, ingestion (M5).
+  DocSearch.Infrastructure/   EF Core, migrations, ingestion, pgvector retriever and search, answers,
+                              paragraphs, conversations (M5).
 tests/
   DocSearch.UnitTests/     No network, no LM Studio.
   DocSearch.IntegrationTests/  Testcontainers PostgreSQL, WebApplicationFactory; no network (M5).
@@ -148,8 +151,11 @@ The recommended pipeline runs behind an HTTP API with PostgreSQL + pgvector, as 
 orchestration (`DocSearch.AppHost`, `DocSearch.ServiceDefaults`), a modular monolith with Minimal APIs
 (`DocSearch.Api`), EF Core and ingestion in `DocSearch.Infrastructure`, and integration tests with Testcontainers
 (`tests/DocSearch.IntegrationTests`). The pipeline configuration, its loader and the LLM retrieval stages live in a
-shared library `DocSearch.Pipeline` (moved from the lab in I14), so the lab and the API run the same code; the lab stays
-the experiment tool. Decision: [ADR-0008](../adr/0008-service-architecture.md). Design: [09 — Service](09-service.md).
+shared library `DocSearch.Pipeline` (moved from the lab in I14; the answerer and the agent in I15), so the lab and the
+API run the same code; the lab stays the experiment tool. Since I14 the API searches (`POST /api/search`); since I15
+it answers with the agent or RAG as JSON or Server-Sent Events, resolves citations to paragraphs and keeps
+conversations ([09 §4](09-service.md#4-api), [ADR-0010](../adr/0010-answers-api-streaming-conversations.md)).
+Decision: [ADR-0008](../adr/0008-service-architecture.md). Design: [09 — Service](09-service.md).
 
 ---
 

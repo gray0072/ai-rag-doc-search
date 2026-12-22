@@ -1,6 +1,7 @@
 using System.Net;
 using DocSearch.AI.Caching;
 using DocSearch.AI.Providers;
+using Microsoft.Extensions.AI;
 
 namespace DocSearch.UnitTests.AI;
 
@@ -24,6 +25,26 @@ public sealed class ProviderTests
 
         vectors.Count.ShouldBe(1);
         fake.Count("/embeddings").ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Clients_created_from_many_threads_are_all_disposed_with_the_providers()
+    {
+        // The service builds its answerers at first use, from concurrent requests: every client must be tracked.
+        var fake = new FakeOpenAIProvider();
+        using var cache = SqliteAiCache.Open(":memory:");
+        var providers = TestAi.Providers(fake, cache);
+        var clients = new IChatClient[64];
+        Parallel.For(0, clients.Length, i => clients[i] = providers.CreateChatClient("chat", cacheResponses: false));
+
+        providers.Dispose();
+
+        foreach (var client in clients)
+        {
+            await Should.ThrowAsync<Exception>(() => client.GetResponseAsync("Hello?", cancellationToken: Ct));
+        }
+
+        fake.Count("/chat/completions").ShouldBe(0);
     }
 
     [Fact]

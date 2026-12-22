@@ -98,6 +98,9 @@ public sealed record AnswerRun
 
     public required IReadOnlyList<AnswerOutcome> Queries { get; init; }
 
+    /// <summary>The service the run answered through (<c>--api</c>, run <c>&lt;name&gt;@api</c>); null: in memory.</summary>
+    public ApiAnswerRun? Api { get; init; }
+
     public string Method => Config["answer"]?["method"]?.GetValue<string>() ?? "?";
 
     public int? Budget => Config["answer"]?["contextBudget"]?.GetValue<int>();

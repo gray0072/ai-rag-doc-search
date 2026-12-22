@@ -51,7 +51,19 @@ through the API gives the same numbers as the in-memory index, 183 of 183 dev qu
 ([parity report](evals/reports/2026-12-21_EXP-M5_i14-parity.md)). Design: [spec 09](docs/spec/09-service.md),
 [ADR-0008](docs/adr/0008-service-architecture.md) (a modular monolith next to the lab, one shared pipeline library),
 [ADR-0009](docs/adr/0009-vector-storage-pgvector.md) (exact scan by default, an HNSW index on `halfvec` behind a
-setting). Answers with streaming come in I15, the chat UI in I16 ([roadmap](docs/plan/roadmap.md)).
+setting).
+
+[I15](docs/plan/iterations/I15-answers-api.md) added the answers: `POST /api/ask` answers in English, Russian or
+Swedish with the recommended agent (or single-shot RAG with `"method":"rag"`), as JSON or as Server-Sent Events that
+show each search while the agent works. Every citation comes back with its paragraph text and offsets, and
+`GET /api/paragraphs/{id}` gives a paragraph with its neighbors. Each question is a turn of a stored conversation; a
+follow-up ("And what did Oz give him?") is first rewritten into a standalone question. Guardrails cap the agent's
+rounds, its input tokens, the time and the concurrent answers. The proof again: the lab's answer evaluation sent
+through the API gives the same answers, citations and context on 183 of 183 dev queries, for the agent and for RAG
+([parity report](evals/reports/2026-12-22_EXP-M5_i15-parity.md)). Decisions:
+[ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md) (progress events per step and the answer as one
+event, conversations by question rewriting). Next: the chat UI (I16) and document upload (I17)
+([roadmap](docs/plan/roadmap.md)).
 
 ## Quick start
 
@@ -89,6 +101,25 @@ time of each stage. Questions in Russian and Swedish work too (from Git Bash sen
 `--data-binary @question.json`). An uncached question costs a Gemini query embedding and a DeepSeek rerank call
 (about $0.0002, 2–4 s); a repeated one is read from the cache.
 
+Ask for an answer:
+
+```bash
+curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" \
+  -d '{"question":"What did the Scarecrow want to ask Oz for?"}'                  # the agent: JSON answer
+curl -N -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" -d '{"question":"Who is Toto?","method":"rag"}'  # SSE events, single-shot RAG
+curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?before=2&after=2"     # a cited paragraph with neighbors
+curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" \
+  -d '{"question":"And what did Oz give him?","conversationId":"<id from the first answer>"}'  # a follow-up
+curl http://127.0.0.1:5190/api/conversations                                    # also GET and DELETE /api/conversations/<id>
+```
+
+The JSON answer has the answer text, the citations resolved to their paragraphs, the passages the model read, the
+agent's steps, token usage with the price and timings. The stream sends `started`, then `model`, `search` and `read`
+events as the agent works, then `answer`, `citations`, `usage` and `done` (an `error` event if something fails after
+the start). An uncached agent answer takes 2–6 model calls and a few seconds (about $0.001 with the searches); a
+repeated question is read from the cache.
+
 ### The lab and the tests
 
 AI commands of the lab need LM Studio with the server on (`lms server start`) and the model loaded
@@ -112,6 +143,7 @@ dotnet run --project src/DocSearch.Lab -- ask "What did Alice eat or drink?" -c 
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/exp-01/bm25.json -c evals/configs/exp-01/dense.json
 dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/baseline.json -s dev     # judged answers (costs cents)
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190  # parity: in memory vs the service
+dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190    # answer parity (judge costs cents)
 
 # OpenRouter profiles need a key (stored outside the repository):
 dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Lab
@@ -125,7 +157,7 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 - [Research summary](docs/research/summary.md): the recommended pipeline, decisions with numbers, cost, what transfers to work
 - [Findings](docs/research/findings.md): what the experiments showed
 - [Evaluations](evals/README.md): golden set, configurations, metrics, reports
-- [Service spec](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md): the service (M5)
+- [Service spec](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md): the service (M5)
 - [Roadmap](docs/plan/roadmap.md): iterations and their status
 
 ## Status
@@ -135,7 +167,8 @@ the owner's final review of [I03](docs/plan/iterations/I03-golden-set.md) is sti
 the studies of chunking, embeddings, hybrid search and rerankers, grounded answers, enrichment and query
 transformations, RAG versus long context, cross-lingual retrieval, an agent, and the final combination
 ([summary](docs/research/summary.md)). The service (M5) has started: I14, the skeleton with ingestion and the search
-API, is done; next are the answers API (I15) and document upload with re-indexing (I17).
+API, and I15, the answers API with streaming, citations and conversations, are done; next are the chat UI (I16) and
+document upload with re-indexing (I17).
 
 Every iteration has a [plan file](docs/plan/iterations/) with tasks and a written result. The project is built with AI
 coding agents; the rules for them are in [AGENTS.md](AGENTS.md), and every prompt is in the

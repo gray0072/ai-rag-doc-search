@@ -1,5 +1,8 @@
 using DocSearch.Api.Hosting;
+using DocSearch.Api.Modules.Answers;
+using DocSearch.Api.Modules.Conversations;
 using DocSearch.Api.Modules.Ingestion;
+using DocSearch.Api.Modules.Paragraphs;
 using DocSearch.Api.Modules.Search;
 using DocSearch.Infrastructure.Hosting;
 using DocSearch.Infrastructure.Ingestion;
@@ -20,6 +23,9 @@ builder.Services.AddServicePipeline(builder.Configuration);
 // Modules
 builder.Services.AddIngestionModule(builder.Configuration);
 builder.Services.AddSearchModule(builder.Configuration);
+builder.Services.AddParagraphsModule(builder.Configuration);
+builder.Services.AddAnswersModule(builder.Configuration);
+builder.Services.AddConversationsModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -36,6 +42,9 @@ app.MapDefaultEndpoints();
 // Modules
 app.MapIngestionEndpoints();
 app.MapSearchEndpoints();
+app.MapParagraphsEndpoints();
+app.MapAnswersEndpoints();
+app.MapConversationsEndpoints();
 
 if (app.Configuration.GetValue<bool>(DatabaseSetup.MigrateOnStartupKey))
 {

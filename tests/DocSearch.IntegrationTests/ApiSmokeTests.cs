@@ -64,7 +64,7 @@ public sealed class ApiSmokeTests(PostgresFixture postgres) : IAsyncLifetime
         hnsw.ShouldContain("USING hnsw (((vector)::halfvec(3072)) halfvec_cosine_ops)");
         hnsw.ShouldContain("WHERE (dimensions = 3072)");
         tables.Order(StringComparer.Ordinal).ShouldBe(
-            ["__ef_migrations_history", "chapters", "chunk_embeddings", "chunks", "documents", "paragraphs"]);
+            ["__ef_migrations_history", "chapters", "chunk_embeddings", "chunks", "conversations", "documents", "paragraphs", "turns"]);
         vectorType.ShouldBe("vector");
         (await db.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
         // The model matches the last migration: a model change without `dotnet ef migrations add` fails here (and in CI).
