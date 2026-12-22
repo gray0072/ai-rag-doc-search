@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using DocSearch.AI.Caching;
+using DocSearch.AI.Telemetry;
 using DocSearch.AI.Usage;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,10 @@ namespace DocSearch.AI.Embeddings;
 /// With <c>readCache</c> false every text goes to the model and the results replace the cached ones: a cold build,
 /// for measuring build time and latency (<c>lab index bench</c>) without deleting the cache.
 /// </para>
+/// <para>
+/// Each call is a span <c>cache embeddings</c> (I19) with the hits and misses; the GenAI spans of the provider batches
+/// are its children.
+/// </para>
 /// </summary>
 internal sealed partial class CachingEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>> innerGenerator,
@@ -39,6 +44,10 @@ internal sealed partial class CachingEmbeddingGenerator(
     public override async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default)
     {
+        using var activity = AiTelemetry.Source.StartActivity("cache embeddings");
+        activity?.SetTag(AiTelemetry.ProfileTag, profile);
+        activity?.SetTag("gen_ai.request.model", model);
+
         var texts = values as IReadOnlyList<string> ?? [.. values];
         var requested = options?.Dimensions ?? dimensions;
         var keys = texts.Select(t => Key(endpoint, model, requested, t)).ToArray();
@@ -57,6 +66,8 @@ internal sealed partial class CachingEmbeddingGenerator(
             .Where(m => !vectors.ContainsKey(m.Key))
             .DistinctBy(m => m.Key)
             .ToList();
+        activity?.SetTag(AiTelemetry.CacheHitsTag, texts.Count - misses.Count);
+        activity?.SetTag(AiTelemetry.CacheMissesTag, misses.Count);
 
         var usage = new UsageDetails { InputTokenCount = 0 };
         foreach (var batch in misses.Chunk(batchSize))

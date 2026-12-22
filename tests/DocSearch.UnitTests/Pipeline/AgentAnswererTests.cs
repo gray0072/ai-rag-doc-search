@@ -108,6 +108,42 @@ public sealed class AgentAnswererTests : IDisposable
     }
 
     [Fact]
+    public async Task A_run_is_an_invoke_agent_span_with_its_rounds_and_tool_calls_and_the_arguments_only_with_content_capture()
+    {
+        using var providers = Providers();
+        var config = Config("agent", """{ "method": "agent", "profile": "chat", "steps": 3 }""");
+        var editions = await EditionsAsync("oz/en");
+        var agent = AnswerFactory.CreateAgent(config, Ai(providers), Retriever(editions), editions, TimeProvider.System);
+        _fake.ChatAnswers.Enqueue(FakeOpenAIProvider.ToolCalls(("search", """{"query":"Wizard bran brains"}"""), ("read", """{"id":"oz/en/c17/p010","n":1}""")));
+        using var spans = new SpanCollector(PipelineTelemetry.SourceName);
+
+        var result = await agent.AnswerAsync(new SearchQuery("q1", "What brains did he get?", "en"), new AgentRunOptions(), Ct);
+
+        var run = spans.Named("invoke_agent docsearch").ShouldHaveSingleItem();
+        run.ParentSpanId.ShouldBe(spans.Root.SpanId);
+        (run.GetTagItem("gen_ai.operation.name"), run.GetTagItem("docsearch.agent.model_calls"), run.GetTagItem("docsearch.agent.rounds"))
+            .ShouldBe(("invoke_agent", (object)2, (object)1));
+        run.GetTagItem("docsearch.answer.answerable").ShouldBe(true);
+        run.GetTagItem("gen_ai.usage.input_tokens").ShouldBe(result.Answer.InputTokens);
+        var rounds = spans.Named("agent.round").OrderBy(r => (int)r.GetTagItem("docsearch.agent.round")!).ToList();
+        rounds.Select(r => r.GetTagItem("docsearch.agent.tool_calls")).ShouldBe([2, 0]);
+        rounds.ShouldAllBe(r => r.ParentSpanId == run.SpanId);
+        var search = spans.Named("execute_tool search").ShouldHaveSingleItem();
+        var read = spans.Named("execute_tool read").ShouldHaveSingleItem();
+        search.ParentSpanId.ShouldBe(rounds[0].SpanId);
+        read.ParentSpanId.ShouldBe(rounds[0].SpanId);
+        (search.GetTagItem("gen_ai.tool.name"), read.GetTagItem("gen_ai.tool.name")).ShouldBe(("search", "read"));
+        read.GetTagItem("docsearch.tool.passages").ShouldBe(result.Trace.ToolCalls.Single(c => c.Tool == "read").Passages.Count);
+        spans.TagValues.ShouldAllBe(v => !v.Contains("bran brains") && !v.Contains("What brains"));
+
+        // With content capture the tool arguments are on the tool spans.
+        using var captured = new SpanCollector(PipelineTelemetry.SourceName);
+        _fake.ChatAnswers.Enqueue(FakeOpenAIProvider.ToolCalls(("search", """{"query":"needles and pins"}""")));
+        await agent.AnswerAsync(new SearchQuery("q2", "What was in his head?", "en"), new AgentRunOptions { CaptureContent = true }, Ct);
+        captured.Named("execute_tool search").ShouldHaveSingleItem().GetTagItem("gen_ai.tool.call.arguments").ShouldBe("""{"query":"needles and pins"}""");
+    }
+
+    [Fact]
     public async Task The_factory_builds_the_answerer_and_the_agent_of_a_configuration()
     {
         using var providers = Providers();

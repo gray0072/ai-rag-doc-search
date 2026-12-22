@@ -4,6 +4,7 @@ using DocSearch.AI.Caching;
 using DocSearch.AI.Chat;
 using DocSearch.AI.Embeddings;
 using DocSearch.AI.Rerank;
+using DocSearch.AI.Telemetry;
 using DocSearch.AI.Usage;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -17,8 +18,15 @@ namespace DocSearch.AI.Providers;
 /// (ADR-0001). Callers get <see cref="IChatClient"/> and <see cref="TextEmbedder"/> and never see SDK types.
 /// <para>
 /// Chat pipeline, outermost first: profile defaults (temperature, output limit, reasoning effort) → response cache
-/// (opt-in, temperature 0) → usage and cost → provider → HTTP client of the profile (attempt timeout, retries).
-/// Embedding pipeline: cache and batching → usage and cost → provider → HTTP client.
+/// (opt-in, temperature 0) → OpenTelemetry GenAI span (service only, <see cref="Telemetry"/>) → usage and cost →
+/// provider → HTTP client of the profile (attempt timeout, retries).
+/// Embedding pipeline: cache and batching → OpenTelemetry GenAI span (service only) → usage and cost → provider → HTTP
+/// client.
+/// </para>
+/// <para>
+/// The GenAI middleware sits inside the cache (I19, spec 13): a cache hit makes no GenAI span and no GenAI metric, so
+/// these count only calls that reached the provider; the cache writes its own span. It sits after the cache key, so it
+/// never changes what is cached.
 /// </para>
 /// </summary>
 public sealed class AiProviders : IDisposable
@@ -67,6 +75,8 @@ public sealed class AiProviders : IDisposable
 
     /// <summary>The requests offline mode refused (empty when not offline).</summary>
     public AiCacheMisses CacheMisses { get; } = new();
+    /// <summary>Whether the clients get the OpenTelemetry GenAI middleware and record content in it (I19); the lab leaves it off.</summary>
+    public AiTelemetryOptions Telemetry { get; init; } = AiTelemetryOptions.Off;
 
     /// <summary>
     /// A chat client of a profile (the default chat profile when null). <c>cacheResponses</c> overrides the profile's
@@ -103,6 +113,11 @@ public sealed class AiProviders : IDisposable
                 inner, _cache, profileName, keyEndpoint, profile.Model, Ledger, _loggerFactory.CreateLogger<ResponseCachingChatClient>(), readCache));
         }
 
+        if (Telemetry.Enabled)
+        {
+            builder.UseOpenTelemetry(sourceName: AiTelemetry.SourceName, configure: otel => otel.EnableSensitiveData = Telemetry.CaptureContent);
+        }
+
         return builder
             .Use(inner => new UsageTrackingChatClient(
                 inner, profileName, profile.Model, Options.FindPricing(profile.Model), Ledger, _timeProvider,
@@ -124,10 +139,16 @@ public sealed class AiProviders : IDisposable
             .GetEmbeddingClient(profile.Model)
             .AsIEmbeddingGenerator(profile.RequestDimensions ? profile.Dimensions : null);
 
-        var generator = new EmbeddingGeneratorBuilder<string, Embedding<float>>(providerGenerator)
+        var builder = new EmbeddingGeneratorBuilder<string, Embedding<float>>(providerGenerator)
             .Use(inner => new CachingEmbeddingGenerator(
                 inner, _cache, profileName, NormalizeEndpoint(provider.Endpoint), profile.Model, profile.Dimensions, profile.BatchSize, Ledger,
-                _loggerFactory.CreateLogger<CachingEmbeddingGenerator>(), readCache))
+                _loggerFactory.CreateLogger<CachingEmbeddingGenerator>(), readCache));
+        if (Telemetry.Enabled)
+        {
+            builder.UseOpenTelemetry(sourceName: AiTelemetry.SourceName, configure: otel => otel.EnableSensitiveData = Telemetry.CaptureContent);
+        }
+
+        var generator = builder
             .Use(inner => new UsageTrackingEmbeddingGenerator(
                 inner, profileName, profile.Model, Options.FindPricing(profile.Model), Ledger, _timeProvider,
                 _loggerFactory.CreateLogger<UsageTrackingEmbeddingGenerator>()))

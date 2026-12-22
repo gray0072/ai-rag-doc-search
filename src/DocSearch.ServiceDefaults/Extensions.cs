@@ -21,6 +21,12 @@ public static class Extensions
     /// <summary>Meter and activity source name for custom DocSearch telemetry.</summary>
     public const string DocSearchTelemetryName = "DocSearch";
 
+    /// <summary>
+    /// Activity source and meter of the AI calls (I19): the GenAI spans and metrics of the Microsoft.Extensions.AI
+    /// OpenTelemetry middleware and the AI cache spans.
+    /// </summary>
+    public const string DocSearchAiTelemetryName = "DocSearch.AI";
+
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
     {
@@ -51,10 +57,12 @@ public static class Extensions
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation()
-                .AddMeter(DocSearchTelemetryName))
+                .AddMeter(DocSearchTelemetryName)
+                .AddMeter(DocSearchAiTelemetryName))
             .WithTracing(tracing => tracing
                 .AddSource(builder.Environment.ApplicationName)
                 .AddSource(DocSearchTelemetryName)
+                .AddSource(DocSearchAiTelemetryName)
                 .AddAspNetCoreInstrumentation(options =>
                     // Health probes are noise in traces.
                     options.Filter = context =>

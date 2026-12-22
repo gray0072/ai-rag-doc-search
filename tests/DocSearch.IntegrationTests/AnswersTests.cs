@@ -70,9 +70,9 @@ public sealed partial class AnswersApiFixture(PostgresFixture postgres) : IAsync
         import.StatusCode.ShouldBe(HttpStatusCode.OK, await import.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>Another API over the same database and fake provider, with other settings (and its own AI cache).</summary>
-    public DocSearchApiFactory CreateFactory(IReadOnlyDictionary<string, string?>? settings = null) =>
-        new(postgres, ConnectionString, settings) { Transport = () => new SwitchHandler(this) { InnerHandler = Fake.CreateHandler() } };
+    /// <summary>Another API over the same database and fake provider, with other settings (and its own AI cache) and services.</summary>
+    public DocSearchApiFactory CreateFactory(IReadOnlyDictionary<string, string?>? settings = null, Action<IServiceCollection>? configureServices = null) =>
+        new(postgres, ConnectionString, settings, configureServices) { Transport = () => new SwitchHandler(this) { InnerHandler = Fake.CreateHandler() } };
 
     public void Script(string question, params Func<JsonNode, string>[] replies) => Scripts[question] = new ConcurrentQueue<Func<JsonNode, string>>(replies);
 

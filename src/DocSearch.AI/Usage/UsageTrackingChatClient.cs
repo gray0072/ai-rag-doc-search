@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using DocSearch.AI.Providers;
+using DocSearch.AI.Telemetry;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -58,8 +60,25 @@ internal sealed partial class UsageTrackingChatClient(
         var cached = Math.Min(input, usage?.CachedInputTokenCount ?? 0);
         var cost = pricing?.Estimate(input, output, cached);
         ledger.Record(new AiUsageEntry(profile, model, AiOperation.Chat, 1, 1, 0, input, output, cost, elapsed, cached));
+        TagSpan(profile, cost);
         var costText = AiUsageLedger.FormatCost(cost);
         LogUsage(logger, profile, responseModel ?? model, input, cached, output, costText, elapsed.TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// The GenAI span of the OpenTelemetry middleware (just outside this step, I19) is the current activity here: it gets
+    /// the profile and the estimated cost, which the semantic conventions do not have.
+    /// </summary>
+    internal static void TagSpan(string profile, decimal? cost)
+    {
+        if (Activity.Current is { } activity && activity.Source.Name == AiTelemetry.SourceName)
+        {
+            activity.SetTag(AiTelemetry.ProfileTag, profile);
+            if (cost is { } usd)
+            {
+                activity.SetTag(AiTelemetry.CostTag, (double)usd);
+            }
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information,

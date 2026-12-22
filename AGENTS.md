@@ -41,6 +41,7 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Service (M5): Aspire AppHost, API, EF Core storage, ingestion, search, answers, paragraphs, conversations | `src/DocSearch.AppHost`, `src/DocSearch.ServiceDefaults`, `src/DocSearch.Api`, `src/DocSearch.Infrastructure`; [spec 09](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md) |
 | Web app (I16): chat, reading pane, library; Vite + React + TypeScript, Vitest, Playwright smoke test against a stub API | `src/web`; [spec 10](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md) |
 | Documents, versions, job queue and worker, admin API (I17) | `src/DocSearch.Infrastructure/Documents`, `src/DocSearch.Infrastructure/Jobs`, `src/DocSearch.Api/Modules/Documents`; [spec 11](docs/spec/11-documents.md), [ADR-0012](docs/adr/0012-documents-versions-job-queue.md) |
+| Observability (I19): traces, metrics, cost per answer, budgets, feedback; the runbook | [spec 13](docs/spec/13-observability.md), [ADR-0013](docs/adr/0013-observability-genai-traces.md), [runbook](docs/runbooks/observability.md); `src/DocSearch.AI/Telemetry`, `src/DocSearch.Infrastructure/Telemetry`, `src/DocSearch.Infrastructure/Usage` |
 | Tests: unit, integration (Testcontainers), shared fakes | `tests/DocSearch.UnitTests`, `tests/DocSearch.IntegrationTests`, `tests/DocSearch.Testing` |
 | CI and Dependabot | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 | Evaluation in CI (I20): suite, reference, CI cache manifest; live answer sampling | `evals/ci/`, `tools/eval/ci-cache.sh`, [spec 14](docs/spec/14-evaluation-ci.md), [ADR-0014](docs/adr/0014-evaluation-in-ci-cache-replay.md), [handbook: change a model or a prompt](docs/handbook/change-a-model-or-prompt.md) |
@@ -204,6 +205,10 @@ curl -X POST http://127.0.0.1:5190/api/admin/reindex -H "Content-Type: applicati
 curl http://127.0.0.1:5190/api/admin/jobs               # the latest 50 jobs; also /api/admin/jobs/<id>
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190 -e EXP-M5 --label x  # parity: in memory vs the service
 dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/recommended.json --api http://127.0.0.1:5190 -s dev -j claude-haiku -e EXP-M5 --label x  # answer parity (agent); -c evals/configs/baseline.json: rag
+curl -X POST http://127.0.0.1:5190/api/ask -H "X-Client-Id: reader-1" -H "Content-Type: application/json" -d '{"question":"Who is Toto?"}'  # I19: response has paid and traceId; the client's daily budget
+curl -X POST http://127.0.0.1:5190/api/conversations/<id>/turns/1/feedback -H "Content-Type: application/json" -d '{"rating":"down","reason":"wrong chapter"}'  # I19: rate a turn
+curl "http://127.0.0.1:5190/api/admin/feedback?rating=down"   # I19 (Development): ratings with trace ids; runbook docs/runbooks/observability.md
+curl "http://127.0.0.1:5190/api/admin/usage?days=7&top=10"   # I19 (Development): budgets, cost per day, the most expensive answers
 dotnet test --project tests/DocSearch.UnitTests          # unit tests only (no Docker)
 dotnet test --project tests/DocSearch.IntegrationTests   # Testcontainers PostgreSQL + the API in process
 dotnet tool restore                                       # dotnet-ef (local tool, .config/dotnet-tools.json)
@@ -423,6 +428,27 @@ Service pitfalls (M5, from I14):
   at a time across processes, one active job per target (409); the startup import runs its job inline. jsonb columns
   reorder keys: compare parsed fields, not JSON text. The lab reads environment overrides with the prefix
   `DOCSEARCH_` (`DOCSEARCH_AI__CachePath`), the API without a prefix (`AI__CachePath`).
+- Observability (I19, [spec 13](docs/spec/13-observability.md)): the GenAI middleware (`UseOpenTelemetry`) is added by
+  `AiProviders` only when `Telemetry.Enabled` (the service; the lab stays `Off`), **inside** the response cache: a
+  `chat {model}` / `embeddings {model}` span is a paid provider call, a cache hit is only a `cache chat` /
+  `cache embeddings` span. Do not move it outside the cache and do not change messages for telemetry (cache keys,
+  parity). Own spans use `PipelineTelemetry.Source` (`DocSearch`); the GenAI and cache spans `DocSearch.AI`
+  (registered in ServiceDefaults). Content (questions, prompts, tool arguments) only with `Telemetry:CaptureContent`,
+  which fails startup outside Development and `Testing`.
+- Cost per request (I19): `AiUsageScope.Begin()` (an `AsyncLocal`) collects every ledger entry of the request; the
+  ask stores the summary (`paid_usd`, `provider_calls`, `cache_hits`) with `trace_id` and `client_id` on the turn.
+  `AiUsageLedger` still keeps all entries in memory because `BookImporter` reads `Ledger.Entries` marks: switch the
+  importer to a scope, then stop keeping entries. Budgets sum `paid_usd` of today's turns (UTC): a soft cap, and failed
+  answers (no turn) are not counted. The client is `IClientIdResolver` (`X-Client-Id` or `anonymous`); I18 registers
+  its own resolver before the modules.
+- Telemetry tests (I19): `TelemetryTests` add the in-memory exporter (`OpenTelemetry.Exporter.InMemory`) to a factory
+  of `AnswersApiFixture.CreateFactory(settings, configureServices)` and send their own `traceparent`, then read the
+  spans of that trace only. They run in a non-parallel collection: meters are listened to by name across the process.
+  Postgres keeps microseconds, so a time returned before a reload is truncated to microseconds (`FeedbackStore`).
+  Unit tests of spans use `SpanCollector` (`tests/DocSearch.Testing`); its listener matches the source **by name**: a
+  static `ActivitySource` field first touched inside `ShouldListenTo` is still null there.
+- NU1903 on restore (YamlDotNet 18.1.0 under Aspire.Hosting, advisory GHSA-r5w3-c3gf-w53h): `Directory.Packages.props`
+  pins `YamlDotNet` 18.1.2 (transitive pinning).
 - CI (`.github/workflows/ci.yml`, one job on `ubuntu-latest`, 20 min): restore, Release build, format check, then unit
   tests and integration tests as two steps (`dotnet test --project ...`); the runner's Docker runs the Testcontainers
   database. Neither needs `.cache/ai-cache.db` (not in the repository): unit tests write temp caches, integration tests

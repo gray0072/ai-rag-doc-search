@@ -33,7 +33,8 @@ public static class ConversationsModule
             .WithSummary("A conversation with its turns")
             .WithDescription(
                 "Every turn with the question as asked, the standalone question answered instead of a follow-up, the answer, "
-                + "the citations resolved to their paragraphs and the usage. 404: conversationNotFound.")
+                + "the citations resolved to their paragraphs, the usage, what the request paid, its trace id and the user's rating. "
+                + "404: conversationNotFound.")
             .ProducesProblem(StatusCodes.Status404NotFound);
         group.MapDelete("/{id}", DeleteAsync)
             .WithName("DeleteConversation")
@@ -74,7 +75,10 @@ public static class ConversationsModule
                 [.. t.Citations.Where(resolved.ContainsKey).Select(c => resolved[c]).Select(c => new AskCitation(
                     c.Id, c.Book, c.Edition, c.BookTitle, new AskChapter(c.ChapterId, c.ChapterNumber, c.ChapterTitle), c.Start, c.End, c.Text))],
                 new TurnUsage(t.InputTokens, t.OutputTokens, t.CostUsd),
-                t.CreatedAt))]));
+                t.CreatedAt,
+                new AskPaid(t.PaidUsd, t.ProviderCalls, t.CacheHits),
+                t.TraceId,
+                t.Feedback is { } f ? new TurnFeedback(f.Rating, f.Reason, f.UpdatedAt) : null))]));
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(string id, ConversationStore conversations, CancellationToken cancellationToken) =>

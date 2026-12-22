@@ -71,6 +71,9 @@ erDiagram
 | `chunk_embeddings` | `id`, `chunk_id`, `model` (the provider's model id, `google/gemini-embedding-001`), `dimensions`, `content_hash` (SHA-256 of the exact embedded text: the chunk's index text, enrichment and the profile's document prefix included), `vector` (pgvector `vector` without a fixed dimension), `created_at` | unique (`chunk_id`, `model`) |
 | `conversations` (I15) | `id`, `title` (the first question, at most 80 characters), `created_at`, `updated_at` (the time of the last turn). No owner yet: I18 adds users. | index on `updated_at` (the list shows the latest) |
 | `turns` (I15) | `id`, `conversation_id`, `seq` (1, 2, … in the conversation), `question` (as asked), `standalone_question` (the rewrite of a follow-up; null when not rewritten), `language`, `method` (`agent`, `rag`), `answer` (the answer text with its citation brackets), `answerable`, `citations` (`text[]`, the valid cited paragraph ids in order of first mention), `input_tokens`, `output_tokens`, `cost_usd` (answer-model and rewrite calls of the turn), `created_at` | unique (`conversation_id`, `seq`) |
+| `feedback` (I19) | `id`, `turn_id`, `rating` (`up`, `down`), `reason` (at most 1000 characters), `client_id`, `created_at`, `updated_at` ([13 §4](13-observability.md#feedback)) | unique (`turn_id`), index on `updated_at`; cascade with the turn |
+
+- I19 (migration `I19_AddTurnCostAndFeedback`): `turns` gains `paid_usd`, `provider_calls`, `cache_hits` (what the request paid), `trace_id` and `client_id` (default `anonymous`), indexes on `created_at`, (`client_id`, `created_at`) and `trace_id` ([13 §4](13-observability.md#4-cost-budgets-and-feedback)).
 
 - Several chunkings and embedding models can live side by side: a search filters by the `chunking` and `model` of its
   configuration, as in FilmSearch [ADR-0008](https://github.com/gray0072/ai-rag-film-search/blob/main/docs/adr/0008-vector-storage-per-dimension.md).
@@ -340,6 +343,8 @@ Response 200 (`AskResponse`):
   trace (a retry of the final answer call counts once) or the attempts of the RAG answer. A response read from the AI
   cache carries the tokens of the call that was cached, so `costUsd` is what the answer costs, not what this request
   paid: a cached answer is $0 (the API log shows `cache hit` per call).
+- I19: the response also has `paid` (`usd`, `providerCalls`, `cacheHits`: what this request paid, embedding and rerank
+  calls included) and `traceId`; the `started` event has `traceId`, the `usage` event `paid` ([13 §4](13-observability.md#4-cost-budgets-and-feedback)).
 - `timings`: `rewrite` (follow-ups only), then for RAG `retrieve` and `answer`, for the agent `model` (the summed time
   of its model calls) and `tools` (of its tool calls). `ms` are rounded to 0.1.
 - The contract types are `AskRequest`, `AskResponse` and the event records in `DocSearch.Api.Modules.Answers`; the
@@ -563,6 +568,9 @@ only the standalone question, so it needs the referent even when retrieval would
 | DELETE | `/api/conversations/{id}` | Delete a conversation and its turns. |
 | POST | `/api/admin/import` | Development and `Testing` only (§3): the import report; 409 while an import runs. |
 | GET, PUT, DELETE, POST | `/api/admin/documents/...`, `/api/admin/reindex`, `/api/admin/jobs/...` | Development and `Testing` only: documents, versions, re-index and jobs (I17, [11 §6](11-documents.md#6-admin-api)). |
+| POST | `/api/conversations/{id}/turns/{turn}/feedback` | I19: rate a turn up or down ([13 §4](13-observability.md#feedback)). |
+| GET | `/api/admin/feedback` | I19, Development and `Testing` only: the latest ratings with their turns and trace ids. |
+| GET | `/api/admin/usage` | I19, Development and `Testing` only: budgets, cost per day and the most expensive answers. |
 
 ## 5. Configuration
 
@@ -581,6 +589,8 @@ only the standalone question, so it needs the referent even when retrieval would
 | `Answers:TimeoutSeconds` | 90 | I15: time limit of one ask request (504 `answerTimeout` or the `error` event `timeout`). |
 | `Answers:MaxConcurrent` | 4 | I15: answers in progress at once; more get 429 `tooManyRequests`. |
 | `Answers:HistoryTurns` | 3 | I15: previous turns of a conversation given to the follow-up rewrite. |
+| `Budgets:ServiceDailyUsd`, `Budgets:ClientDailyUsd` | 1.00, 0.25 | I19: daily budgets in USD; 0: no limit ([13 §4](13-observability.md#budgets)). |
+| `Telemetry:CaptureContent` | false | I19: content in spans, Development only ([13 §5](13-observability.md#5-content-capture)). |
 | `AI:*` | | Providers, profiles and prices, the same shape as the lab's `AI` section. The API's `appsettings.json` holds only the profiles its configuration files name (`gemini-embedding`, `deepseek-flash`: embedding, rerank, the agent, RAG and the follow-up rewrite), with the same options as the lab. |
 | `AI:CachePath` | `.cache/ai-cache.db` | The embedding and chat response cache; relative to the repository root, so the service shares the lab's file. `:memory:` is a cache in memory (integration tests). |
 | `AI:Providers:openrouter:ApiKey` | user secrets of `DocSearch.Api` | Never in files: `dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api`. |

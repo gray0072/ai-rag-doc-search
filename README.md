@@ -79,6 +79,10 @@ queue in PostgreSQL, run by a worker inside the API ([spec 11](docs/spec/11-docu
 [ADR-0012](docs/adr/0012-documents-versions-job-queue.md)). Search and answers through the API are still identical to
 the lab on all 183 dev queries.
 
+[I19](docs/plan/iterations/I19-observability-cost.md) made every answer one trace in the Aspire dashboard (each model
+call with tokens and cost, each search stage, the SQL), stores what an answer paid with its trace id, caps the spend
+per day and lets users rate answers ([spec 13](docs/spec/13-observability.md), [runbook](docs/runbooks/observability.md)).
+
 ## Quick start
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The service and the integration tests also need
@@ -202,6 +206,7 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 - [Service spec](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md): the service (M5)
 - [Web app spec](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md): the chat, reading pane and library (I16)
 - [Documents spec](docs/spec/11-documents.md), [ADR-0012](docs/adr/0012-documents-versions-job-queue.md): document versions, re-indexing, the job queue (I17)
+- [Observability](docs/spec/13-observability.md), [ADR-0013](docs/adr/0013-observability-genai-traces.md), [runbook](docs/runbooks/observability.md): traces, cost, budgets, feedback (I19)
 - [Roadmap](docs/plan/roadmap.md): iterations and their status
 
 ## Status

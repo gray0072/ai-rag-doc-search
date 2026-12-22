@@ -253,6 +253,24 @@ public sealed class TurnRecord
     public decimal? CostUsd { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// I19: what the request paid to the providers: every AI call of the turn that was not a cache hit (the rewrite, the
+    /// query embeddings, the rerank calls, the answer model), priced with <c>AI:Pricing</c>. The daily budgets sum it.
+    /// </summary>
+    public decimal PaidUsd { get; set; }
+
+    /// <summary>I19: AI calls of the turn that reached a provider.</summary>
+    public int ProviderCalls { get; set; }
+
+    /// <summary>I19: chat responses and embeddings of the turn read from the AI cache.</summary>
+    public int CacheHits { get; set; }
+
+    /// <summary>I19: the W3C trace id (32 hex characters) of the request that answered the turn; null without tracing.</summary>
+    public string? TraceId { get; set; }
+
+    /// <summary>I19: who asked: the client id of the request (<c>X-Client-Id</c>, else <c>anonymous</c>); the signed-in user from I18.</summary>
+    public string ClientId { get; set; } = "anonymous";
 }
 
 /// <summary>

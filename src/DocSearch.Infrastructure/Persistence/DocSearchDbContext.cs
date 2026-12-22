@@ -28,6 +28,8 @@ public sealed class DocSearchDbContext(DbContextOptions<DocSearchDbContext> opti
 
     public DbSet<JobRecord> Jobs => Set<JobRecord>();
 
+    public DbSet<FeedbackRecord> Feedback => Set<FeedbackRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

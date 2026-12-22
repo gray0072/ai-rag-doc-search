@@ -25,14 +25,23 @@ public sealed record StoredTurn(
     long InputTokens,
     long OutputTokens,
     decimal? CostUsd,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    decimal PaidUsd = 0,
+    int ProviderCalls = 0,
+    int CacheHits = 0,
+    string? TraceId = null,
+    StoredFeedback? Feedback = null);
+
+/// <summary>The rating of a turn (I19): <c>up</c> or <c>down</c>, the reason and when it was given.</summary>
+public sealed record StoredFeedback(string Rating, string? Reason, DateTimeOffset UpdatedAt);
 
 /// <summary>A conversation with its turns in order.</summary>
 public sealed record StoredConversation(Guid Id, string Title, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<StoredTurn> Turns);
 
 /// <summary>
 /// An answered question to store as the next turn of its conversation; with <paramref name="NewConversation"/> the
-/// conversation is created with it (the title is the question).
+/// conversation is created with it (the title is the question). I19 added what the request paid
+/// (<paramref name="PaidUsd"/>, <paramref name="ProviderCalls"/>, <paramref name="CacheHits"/>), its trace id and who asked.
 /// </summary>
 public sealed record NewTurn(
     Guid ConversationId,
@@ -47,7 +56,12 @@ public sealed record NewTurn(
     IReadOnlyList<string> Citations,
     long InputTokens,
     long OutputTokens,
-    decimal? CostUsd);
+    decimal? CostUsd,
+    decimal PaidUsd = 0,
+    int ProviderCalls = 0,
+    int CacheHits = 0,
+    string? TraceId = null,
+    string ClientId = "anonymous");
 
 /// <summary>
 /// The stored conversations (I15, spec 09 §2 and §4 "Conversations"): the history a follow-up rewrite reads, the turn
@@ -156,6 +170,11 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
                 OutputTokens = turn.OutputTokens,
                 CostUsd = turn.CostUsd,
                 CreatedAt = now,
+                PaidUsd = turn.PaidUsd,
+                ProviderCalls = turn.ProviderCalls,
+                CacheHits = turn.CacheHits,
+                TraceId = turn.TraceId,
+                ClientId = turn.ClientId,
             });
 
             try
@@ -206,6 +225,10 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
             .Where(t => t.ConversationId == conversationId)
             .OrderBy(t => t.Seq)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var turnIds = turns.Select(t => t.Id).ToList();
+        var feedback = await db.Feedback.AsNoTracking()
+            .Where(f => turnIds.Contains(f.TurnId))
+            .ToDictionaryAsync(f => f.TurnId, f => new StoredFeedback(f.Rating, f.Reason, f.UpdatedAt), cancellationToken).ConfigureAwait(false);
         return new StoredConversation(
             conversation.Id,
             conversation.Title,
@@ -213,7 +236,7 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
             conversation.UpdatedAt,
             [.. turns.Select(t => new StoredTurn(
                 t.Id, t.Seq, t.Question, t.StandaloneQuestion, t.Language, t.Method, t.Answer, t.Answerable, t.Citations, t.InputTokens, t.OutputTokens, t.CostUsd,
-                t.CreatedAt))]);
+                t.CreatedAt, t.PaidUsd, t.ProviderCalls, t.CacheHits, t.TraceId, feedback.GetValueOrDefault(t.Id)))]);
     }
 
     /// <summary>Deletes a conversation and its turns (cascade); false when there is none.</summary>

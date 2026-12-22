@@ -31,4 +31,10 @@ public sealed record AgentRunOptions
     /// <see cref="AgentAnswerer.BudgetProblem"/>). Null: no budget.
     /// </summary>
     public int? MaxInputTokens { get; init; }
+
+    /// <summary>
+    /// The spans of the run carry the tool arguments (the agent's queries, derived from the question) as
+    /// <c>gen_ai.tool.call.arguments</c> (I19, spec 13). Off: counts and ids only. It never changes the run.
+    /// </summary>
+    public bool CaptureContent { get; init; }
 }

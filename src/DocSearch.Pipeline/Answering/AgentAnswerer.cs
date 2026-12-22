@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -119,6 +120,11 @@ public sealed class AgentAnswerer
     /// <param name="query">The question.</param>
     /// <param name="runOptions">An observer and a token budget; <see cref="AgentRunOptions.None"/> is the lab's run.</param>
     /// <param name="cancellationToken">Cancels the calls.</param>
+    /// <remarks>
+    /// The run is a span <c>invoke_agent docsearch</c> (I19, GenAI semantic conventions) with a span <c>agent.round</c>
+    /// per round of tool calls and an <c>execute_tool</c> span per <c>search</c> and <c>read</c>; the model calls are the
+    /// GenAI spans of the chat client inside them. Nothing is recorded without a listener (the lab).
+    /// </remarks>
     public async Task<AgentResult> AnswerAsync(SearchQuery query, AgentRunOptions runOptions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -128,6 +134,38 @@ public sealed class AgentAnswerer
             throw new ArgumentOutOfRangeException(nameof(runOptions), runOptions.MaxInputTokens, "The token budget must be positive.");
         }
 
+        using var activity = PipelineTelemetry.Source.StartActivity("invoke_agent docsearch");
+        activity?.SetTag("gen_ai.operation.name", "invoke_agent");
+        activity?.SetTag("gen_ai.agent.name", "docsearch");
+        activity?.SetTag("docsearch.agent.profile", Profile);
+        activity?.SetTag("docsearch.agent.prompt", PromptId);
+        activity?.SetTag("docsearch.agent.max_rounds", Steps);
+        try
+        {
+            var result = await RunAsync(query, runOptions, cancellationToken).ConfigureAwait(false);
+            if (activity is not null)
+            {
+                activity.SetTag("docsearch.agent.rounds", result.Trace.Steps);
+                activity.SetTag("docsearch.agent.model_calls", result.Trace.ModelCalls.Count);
+                activity.SetTag("docsearch.agent.tool_calls", result.Trace.ToolCalls.Count);
+                activity.SetTag("docsearch.agent.limit_hit", result.Trace.LimitHit);
+                activity.SetTag("gen_ai.usage.input_tokens", result.Answer.InputTokens);
+                activity.SetTag("gen_ai.usage.output_tokens", result.Answer.OutputTokens);
+                activity.SetTag("docsearch.answer.answerable", result.Answer.Answer.Answerable);
+                activity.SetTag("docsearch.answer.failed", result.Answer.Failed);
+            }
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            PipelineTelemetry.Fail(activity, ex);
+            throw;
+        }
+    }
+
+    private async Task<AgentResult> RunAsync(SearchQuery query, AgentRunOptions runOptions, CancellationToken cancellationToken)
+    {
         var observer = runOptions.Observer;
         var context = new AgentContext(_editions, O200kTokenCounter.Instance);
         List<ChatMessage> messages = [new(ChatRole.System, _system), new(ChatRole.User, $"Question: {query.Text}")];
@@ -161,6 +199,8 @@ public sealed class AgentAnswerer
             }
 
             step++;
+            using var round = PipelineTelemetry.Source.StartActivity("agent.round");
+            round?.SetTag("docsearch.agent.round", step);
             var started = _timeProvider.GetTimestamp();
             var response = await _client.GetResponseAsync(messages, new ChatOptions { Tools = Tools, ToolMode = ChatToolMode.Auto }, cancellationToken).ConfigureAwait(false);
             var elapsed = _timeProvider.GetElapsedTime(started);
@@ -169,6 +209,7 @@ public sealed class AgentAnswerer
             output += response.Usage?.OutputTokenCount ?? 0;
             cached += response.Usage?.CachedInputTokenCount ?? 0;
             var calls = response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToList();
+            round?.SetTag("docsearch.agent.tool_calls", calls.Count);
             var text = response.Text.Trim();
             var modelCall = new AgentModelCall(
                 step, "tools", response.Usage?.InputTokenCount ?? 0, response.Usage?.OutputTokenCount ?? 0, response.Usage?.CachedInputTokenCount ?? 0,
@@ -200,7 +241,8 @@ public sealed class AgentAnswerer
 
             messages.Add(new ChatMessage(ChatRole.Assistant, [.. response.Messages.SelectMany(m => m.Contents).Where(c => c is TextContent or FunctionCallContent)]));
             var toolsStarted = _timeProvider.GetTimestamp();
-            var results = await RunToolsAsync(query, step, calls, context, toolCalls, problems, observer, cancellationToken).ConfigureAwait(false);
+            var results = await RunToolsAsync(query, step, calls, context, toolCalls, problems, observer, runOptions.CaptureContent, cancellationToken)
+                .ConfigureAwait(false);
             toolTime += _timeProvider.GetElapsedTime(toolsStarted);
             messages.Add(new ChatMessage(ChatRole.Tool, [.. results]));
         }
@@ -254,10 +296,10 @@ public sealed class AgentAnswerer
     /// </summary>
     private async Task<IReadOnlyList<AIContent>> RunToolsAsync(
         SearchQuery question, int step, IReadOnlyList<FunctionCallContent> calls, AgentContext context, List<AgentToolCall> trace, List<string> problems,
-        IAgentObserver? observer, CancellationToken cancellationToken)
+        IAgentObserver? observer, bool captureContent, CancellationToken cancellationToken)
     {
         var accepted = calls.Take(MaxCallsPerStep).ToList();
-        var searches = await Task.WhenAll(accepted.Select((c, i) => SearchAsync(question, step, i, c, cancellationToken))).ConfigureAwait(false);
+        var searches = await Task.WhenAll(accepted.Select((c, i) => SearchAsync(question, step, i, c, captureContent, cancellationToken))).ConfigureAwait(false);
         var results = new List<AIContent>();
         for (var i = 0; i < accepted.Count; i++)
         {
@@ -281,12 +323,16 @@ public sealed class AgentAnswerer
             }
             else if (call.Name == AgentTools.Read)
             {
+                using var span = ToolSpan(call, step, arguments, captureContent);
                 var id = Text(call.Arguments, "id");
                 outcome = string.IsNullOrWhiteSpace(id)
                     ? Error("read needs \"id\": a paragraph id that a passage showed, e.g. oz/en/c04/p015.")
                     : Integer(call.Arguments, "n", 3) is { } n
                         ? context.AddRead(id, n)
                         : Error("\"n\" must be a whole number of paragraphs (negative: before the id).");
+                span?.SetTag("docsearch.tool.passages", outcome.Passages.Count);
+                span?.SetTag("docsearch.tool.tokens", outcome.Tokens);
+                span?.SetTag("docsearch.tool.error", outcome.Error is not null);
             }
             else
             {
@@ -318,13 +364,29 @@ public sealed class AgentAnswerer
     }
 
     private async Task<(IReadOnlyList<Core.Chunking.Chunk>? Ranked, string? Error, TimeSpan Elapsed, string? Problem)> SearchAsync(
-        SearchQuery question, int step, int index, FunctionCallContent call, CancellationToken cancellationToken)
+        SearchQuery question, int step, int index, FunctionCallContent call, bool captureContent, CancellationToken cancellationToken)
     {
         if (call.Name != AgentTools.Search || call.Exception is not null)
         {
             return (null, null, TimeSpan.Zero, null);
         }
 
+        // The searches of a round run at the same time: each span is a child of the round, around its own retrieval.
+        using var span = ToolSpan(call, step, captureContent ? JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, object?>(), ArgumentJson) : null, captureContent);
+        var found = await SearchCoreAsync(question, step, index, call, cancellationToken).ConfigureAwait(false);
+        span?.SetTag("docsearch.tool.passages", found.Ranked?.Count ?? 0);
+        span?.SetTag("docsearch.tool.error", found.Error is not null);
+        if (found.Problem is not null)
+        {
+            span?.SetTag("docsearch.tool.problem", true);
+        }
+
+        return found;
+    }
+
+    private async Task<(IReadOnlyList<Core.Chunking.Chunk>? Ranked, string? Error, TimeSpan Elapsed, string? Problem)> SearchCoreAsync(
+        SearchQuery question, int step, int index, FunctionCallContent call, CancellationToken cancellationToken)
+    {
         var text = Text(call.Arguments, "query")?.Trim();
         if (string.IsNullOrEmpty(text))
         {
@@ -371,6 +433,26 @@ public sealed class AgentAnswerer
         var open = text.IndexOf('{', StringComparison.Ordinal);
         var close = text.LastIndexOf('}');
         return open > 0 && close > open ? text[open..(close + 1)] : text;
+    }
+
+    /// <summary>An <c>execute_tool</c> span of a tool call (GenAI semantic conventions); the arguments only with content capture.</summary>
+    private static Activity? ToolSpan(FunctionCallContent call, int step, string? arguments, bool captureContent)
+    {
+        var span = PipelineTelemetry.Source.StartActivity($"execute_tool {call.Name}");
+        if (span is not null)
+        {
+            span.SetTag("gen_ai.operation.name", "execute_tool");
+            span.SetTag("gen_ai.tool.name", call.Name);
+            span.SetTag("gen_ai.tool.type", "function");
+            span.SetTag("gen_ai.tool.call.id", call.CallId);
+            span.SetTag("docsearch.agent.round", step);
+            if (captureContent && arguments is not null)
+            {
+                span.SetTag("gen_ai.tool.call.arguments", arguments);
+            }
+        }
+
+        return span;
     }
 
     private static AgentToolResult Error(string message) => new($"Error: {message}", [], 0, message);

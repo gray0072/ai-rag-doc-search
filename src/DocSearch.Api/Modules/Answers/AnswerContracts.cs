@@ -51,6 +51,14 @@ public sealed record AskStep(int Step, string Tool, string Arguments, IReadOnlyL
 /// </summary>
 public sealed record AskUsage(int ModelCalls, long InputTokens, long OutputTokens, long CachedInputTokens, decimal? CostUsd);
 
+/// <summary>
+/// What the request paid to the providers (I19, spec 13 §4): every AI call of the request that was not a cache hit (the
+/// rewrite, the query embeddings, the rerank calls inside the searches, the answer model), priced with
+/// <c>AI:Pricing</c>; <c>providerCalls</c> such calls, <c>cacheHits</c> chat responses and embeddings read from the AI
+/// cache. A fully cached answer pays 0. The daily budgets count this.
+/// </summary>
+public sealed record AskPaid(decimal Usd, int ProviderCalls, int CacheHits);
+
 /// <summary>Time of a stage: <c>retrieve</c>, <c>answer</c> (RAG); <c>model</c>, <c>tools</c> (agent); in milliseconds.</summary>
 public sealed record AskTiming(string Stage, double Ms);
 
@@ -62,7 +70,8 @@ public sealed record AskTiming(string Stage, double Ms);
 /// paragraphs (English questions). <c>passages</c> are what the model read; <c>steps</c> the agent's tool calls (RAG: one
 /// <c>search</c>); <c>usage</c> the answer-model calls and the rewrite; <c>totalMs</c> the whole request in the API;
 /// <c>problems</c> failures the answer survived (<c>rerank: unavailable (...)</c>, <c>agent: token budget reached</c>,
-/// <c>rewrite: …</c>), null: none.
+/// <c>rewrite: …</c>), null: none. I19: <c>paid</c> what the request paid to the providers; <c>traceId</c> the W3C
+/// trace id of the request (the trace in the Aspire dashboard; stored with the turn), null without tracing.
 /// </summary>
 public sealed record AskResponse(
     string Question,
@@ -82,12 +91,17 @@ public sealed record AskResponse(
     AskUsage Usage,
     IReadOnlyList<AskTiming> Timings,
     double TotalMs,
-    IReadOnlyList<string>? Problems);
+    IReadOnlyList<string>? Problems,
+    AskPaid? Paid = null,
+    string? TraceId = null);
 
 // Event data of the stream (Accept: text/event-stream), in the order they come.
 
-/// <summary><c>started</c>: first, after validation. <c>conversationId</c> and <c>turnId</c> are those the turn is stored under when its answer is complete.</summary>
-public sealed record AskStartedEvent(string Question, string Language, string Method, string ConversationId, string TurnId);
+/// <summary>
+/// <c>started</c>: first, after validation. <c>conversationId</c> and <c>turnId</c> are those the turn is stored under when
+/// its answer is complete; <c>traceId</c> the trace of the request (I19), so a failed stream can be found too.
+/// </summary>
+public sealed record AskStartedEvent(string Question, string Language, string Method, string ConversationId, string TurnId, string? TraceId = null);
 
 /// <summary>
 /// <c>rewrite</c>: a follow-up only, after its rewrite: the standalone question that is answered, null when the
@@ -116,10 +130,10 @@ public sealed record AskReadEvent(int Step, string? Id, int? N, IReadOnlyList<st
 /// <summary><c>citations</c>: after <c>answer</c>; the same objects as in the JSON response.</summary>
 public sealed record AskCitationsEvent(IReadOnlyList<AskCitation> Citations, IReadOnlyList<string> InvalidCitations, bool Uncited, IReadOnlyList<string> Misquotes);
 
-/// <summary><c>usage</c>: after <c>citations</c>.</summary>
+/// <summary><c>usage</c>: after <c>citations</c>; <c>paid</c> as in the JSON response (I19).</summary>
 public sealed record AskUsageEvent(
     int ModelCalls, long InputTokens, long OutputTokens, long CachedInputTokens, decimal? CostUsd, IReadOnlyList<AskTiming> Timings, double TotalMs,
-    IReadOnlyList<string>? Problems);
+    IReadOnlyList<string>? Problems, AskPaid? Paid = null);
 
 /// <summary>
 /// <c>error</c>: instead of the rest when something fails after the stream started; the stream then ends. <c>code</c> is

@@ -3,6 +3,7 @@ using DocSearch.Core.Corpus;
 using DocSearch.Core.Retrieval;
 using DocSearch.Infrastructure.Ingestion;
 using DocSearch.Infrastructure.Persistence;
+using DocSearch.Pipeline;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -21,6 +22,10 @@ public sealed class EmbeddingUnavailableException(string message, Exception? inn
 /// the cosine similarity <c>1 − distance</c>, as in memory, and ties are broken the same way. The chunks are rebuilt
 /// from their rows (text, offsets, tokens, paragraph ids): what the reranker and the answer model read. A singleton: each
 /// search takes a database context from its own scope.
+/// <para>
+/// The two stages are the spans <c>search.embed_query</c> (the embedder's cache span inside, and its GenAI span when the
+/// query was not cached) and <c>search.vector</c> (the Npgsql span of the SQL inside) (I19, spec 13).
+/// </para>
 /// </summary>
 public sealed class PgVectorRetriever(
     string name,
@@ -38,25 +43,42 @@ public sealed class PgVectorRetriever(
     {
         ArgumentNullException.ThrowIfNull(query);
         var started = timeProvider.GetTimestamp();
-        ReadOnlyMemory<float> vector;
-        try
-        {
-            vector = await encoder.EncodeQueryAsync(query.Text, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            throw new EmbeddingUnavailableException($"The question could not be embedded with '{identity.EmbeddingProfile}': {ex.Message}", ex);
-        }
+        var vector = await EmbedAsync(query.Text, cancellationToken).ConfigureAwait(false);
 
         var embedded = timeProvider.GetTimestamp();
         var filter = new VectorFilter(identity.Chunking, identity.Model, identity.Dimensions, editions, query.Books, query.Editions);
-        var rows = await SearchAsync(vector, filter, depth, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<VectorRow> rows;
+        using (var activity = PipelineTelemetry.Source.StartActivity("search.vector"))
+        {
+            activity?.SetTag("docsearch.vector.index", options.VectorIndex.ToString());
+            activity?.SetTag("docsearch.vector.chunking", identity.Chunking);
+            activity?.SetTag("docsearch.vector.dimensions", identity.Dimensions);
+            activity?.SetTag("docsearch.search.depth", depth);
+            rows = await SearchAsync(vector, filter, depth, cancellationToken).ConfigureAwait(false);
+            activity?.SetTag("docsearch.vector.rows", rows.Count);
+        }
+
         IReadOnlyList<SearchHit> hits = [.. rows.Select(r => new SearchHit(ToChunk(r), 1 - r.Distance))];
         return new RetrievalResult(hits,
         [
             new StageTiming("embed", timeProvider.GetElapsedTime(started, embedded)),
             new StageTiming("search", timeProvider.GetElapsedTime(embedded)),
         ]);
+    }
+
+    private async Task<ReadOnlyMemory<float>> EmbedAsync(string text, CancellationToken cancellationToken)
+    {
+        using var activity = PipelineTelemetry.Source.StartActivity("search.embed_query");
+        activity?.SetTag("docsearch.ai.profile", identity.EmbeddingProfile);
+        try
+        {
+            return await encoder.EncodeQueryAsync(text, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            PipelineTelemetry.Fail(activity, ex);
+            throw new EmbeddingUnavailableException($"The question could not be embedded with '{identity.EmbeddingProfile}': {ex.Message}", ex);
+        }
     }
 
     private async Task<IReadOnlyList<VectorRow>> SearchAsync(ReadOnlyMemory<float> vector, VectorFilter filter, int depth, CancellationToken cancellationToken)

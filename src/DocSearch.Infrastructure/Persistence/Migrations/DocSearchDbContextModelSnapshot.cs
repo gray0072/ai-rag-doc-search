@@ -351,6 +351,55 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                     b.ToTable("editions", "docs");
                 });
 
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.FeedbackRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Rating")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("rating");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TurnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("turn_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_feedback");
+
+                    b.HasIndex("TurnId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_feedback_turn_id");
+
+                    b.HasIndex("UpdatedAt")
+                        .HasDatabaseName("ix_feedback_updated_at");
+
+                    b.ToTable("feedback", "docs");
+                });
+
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.JobRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -521,10 +570,22 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("answerable");
 
+                    b.Property<int>("CacheHits")
+                        .HasColumnType("integer")
+                        .HasColumnName("cache_hits");
+
                     b.PrimitiveCollection<List<string>>("Citations")
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("citations");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasDefaultValue("anonymous")
+                        .HasColumnName("client_id");
 
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid")
@@ -559,6 +620,15 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("output_tokens");
 
+                    b.Property<decimal>("PaidUsd")
+                        .HasPrecision(14, 8)
+                        .HasColumnType("numeric(14,8)")
+                        .HasColumnName("paid_usd");
+
+                    b.Property<int>("ProviderCalls")
+                        .HasColumnType("integer")
+                        .HasColumnName("provider_calls");
+
                     b.Property<string>("Question")
                         .IsRequired()
                         .HasColumnType("text")
@@ -572,8 +642,22 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("standalone_question");
 
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trace_id");
+
                     b.HasKey("Id")
                         .HasName("pk_turns");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_turns_created_at");
+
+                    b.HasIndex("TraceId")
+                        .HasDatabaseName("ix_turns_trace_id");
+
+                    b.HasIndex("ClientId", "CreatedAt")
+                        .HasDatabaseName("ix_turns_client_id_created_at");
 
                     b.HasIndex("ConversationId", "Seq")
                         .IsUnique()
@@ -630,6 +714,16 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ServedDocumentId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_editions_documents_served_document_id");
+                });
+
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.FeedbackRecord", b =>
+                {
+                    b.HasOne("DocSearch.Infrastructure.Persistence.TurnRecord", null)
+                        .WithMany()
+                        .HasForeignKey("TurnId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_feedback_turns_turn_id");
                 });
 
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ParagraphRecord", b =>

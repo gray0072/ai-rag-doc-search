@@ -120,7 +120,8 @@ public sealed class SearchService(
                 var embedder = IndexEmbedder.Create(config, ai);
                 var candidates = new PgVectorRetriever(
                     $"{config.Retrieval.Mode} pgvector {identity.Chunking} {embedder.Label}", scopes, identity, set.EditionIds, embedder, options.Value, timeProvider);
-                retriever = PipelineFactory.WrapCandidates(config, candidates, editions, evidence: null, ai, timeProvider, rerankFallback: true);
+                // The span "search" around every run (I19): the API's search, the agent's search tool and the RAG retrieval.
+                retriever = new TracedRetriever(PipelineFactory.WrapCandidates(config, candidates, editions, evidence: null, ai, timeProvider, rerankFallback: true));
             }
             catch (InvalidOperationException ex)
             {

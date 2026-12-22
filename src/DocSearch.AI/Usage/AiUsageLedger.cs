@@ -47,13 +47,21 @@ public sealed record AiUsageTotal(
 /// <summary>
 /// Cost accounting of a run (research rule "report cost next to quality"): tokens as the provider reports them, cost
 /// from <c>AI:Pricing</c>, time spent waiting for the provider, cache hits. Thread-safe; one ledger per lab command or
-/// evaluation run.
+/// evaluation run. Every entry also goes to the current <see cref="AiUsageScope"/> (the cost of one answer of the
+/// service) and to <paramref name="onRecord"/> (the service's metrics, I19).
 /// </summary>
-public sealed class AiUsageLedger
+/// <param name="onRecord">Called with every entry; null: nothing.</param>
+public sealed class AiUsageLedger(Action<AiUsageEntry>? onRecord = null)
 {
     private readonly ConcurrentQueue<AiUsageEntry> _entries = new();
 
-    public void Record(AiUsageEntry entry) => _entries.Enqueue(entry);
+    public void Record(AiUsageEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _entries.Enqueue(entry);
+        AiUsageScope.Current?.Record(entry);
+        onRecord?.Invoke(entry);
+    }
 
     public IReadOnlyList<AiUsageEntry> Entries => [.. _entries];
 

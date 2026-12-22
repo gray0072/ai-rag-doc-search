@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.Globalization;
+using DocSearch.AI.Usage;
+using DocSearch.Api.Hosting;
 using DocSearch.Api.Modules.Search;
 using DocSearch.Core.Text;
 using DocSearch.Infrastructure.Answers;
@@ -5,8 +9,12 @@ using DocSearch.Infrastructure.Conversations;
 using DocSearch.Infrastructure.Ingestion;
 using DocSearch.Infrastructure.Persistence;
 using DocSearch.Infrastructure.Search;
+using DocSearch.Infrastructure.Telemetry;
+using DocSearch.Infrastructure.Usage;
+using DocSearch.Pipeline;
 using DocSearch.Pipeline.Answering;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
@@ -22,6 +30,12 @@ namespace DocSearch.Api.Modules.Answers;
 /// <c>conversationId</c> starts one; a follow-up is first rewritten into a standalone question
 /// (<see cref="AnswerService.RewriteAsync"/>), which is what the agent or RAG answers. The turn is stored when the answer
 /// is complete, before the answer is sent: a request that fails or is cancelled before that stores nothing.
+/// <para>
+/// I19 (spec 13): the client of the request (<see cref="IClientIdResolver"/>, the <c>X-Client-Id</c> header until I18) and
+/// the daily budgets are checked before any model call (429 <c>budgetExceeded</c>); the answer is a span
+/// <c>ask {method}</c> with everything it calls inside, its AI usage is counted in an <see cref="AiUsageScope"/>, and the
+/// turn stores what the request paid, its trace id and the client. Metrics: <see cref="ServiceMetrics"/>.
+/// </para>
 /// </summary>
 public static partial class AnswersModule
 {
@@ -35,6 +49,8 @@ public static partial class AnswersModule
         public const string UnknownLanguage = "unknownLanguage";
         public const string ConversationNotFound = "conversationNotFound";
         public const string TooManyRequests = "tooManyRequests";
+        public const string InvalidClientId = "invalidClientId";
+        public const string BudgetExceeded = "budgetExceeded";
         public const string IndexNotReady = SearchModule.Codes.IndexNotReady;
         public const string EmbeddingUnavailable = SearchModule.Codes.EmbeddingUnavailable;
         public const string AnswerModelUnavailable = "answerModelUnavailable";
@@ -51,7 +67,8 @@ public static partial class AnswersModule
     public static IServiceCollection AddAnswersModule(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return services.AddAnswers(configuration).AddConversations();
+        services.TryAddSingleton<IClientIdResolver, HeaderClientIdResolver>();
+        return services.AddAnswers(configuration).AddConversations().AddUsage(configuration);
     }
 
     public static IEndpointRouteBuilder MapAnswersEndpoints(this IEndpointRouteBuilder app)
@@ -68,8 +85,10 @@ public static partial class AnswersModule
                 + "response is a stream of events: started, rewrite (follow-ups), model / search / read while the agent works, "
                 + "answer, citations, usage and done; a failure after the start is an error event (timeout, answerFailed, "
                 + "embeddingUnavailable, internal). Without conversationId the answer starts a new conversation; with it the "
-                + "question is a follow-up, rewritten into a standalone question with the last turns first. 400: invalid request (code questionRequired, questionTooLong, unknownMethod, unknownBook, "
-                + "unknownLanguage); 404: conversationNotFound; 429: tooManyRequests; 503: indexNotReady, "
+                + "question is a follow-up, rewritten into a standalone question with the last turns first. The optional X-Client-Id "
+                + "header names the client the daily budgets count (default anonymous). 400: invalid request (code questionRequired, "
+                + "questionTooLong, unknownMethod, unknownBook, unknownLanguage, invalidClientId); 404: conversationNotFound; 429: "
+                + "budgetExceeded (a daily budget is spent; Retry-After), tooManyRequests; 503: indexNotReady, "
                 + "embeddingUnavailable, answerModelUnavailable; 504: answerTimeout.")
             .Accepts<AskRequest>("application/json")
             .Produces<AskResponse>(StatusCodes.Status200OK, "application/json", AskEventStream.ContentType)
@@ -105,11 +124,16 @@ public static partial class AnswersModule
         IOptions<AnswersOptions> options,
         IOptions<JsonOptions> json,
         TimeProvider timeProvider,
-        ILoggerFactory loggers)
+        ILoggerFactory loggers,
+        IClientIdResolver clientIds,
+        UsageStore usage,
+        ServiceMetrics metrics,
+        IOptions<TelemetryOptions> telemetry)
     {
         var started = timeProvider.GetTimestamp();
         var aborted = http.RequestAborted;
-        if (Validate(request, answers, out var input) is { } invalid)
+        var client = clientIds.Resolve(http);
+        if (Validate(request, answers, client, out var input) is { } invalid)
         {
             return invalid;
         }
@@ -136,6 +160,13 @@ public static partial class AnswersModule
 
         var turn = new AskTurn(conversationId, conversations.NewId(), history);
 
+        // I19: the daily budgets, before any model call (spec 13 §4).
+        if (await usage.CheckAsync(client.ClientId!, aborted) is { } refusal)
+        {
+            metrics.BudgetRefused(refusal.Scope);
+            return BudgetExceeded(http, refusal, timeProvider);
+        }
+
         using var slot = answers.TryStart();
         if (slot is null)
         {
@@ -159,10 +190,43 @@ public static partial class AnswersModule
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(aborted, timeout.Token);
         var logger = loggers.CreateLogger(typeof(AnswersModule).FullName!);
         var serializer = json.Value.SerializerOptions;
-        var run = new AskRun(input, turn, answers, conversations, started, timeProvider);
+        var run = new AskRun(input, turn, answers, conversations, started, timeProvider)
+        {
+            ClientId = client.ClientId!,
+            TraceId = Activity.Current is { } current && current.TraceId != default ? current.TraceId.ToHexString() : null,
+            Metrics = metrics,
+            Timeout = timeout,
+            Aborted = aborted,
+            CaptureContent = telemetry.Value.CaptureContent,
+        };
         return AskEventStream.IsRequested(http.Request)
             ? await StreamAsync(http, run, serializer, timeout, logger, linked.Token)
             : await JsonAsync(run, timeout, linked.Token, aborted);
+    }
+
+    /// <summary>
+    /// The 429 of a spent daily budget (spec 13 §4): which budget (<c>service</c> or <c>client</c>), its limit, today's
+    /// spend and when the next UTC day starts; <c>Retry-After</c> in seconds until then.
+    /// </summary>
+    internal static Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult BudgetExceeded(HttpContext http, BudgetRefusal refusal, TimeProvider timeProvider)
+    {
+        var wait = Math.Max(1, (int)Math.Ceiling((refusal.ResetsAt - timeProvider.GetUtcNow()).TotalSeconds));
+        http.Response.Headers.RetryAfter = wait.ToString(CultureInfo.InvariantCulture);
+        var what = refusal.Scope == "service" ? "The service's" : "This client's";
+        return TypedResults.Problem(
+            statusCode: StatusCodes.Status429TooManyRequests,
+            title: "The daily budget is spent.",
+            detail: string.Create(
+                CultureInfo.InvariantCulture,
+                $"{what} daily budget of {refusal.LimitUsd} USD is spent ({refusal.SpentUsd} USD today); questions are answered again from {refusal.ResetsAt:yyyy-MM-dd HH:mm} UTC."),
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = Codes.BudgetExceeded,
+                ["scope"] = refusal.Scope,
+                ["limitUsd"] = refusal.LimitUsd,
+                ["spentUsd"] = refusal.SpentUsd,
+                ["resetsAt"] = refusal.ResetsAt,
+            });
     }
 
     /// <summary>The 404 of a <c>conversationId</c> that is not a stored conversation (also one that is not a Guid).</summary>
@@ -205,7 +269,7 @@ public static partial class AnswersModule
             var input = run.Input;
             await stream.WriteAsync(
                 "started",
-                new AskStartedEvent(input.Question, input.Language, input.Method, run.Turn.ConversationId.ToString(), run.Turn.TurnId.ToString()),
+                new AskStartedEvent(input.Question, input.Language, input.Method, run.Turn.ConversationId.ToString(), run.Turn.TurnId.ToString(), run.TraceId),
                 cancellationToken);
             var response = await run.AnswerAsync(stream, cancellationToken);
 
@@ -217,7 +281,7 @@ public static partial class AnswersModule
                 "usage",
                 new AskUsageEvent(
                     usage.ModelCalls, usage.InputTokens, usage.OutputTokens, usage.CachedInputTokens, usage.CostUsd, response.Timings,
-                    Math.Round(run.TimeProvider.GetElapsedTime(run.Started).TotalMilliseconds, 1), response.Problems),
+                    Math.Round(run.TimeProvider.GetElapsedTime(run.Started).TotalMilliseconds, 1), response.Problems, response.Paid),
                 aborted);
             await stream.WriteAsync("done", new AskDoneEvent(), aborted);
         }
@@ -260,7 +324,7 @@ public static partial class AnswersModule
     }
 
     /// <summary>The request rules of spec 09 §4; the <c>code</c> is that of the first broken rule.</summary>
-    private static Microsoft.AspNetCore.Http.HttpResults.ValidationProblem? Validate(AskRequest request, AnswerService answers, out AskInput input)
+    private static Microsoft.AspNetCore.Http.HttpResults.ValidationProblem? Validate(AskRequest request, AnswerService answers, ClientIdentity client, out AskInput input)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         string? code = null;
@@ -309,6 +373,11 @@ public static partial class AnswersModule
             Fail("language", $"Unknown language '{language}'. Languages: {string.Join(", ", Languages)}.", Codes.UnknownLanguage);
         }
 
+        if (client.Error is { } clientError)
+        {
+            Fail(HeaderClientIdResolver.HeaderName, clientError, Codes.InvalidClientId);
+        }
+
         input = new AskInput(question, language ?? (question.Length > 0 ? LanguageDetector.Detect(question) : "en"), method, books);
         return code is null
             ? null
@@ -325,7 +394,9 @@ public static partial class AnswersModule
     /// The response of an answered turn: <paramref name="input"/> is the question as asked, <paramref name="rewrite"/>
     /// the rewrite of a follow-up (its call is added to the usage, its time to the timings, its problem to the problems).
     /// </summary>
-    internal static AskResponse ToResponse(AskInput input, ServiceRewrite? rewrite, AskTurn turn, ServiceAnswer answer, AnswerService answers, TimeSpan elapsed)
+    internal static AskResponse ToResponse(
+        AskInput input, ServiceRewrite? rewrite, AskTurn turn, ServiceAnswer answer, AnswerService answers, TimeSpan elapsed, AiUsageSummary? paid = null,
+        string? traceId = null)
     {
         var config = answer.Config;
         var grounded = answer.Answer.Answer;
@@ -358,7 +429,9 @@ public static partial class AnswersModule
                 cost),
             [.. timings.Select(t => new AskTiming(t.Stage, Math.Round(t.Elapsed.TotalMilliseconds, 1)))],
             Math.Round(elapsed.TotalMilliseconds, 1),
-            problems.Count > 0 ? problems : null);
+            problems.Count > 0 ? problems : null,
+            paid is null ? null : new AskPaid(Math.Round(paid.PaidUsd, 8), paid.ProviderCalls, paid.CacheHits),
+            traceId);
     }
 
     /// <summary>
@@ -372,10 +445,99 @@ public static partial class AnswersModule
     /// the answer of the standalone question, then the turn stored. The turn is stored with no cancellation once the
     /// answer is ready, before anything is sent, so an answer that was paid for is kept even if the client went away
     /// while it was sent; a request that fails or is cancelled before stores nothing.
+    /// <para>
+    /// I19: the run is the span <c>ask {method}</c> (the rewrite, the searches, the model calls and the SQL of the save
+    /// inside), its AI calls are counted in an <see cref="AiUsageScope"/>, and the outcome goes to the metrics.
+    /// </para>
     /// </summary>
     private sealed record AskRun(AskInput Input, AskTurn Turn, AnswerService Answers, ConversationStore Conversations, long Started, TimeProvider TimeProvider)
     {
+        /// <summary>Who asked (the budgets and the stored turn).</summary>
+        public required string ClientId { get; init; }
+
+        /// <summary>The trace of the request; null without tracing.</summary>
+        public required string? TraceId { get; init; }
+
+        public required ServiceMetrics Metrics { get; init; }
+
+        /// <summary>The time limit of the request: a cancellation it caused is the outcome <c>timeout</c>.</summary>
+        public required CancellationTokenSource Timeout { get; init; }
+
+        /// <summary>The client's token: a cancellation it caused is the outcome <c>cancelled</c>.</summary>
+        public required CancellationToken Aborted { get; init; }
+
+        /// <summary>The span carries the question and the answer (Development only, <c>Telemetry:CaptureContent</c>).</summary>
+        public required bool CaptureContent { get; init; }
+
         public async Task<AskResponse> AnswerAsync(AskEventStream? stream, CancellationToken cancellationToken)
+        {
+            using var usage = AiUsageScope.Begin();
+            using var activity = PipelineTelemetry.Source.StartActivity($"ask {Input.Method}");
+            if (activity is not null)
+            {
+                activity.SetTag("docsearch.ask.method", Input.Method);
+                activity.SetTag("docsearch.ask.language", Input.Language);
+                activity.SetTag("docsearch.ask.follow_up", Turn.History is not null);
+                activity.SetTag("docsearch.conversation.id", Turn.ConversationId.ToString());
+                activity.SetTag("docsearch.turn.id", Turn.TurnId.ToString());
+                activity.SetTag("docsearch.client.id", ClientId);
+                if (Input.Books is { Count: > 0 } books)
+                {
+                    activity.SetTag("docsearch.ask.books", string.Join(',', books.Order(StringComparer.Ordinal)));
+                }
+
+                if (CaptureContent)
+                {
+                    activity.SetTag("docsearch.ask.question", Input.Question);
+                }
+            }
+
+            try
+            {
+                var (response, answer) = await AnswerCoreAsync(stream, usage, cancellationToken);
+                var outcome = answer.Answer.Failed
+                    ? ServiceMetrics.Outcomes.Failed
+                    : answer.Answer.Answer.Answerable ? ServiceMetrics.Outcomes.Answered : ServiceMetrics.Outcomes.Refused;
+                var paid = response.Paid!;
+                Metrics.AnswerCompleted(Input.Method, outcome, TimeProvider.GetElapsedTime(Started), answer.ModelCalls, paid.Usd, answer.Steps);
+                if (activity is not null)
+                {
+                    activity.SetTag("docsearch.answer.outcome", outcome);
+                    activity.SetTag("docsearch.answer.answerable", response.Answer.Answerable);
+                    activity.SetTag("docsearch.answer.citations", response.Citations.Count);
+                    activity.SetTag("docsearch.answer.invalid_citations", response.InvalidCitations.Count);
+                    activity.SetTag("docsearch.answer.model_calls", response.Usage.ModelCalls);
+                    activity.SetTag("gen_ai.usage.input_tokens", response.Usage.InputTokens);
+                    activity.SetTag("gen_ai.usage.output_tokens", response.Usage.OutputTokens);
+                    activity.SetTag("docsearch.answer.cost_usd", (double)(response.Usage.CostUsd ?? 0));
+                    activity.SetTag("docsearch.paid.usd", (double)paid.Usd);
+                    activity.SetTag("docsearch.paid.provider_calls", paid.ProviderCalls);
+                    activity.SetTag("docsearch.paid.cache_hits", paid.CacheHits);
+                    if (response.Problems is { Count: > 0 } problems)
+                    {
+                        activity.SetTag("docsearch.answer.problems", problems.Count);
+                    }
+
+                    if (CaptureContent)
+                    {
+                        activity.SetTag("docsearch.answer.text", response.Answer.Text);
+                        activity.SetTag("docsearch.ask.standalone_question", response.StandaloneQuestion);
+                    }
+                }
+
+                return response;
+            }
+            catch (Exception ex)
+            {
+                var outcome = Outcome(ex);
+                activity?.SetTag("docsearch.answer.outcome", outcome);
+                PipelineTelemetry.Fail(activity, ex);
+                Metrics.AnswerFailed(Input.Method, outcome, TimeProvider.GetElapsedTime(Started));
+                throw;
+            }
+        }
+
+        private async Task<(AskResponse Response, ServiceAnswer Answer)> AnswerCoreAsync(AskEventStream? stream, AiUsageScope usage, CancellationToken cancellationToken)
         {
             ServiceRewrite? rewrite = null;
             var answered = Input;
@@ -394,8 +556,9 @@ public static partial class AnswersModule
             }
 
             var answer = await Answers.AskAsync(answered, stream, cancellationToken);
-            var response = ToResponse(Input, rewrite, Turn, answer, Answers, TimeProvider.GetElapsedTime(Started));
-            var usage = response.Usage;
+            var paid = usage.Summary();
+            var response = ToResponse(Input, rewrite, Turn, answer, Answers, TimeProvider.GetElapsedTime(Started), paid, TraceId);
+            var tokens = response.Usage;
             await Conversations.SaveTurnAsync(
                 new NewTurn(
                     Turn.ConversationId,
@@ -408,12 +571,27 @@ public static partial class AnswersModule
                     response.Answer.Text,
                     response.Answer.Answerable,
                     [.. response.Citations.Select(c => c.Id)],
-                    usage.InputTokens,
-                    usage.OutputTokens,
-                    usage.CostUsd),
+                    tokens.InputTokens,
+                    tokens.OutputTokens,
+                    tokens.CostUsd,
+                    response.Paid!.Usd,
+                    paid.ProviderCalls,
+                    paid.CacheHits,
+                    TraceId,
+                    ClientId),
                 CancellationToken.None);
-            return response;
+            return (response, answer);
         }
+
+        /// <summary>The <c>outcome</c> of a failed answer: the error code the client gets, or <c>cancelled</c>.</summary>
+        private string Outcome(Exception ex) => ex switch
+        {
+            EmbeddingUnavailableException => Codes.EmbeddingUnavailable,
+            AnswerModelUnavailableException => Codes.AnswerModelUnavailable,
+            OperationCanceledException when Timeout.IsCancellationRequested && !Aborted.IsCancellationRequested => Codes.Timeout,
+            OperationCanceledException => ServiceMetrics.Outcomes.Cancelled,
+            _ => Codes.Internal,
+        };
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "An answer stream failed after it started")]

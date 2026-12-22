@@ -92,9 +92,11 @@ document, incremental re-indexing, an API and UI, observability) are planned for
   library ([10 — Web app](10-web-app.md), [ADR-0011](../adr/0011-web-app-stack.md)).
 - I17 (done): documents with versions, upload of Markdown, incremental re-indexing by content hash and a job queue in
   PostgreSQL ([11 — Documents](11-documents.md), [ADR-0012](../adr/0012-documents-versions-job-queue.md)).
+- I19 (done): one trace per answer, cost per answer and per day, budgets and feedback
+  ([13 — Observability](13-observability.md), [ADR-0013](../adr/0013-observability-genai-traces.md)).
 - I20 (done): the golden set replayed offline in CI with gates by paired confidence intervals, and sampling of live
   answers ([14 — Evaluation in CI](14-evaluation-ci.md), [ADR-0014](../adr/0014-evaluation-in-ci-cache-replay.md)).
-- Next: access rights per document (I18), observability and cost tracking (I19), deployment (I21).
+- Next: access rights per document (I18), deployment (I21).
 
 ### Out of scope
 - Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a
@@ -145,6 +147,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 09 | [Service](09-service.md): data model, ingestion, search, answers and conversations API, configuration of the service (M5) |
 | 10 | [Web app](10-web-app.md): chat with streamed steps and numbered citations, reading pane, library (M5, I16) |
 | 11 | [Documents](11-documents.md): document versions, incremental re-indexing, the job queue, the admin API (I17) |
+| 13 | [Observability](13-observability.md): one trace per answer, metrics, cost per answer and per day, budgets, feedback (I19) |
 | 14 | [Evaluation in CI and on live answers](14-evaluation-ci.md): offline replay of the golden set from a CI cache, gates by paired confidence intervals, sampling of live answers (I20) |
 
 ---

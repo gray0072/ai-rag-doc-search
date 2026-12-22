@@ -9,6 +9,7 @@ using DocSearch.Core.Text;
 using DocSearch.Infrastructure.Hosting;
 using DocSearch.Infrastructure.Ingestion;
 using DocSearch.Infrastructure.Search;
+using DocSearch.Infrastructure.Telemetry;
 using DocSearch.Pipeline;
 using DocSearch.Pipeline.Answering;
 using Microsoft.Extensions.Configuration;
@@ -98,6 +99,7 @@ public sealed partial class AnswerService(
     SearchService search,
     IPipelineAi ai,
     IOptions<AnswersOptions> options,
+    IOptions<TelemetryOptions> telemetry,
     TimeProvider timeProvider,
     ILogger<AnswerService> logger) : IDisposable
 {
@@ -183,9 +185,20 @@ public sealed partial class AnswerService(
         ArgumentNullException.ThrowIfNull(history);
         var profile = pipeline.Config.Answer!.Profile;
         var started = timeProvider.GetTimestamp();
+
+        // The span of the rewrite (I19): its model call is a child; the follow-up and the rewrite only with content capture.
+        using var activity = PipelineTelemetry.Source.StartActivity("query.rewrite");
+        activity?.SetTag("docsearch.rewrite.history_turns", history.Count);
         try
         {
             var condensed = await Condenser().CondenseAsync(history, question, language, cancellationToken).ConfigureAwait(false);
+            activity?.SetTag("docsearch.rewrite.rewritten", condensed.Rewritten);
+            activity?.SetTag("docsearch.rewrite.failed", condensed.Problem is not null);
+            if (telemetry.Value.CaptureContent && condensed.Rewritten)
+            {
+                activity?.SetTag("docsearch.rewrite.question", condensed.Question);
+            }
+
             var rewrite = new ServiceRewrite(
                 condensed.Rewritten ? condensed.Question : null,
                 condensed.Problem is null ? null : $"rewrite: {condensed.Problem}; the follow-up is answered as asked",
@@ -207,6 +220,8 @@ public sealed partial class AnswerService(
             }
 
             var problem = $"rewrite: {FallbackReranker.Unavailable} ({ex.GetType().Name}: {message}); the follow-up is answered as asked";
+            PipelineTelemetry.Fail(activity, ex);
+            activity?.SetTag("docsearch.rewrite.failed", true);
             LogRewrite(logger, 0, false, problem);
             return new ServiceRewrite(null, problem, 0, 0, 0, 0, null, timeProvider.GetElapsedTime(started));
         }
@@ -270,7 +285,7 @@ public sealed partial class AnswerService(
         var config = pipeline.Config;
         var agent = Agent(built, input.Books);
         var query = new SearchQuery(QueryId, input.Question, input.Language);
-        var run = new AgentRunOptions { Observer = observer, MaxInputTokens = options.Value.MaxInputTokens };
+        var run = new AgentRunOptions { Observer = observer, MaxInputTokens = options.Value.MaxInputTokens, CaptureContent = telemetry.Value.CaptureContent };
         var result = await agent.AnswerAsync(query, run, cancellationToken).ConfigureAwait(false);
         var check = AnswerChecks.Check(result.Answer.Answer, result.Context, input.Language);
         return new ServiceAnswer(

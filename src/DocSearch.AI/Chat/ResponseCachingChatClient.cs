@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DocSearch.AI.Caching;
+using DocSearch.AI.Telemetry;
 using DocSearch.AI.Usage;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,10 @@ public static class ChatResponseCache
 /// (temperature, output limit, reasoning effort, response format, tools). It sits after the profile defaults, so it sees the
 /// options that are really sent. Without <c>readCache</c> the cache is only written: a cold run for timing.
 /// </para>
+/// <para>
+/// A cacheable call is a span <c>cache chat</c> (I19) with the tag <c>docsearch.ai.cache.hit</c>; on a miss the GenAI
+/// span of the provider call is its child, so a trace shows which calls were paid for.
+/// </para>
 /// </summary>
 internal sealed partial class ResponseCachingChatClient(
     IChatClient innerClient,
@@ -44,6 +49,10 @@ internal sealed partial class ResponseCachingChatClient(
             return await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
         }
 
+        using var activity = AiTelemetry.Source.StartActivity("cache chat");
+        activity?.SetTag(AiTelemetry.ProfileTag, profile);
+        activity?.SetTag("gen_ai.request.model", model);
+
         var list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
         var key = Key(endpoint, model, list, options);
 
@@ -51,12 +60,14 @@ internal sealed partial class ResponseCachingChatClient(
         if (found.TryGetValue(key, out var bytes)
             && JsonSerializer.Deserialize<ChatResponse>(bytes, AIJsonUtilities.DefaultOptions) is { } cached)
         {
+            activity?.SetTag(AiTelemetry.CacheHitTag, true);
             (cached.AdditionalProperties ??= [])[ChatResponseCache.CacheHitProperty] = true;
             ledger.Record(new AiUsageEntry(profile, model, AiOperation.Chat, 0, 1, 1, 0, 0, null, TimeSpan.Zero));
             LogHit(logger, profile);
             return cached;
         }
 
+        activity?.SetTag(AiTelemetry.CacheHitTag, false);
         var response = await base.GetResponseAsync(list, options, cancellationToken).ConfigureAwait(false);
         var json = JsonSerializer.SerializeToUtf8Bytes(response, AIJsonUtilities.DefaultOptions);
         await cache.SetManyAsync(AiCacheKinds.Chat, model, [new(key, json)], cancellationToken).ConfigureAwait(false);

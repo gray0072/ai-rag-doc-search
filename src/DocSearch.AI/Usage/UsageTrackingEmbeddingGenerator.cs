@@ -24,6 +24,7 @@ internal sealed partial class UsageTrackingEmbeddingGenerator(
         var input = embeddings.Usage?.InputTokenCount ?? 0;
         var cost = pricing?.Estimate(input, 0);
         ledger.Record(new AiUsageEntry(profile, model, AiOperation.Embedding, 1, embeddings.Count, 0, input, 0, cost, elapsed));
+        UsageTrackingChatClient.TagSpan(profile, cost);
         var costText = AiUsageLedger.FormatCost(cost);
         LogUsage(logger, profile, model, embeddings.Count, input, costText, elapsed.TotalMilliseconds);
 

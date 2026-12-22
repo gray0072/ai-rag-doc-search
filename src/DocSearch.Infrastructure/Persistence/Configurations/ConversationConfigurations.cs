@@ -35,5 +35,15 @@ internal sealed class TurnConfiguration : IEntityTypeConfiguration<TurnRecord>
         builder.Property(t => t.CostUsd).HasPrecision(12, 6);
 
         builder.HasIndex(t => new { t.ConversationId, t.Seq }).IsUnique();
+
+        // I19: the cost of the request (a cheap call costs less than a millionth of a dollar), its trace and who asked.
+        builder.Property(t => t.PaidUsd).HasPrecision(14, 8);
+        builder.Property(t => t.TraceId).HasMaxLength(32);
+        builder.Property(t => t.ClientId).HasMaxLength(128).HasDefaultValue("anonymous");
+
+        // The daily budgets and the usage report sum the turns of a day, of the service and of one client.
+        builder.HasIndex(t => t.CreatedAt);
+        builder.HasIndex(t => new { t.ClientId, t.CreatedAt });
+        builder.HasIndex(t => t.TraceId);
     }
 }
