@@ -90,9 +90,11 @@ document, incremental re-indexing, an API and UI, observability) are planned for
   [parity report](../../evals/reports/2026-12-22_EXP-M5_i15-parity.md)).
 - I16 (done): a web app (Vite + React) with the chat, streamed steps, numbered citations, a reading pane and a
   library ([10 — Web app](10-web-app.md), [ADR-0011](../adr/0011-web-app-stack.md)).
-- Next: a chat UI with expandable citations (I16) and document upload, versions and incremental re-indexing (I17),
-  which can run in parallel; then access rights per document (I18), observability and cost tracking (I19),
-  evaluation in CI (I20), deployment (I21).
+- I17 (done): documents with versions, upload of Markdown, incremental re-indexing by content hash and a job queue in
+  PostgreSQL ([11 — Documents](11-documents.md), [ADR-0012](../adr/0012-documents-versions-job-queue.md)).
+- I20 (done): the golden set replayed offline in CI with gates by paired confidence intervals, and sampling of live
+  answers ([14 — Evaluation in CI](14-evaluation-ci.md), [ADR-0014](../adr/0014-evaluation-in-ci-cache-replay.md)).
+- Next: access rights per document (I18), observability and cost tracking (I19), deployment (I21).
 
 ### Out of scope
 - Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a
@@ -142,6 +144,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 08 | [Research plan](08-research-plan.md): the experiments, their questions, variables and hypotheses |
 | 09 | [Service](09-service.md): data model, ingestion, search, answers and conversations API, configuration of the service (M5) |
 | 10 | [Web app](10-web-app.md): chat with streamed steps and numbered citations, reading pane, library (M5, I16) |
+| 11 | [Documents](11-documents.md): document versions, incremental re-indexing, the job queue, the admin API (I17) |
 | 14 | [Evaluation in CI and on live answers](14-evaluation-ci.md): offline replay of the golden set from a CI cache, gates by paired confidence intervals, sampling of live answers (I20) |
 
 ---

@@ -18,7 +18,7 @@ public enum ImportState
     Failed,
 }
 
-/// <summary>Rows of the configuration's index: documents of the configured editions, their chunks and embeddings.</summary>
+/// <summary>Rows of the configuration's index: served documents with chunks of its chunking, their chunks and embeddings.</summary>
 public sealed record IndexCounts(int Documents, int Chunks, int Embeddings)
 {
     /// <summary>Every chunk has its vector, and there is at least one: the search can run.</summary>
@@ -48,7 +48,7 @@ public sealed class IndexStatus(IndexIdentity identity, TimeProvider timeProvide
 
     /// <summary>
     /// Whether the database holds the configuration's index (chunks, every one with its vector). Once true it stays true:
-    /// imports never leave a document half-written.
+    /// imports never leave a document half-written, and a new version is served in the transaction that writes its index.
     /// </summary>
     public async Task<bool> IsReadyAsync(DocSearchDbContext db, CancellationToken cancellationToken)
     {
@@ -62,12 +62,13 @@ public sealed class IndexStatus(IndexIdentity identity, TimeProvider timeProvide
         return _ready;
     }
 
-    /// <summary>Rows of <paramref name="identity"/>'s chunking and model, over all documents.</summary>
+    /// <summary>Rows of <paramref name="identity"/>'s chunking and model, over the served versions of the documents (I17).</summary>
     public static async Task<IndexCounts> CountAsync(DocSearchDbContext db, IndexIdentity identity, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(identity);
-        var chunks = db.Chunks.Where(c => c.Chunking == identity.Chunking);
+        var served = db.Editions.Where(e => e.ServedDocumentId != null).Select(e => e.ServedDocumentId!.Value);
+        var chunks = db.Chunks.Where(c => c.Chunking == identity.Chunking && served.Contains(c.DocumentId));
         var documents = await chunks.Select(c => c.DocumentId).Distinct().CountAsync(cancellationToken).ConfigureAwait(false);
         var chunkCount = await chunks.CountAsync(cancellationToken).ConfigureAwait(false);
         var embeddings = await db.ChunkEmbeddings

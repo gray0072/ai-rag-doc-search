@@ -1,31 +1,46 @@
 namespace DocSearch.Infrastructure.Ingestion;
 
-/// <summary>What happened to a document in an import.</summary>
+/// <summary>What happened to a document in an import, an upload or a re-index (spec 09 §3, spec 11 §4).</summary>
 public static class DocumentOutcomes
 {
-    /// <summary>New edition: the document, its chapters, paragraphs, chunks and embeddings were inserted.</summary>
+    /// <summary>New edition: the document, its first version and its index were written.</summary>
     public const string Added = "added";
 
-    /// <summary>The content hash changed: the old rows were deleted and the new ones inserted (spec 09 §3; versions are I17).</summary>
-    public const string Replaced = "replaced";
+    /// <summary>The content changed: a new version was written and is served now; the version before it is kept (I17).</summary>
+    public const string Updated = "updated";
 
-    /// <summary>Same content hash. Chunks or embeddings of the configuration may still have been written (a new chunking or model).</summary>
+    /// <summary>Same content as the served version. Chunks or embeddings may still have been written (a new chunking or model).</summary>
     public const string Unchanged = "unchanged";
+
+    /// <summary>
+    /// Corpus import only: the served version was uploaded, so the books folder does not replace it (spec 11 §4); its
+    /// index was still made complete.
+    /// </summary>
+    public const string KeptUpload = "keptUpload";
 }
+
+/// <summary>Paragraphs of a new version against the version it replaces, by corpus id and text hash.</summary>
+public sealed record ParagraphChanges(int Same, int Changed, int Added, int Removed);
 
 /// <summary>
 /// One document of an import. The counts are rows written; <see cref="ChunksKept"/> and <see cref="EmbeddingsKept"/> are
-/// rows that were already there and stayed.
+/// rows that were already there and stayed. <see cref="EmbeddingsReused"/> of the <see cref="Embeddings"/> written got
+/// their vector from a stored row with the same embedded text (I17), the others from the embedder.
+/// <see cref="Version"/> is the version the document serves after the run; <see cref="Changes"/> compares a new version
+/// with the one it replaced.
 /// </summary>
 public sealed record DocumentImport(
     string Edition,
     string Outcome,
+    int Version,
     int Chapters,
     int Paragraphs,
     int Chunks,
     int ChunksKept,
     int Embeddings,
-    int EmbeddingsKept);
+    int EmbeddingsKept,
+    int EmbeddingsReused,
+    ParagraphChanges? Changes);
 
 /// <summary>
 /// The embedding calls of an import (from the usage ledger): <see cref="Texts"/> asked for, <see cref="FromCache"/> of
@@ -48,9 +63,9 @@ public sealed record ImportReport(
 {
     public int DocumentsAdded => Documents.Count(d => d.Outcome == DocumentOutcomes.Added);
 
-    public int DocumentsReplaced => Documents.Count(d => d.Outcome == DocumentOutcomes.Replaced);
+    public int DocumentsUpdated => Documents.Count(d => d.Outcome == DocumentOutcomes.Updated);
 
-    public int DocumentsUnchanged => Documents.Count(d => d.Outcome == DocumentOutcomes.Unchanged);
+    public int DocumentsUnchanged => Documents.Count(d => d.Outcome is DocumentOutcomes.Unchanged or DocumentOutcomes.KeptUpload);
 
     public int ChaptersWritten => Documents.Sum(d => d.Chapters);
 
@@ -64,6 +79,9 @@ public sealed record ImportReport(
 
     public int EmbeddingsKept => Documents.Sum(d => d.EmbeddingsKept);
 
+    /// <summary>Embeddings written with a vector copied from a stored row (I17); the rest of <see cref="EmbeddingsWritten"/> came from the embedder.</summary>
+    public int EmbeddingsReused => Documents.Sum(d => d.EmbeddingsReused);
+
     /// <summary>Whether the import wrote any row.</summary>
-    public bool Changed => ChaptersWritten + ParagraphsWritten + ChunksWritten + EmbeddingsWritten > 0 || DocumentsAdded + DocumentsReplaced > 0;
+    public bool Changed => ChaptersWritten + ParagraphsWritten + ChunksWritten + EmbeddingsWritten > 0 || DocumentsAdded + DocumentsUpdated > 0;
 }

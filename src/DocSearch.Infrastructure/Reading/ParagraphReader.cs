@@ -16,7 +16,7 @@ namespace DocSearch.Infrastructure.Reading;
 /// <param name="Target">The requested paragraph (the others are its neighbors).</param>
 public sealed record WindowParagraph(string Id, ParagraphKind Kind, int Start, int End, string Text, bool Target);
 
-/// <summary>A paragraph with its neighbors in the same chapter, from the latest imported version of its edition.</summary>
+/// <summary>A paragraph with its neighbors in the same chapter, from the served version of its document or an older version (I17).</summary>
 /// <param name="Id">The requested paragraph id, in its canonical form.</param>
 /// <param name="Book">Book id: <c>oz</c>.</param>
 /// <param name="Edition">Edition id: <c>oz/en</c>.</param>
@@ -28,6 +28,8 @@ public sealed record WindowParagraph(string Id, ParagraphKind Kind, int Start, i
 /// <param name="Paragraphs">The neighbors before, the paragraph, the neighbors after, in text order.</param>
 /// <param name="HasBefore">The chapter has more paragraphs before the window.</param>
 /// <param name="HasAfter">The chapter has more paragraphs after the window.</param>
+/// <param name="Version">The document version the paragraphs come from (I17).</param>
+/// <param name="Served">Whether that version is the served one; false for an older version that is still kept.</param>
 public sealed record ParagraphWindow(
     string Id,
     string Book,
@@ -39,27 +41,37 @@ public sealed record ParagraphWindow(
     string ChapterTitle,
     IReadOnlyList<WindowParagraph> Paragraphs,
     bool HasBefore,
-    bool HasAfter);
+    bool HasAfter,
+    int Version = 1,
+    bool Served = true);
 
 /// <summary>
 /// Reads paragraphs from the database (I15, <c>GET /api/paragraphs/{id}</c>): a paragraph and up to <c>before</c> /
-/// <c>after</c> neighbors of its chapter, from the latest version of its edition's document. Two queries, no tracking.
+/// <c>after</c> neighbors of its chapter, from the served version of its document, or from an older version that is
+/// still kept (I17: old versions stay citable until they are deleted). Two queries, no tracking.
 /// The window never crosses a chapter boundary. Scoped (uses the request's <see cref="DocSearchDbContext"/>).
 /// </summary>
 public sealed class ParagraphReader(DocSearchDbContext db)
 {
-    /// <summary>The paragraph <paramref name="id"/> with its neighbors; null when no imported document has it.</summary>
-    public async Task<ParagraphWindow?> ReadAsync(ParagraphId id, int before, int after, CancellationToken cancellationToken)
+    /// <summary>The paragraph <paramref name="id"/> of the served version with its neighbors; null when the served version has no such paragraph.</summary>
+    public Task<ParagraphWindow?> ReadAsync(ParagraphId id, int before, int after, CancellationToken cancellationToken) =>
+        ReadAsync(id, before, after, version: null, cancellationToken);
+
+    /// <summary>
+    /// The paragraph <paramref name="id"/> with its neighbors, from <paramref name="version"/> of its document (null: the
+    /// served version); null when that version does not exist or has no such paragraph.
+    /// </summary>
+    public async Task<ParagraphWindow?> ReadAsync(ParagraphId id, int before, int after, int? version, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(before);
         ArgumentOutOfRangeException.ThrowIfNegative(after);
         var corpusId = id.ToString();
         var edition = id.Edition;
 
+        var served = db.Editions.Where(e => e.Edition == edition).Select(e => e.ServedDocumentId);
         var target = await (
             from d in db.Documents.AsNoTracking()
-            where d.Edition == edition
-                && d.Version == db.Documents.Where(x => x.Edition == edition).Max(x => x.Version)
+            where d.Edition == edition && (version == null ? served.Contains(d.Id) : d.Version == version)
             join p in db.Paragraphs.AsNoTracking() on d.Id equals p.DocumentId
             where p.CorpusId == corpusId
             join c in db.Chapters.AsNoTracking() on p.ChapterId equals c.Id
@@ -73,6 +85,8 @@ public sealed class ParagraphReader(DocSearchDbContext db)
                 ChapterNumber = c.Number,
                 ChapterTitle = c.Title,
                 p.Ordinal,
+                d.Version,
+                Served = served.Contains(d.Id),
             })
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (target is null)
@@ -104,12 +118,14 @@ public sealed class ParagraphReader(DocSearchDbContext db)
             target.ChapterTitle,
             window,
             HasBefore: rows.Any(p => p.Ordinal < target.Ordinal - before),
-            HasAfter: rows.Any(p => p.Ordinal > target.Ordinal + after));
+            HasAfter: rows.Any(p => p.Ordinal > target.Ordinal + after),
+            target.Version,
+            target.Served);
     }
 
     /// <summary>
     /// Paragraphs by corpus id, resolved as the ask response resolves its citations (book, edition, book title,
-    /// chapter, offsets, text), from the latest version of each edition; ids no imported document has are left out.
+    /// chapter, offsets, text), from the served version of each document; ids it does not have are left out.
     /// One query, for the citations of a stored conversation.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, ResolvedCitation>> ResolveAsync(IEnumerable<string> ids, CancellationToken cancellationToken)
@@ -125,7 +141,7 @@ public sealed class ParagraphReader(DocSearchDbContext db)
             from p in db.Paragraphs.AsNoTracking()
             where wanted.Contains(p.CorpusId)
             join d in db.Documents.AsNoTracking() on p.DocumentId equals d.Id
-            where d.Version == db.Documents.Where(x => x.Edition == d.Edition).Max(x => x.Version)
+            where db.Editions.Any(e => e.ServedDocumentId == d.Id)
             join c in db.Chapters.AsNoTracking() on p.ChapterId equals c.Id
             select new
             {

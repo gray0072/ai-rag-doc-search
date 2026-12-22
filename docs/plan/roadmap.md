@@ -40,7 +40,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | I14 | [Service skeleton: Aspire, pgvector, ingestion, search API](iterations/I14-service-skeleton-search-api.md) | parity | I13 | 2 | done |
 | I15 | [Answers API: RAG and the agent, streaming, citations](iterations/I15-answers-api.md) | parity | I14 | 2 | done |
 | I16 | [Chat UI with citations and a reading pane](iterations/I16-chat-ui.md) | — | I15 | 2 | done |
-| I17 | [Documents: upload, versions, incremental re-indexing](iterations/I17-documents-reindexing.md) | — | I14 | 2 | todo |
+| I17 | [Documents: upload, versions, incremental re-indexing](iterations/I17-documents-reindexing.md) | — | I14 | 2 | done |
 | I18 | [Users and access rights per document](iterations/I18-users-access-rights.md) | leakage suite | I15, I17 | 1–2 | todo |
 | I19 | [Observability, cost and feedback](iterations/I19-observability-cost.md) | — | I15 | 1 | todo |
 | I20 | [Evaluation in CI and on live answers](iterations/I20-evaluation-ci.md) | — | I15 | 1 | done |

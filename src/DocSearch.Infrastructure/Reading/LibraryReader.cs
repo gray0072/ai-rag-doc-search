@@ -45,14 +45,14 @@ public readonly partial record struct ChapterId(string Book, string Language, in
 /// <param name="Paragraphs">Paragraphs of the chapter.</param>
 public sealed record LibraryChapterEntry(string Id, int Number, string Title, int Paragraphs);
 
-/// <summary>The latest imported version of an edition, with its chapters.</summary>
+/// <summary>The served version (I17) of an edition, with its chapters.</summary>
 /// <param name="Book">Book id: <c>oz</c>.</param>
 /// <param name="Edition">Edition id: <c>oz/en</c>.</param>
 /// <param name="Language">Language of the edition.</param>
 /// <param name="Title">Title of the edition.</param>
 /// <param name="Author">The author, if the file names one.</param>
 /// <param name="Translator">Null for an original.</param>
-/// <param name="Version"><c>documents.version</c> of the latest version.</param>
+/// <param name="Version"><c>documents.version</c> of the served version (I17).</param>
 /// <param name="Paragraphs">Paragraphs of that version.</param>
 /// <param name="Chapters">Its chapters by number.</param>
 public sealed record LibraryEdition(
@@ -80,7 +80,7 @@ public sealed record ChapterTextParagraph(string Id, ParagraphKind Kind, int Sta
 /// <param name="Title">Title of the chapter.</param>
 public sealed record ChapterReference(string Id, int Number, string Title);
 
-/// <summary>A whole chapter of the latest imported version of its edition, with links to its neighbors.</summary>
+/// <summary>A whole chapter of the served version (I17) of its edition, with links to its neighbors.</summary>
 /// <param name="Id">Corpus id of the chapter, canonical: <c>oz/en/c02</c>.</param>
 /// <param name="Book">Book id: <c>oz</c>.</param>
 /// <param name="Edition">Edition id: <c>oz/en</c>.</param>
@@ -104,17 +104,17 @@ public sealed record ChapterText(
     ChapterReference? Next);
 
 /// <summary>
-/// Reads the library from the database (I16, <c>GET /api/books</c>, <c>GET /api/chapters/{id}</c>): the latest version of
+/// Reads the library from the database (I16, <c>GET /api/books</c>, <c>GET /api/chapters/{id}</c>): the served version (I17) of
 /// every imported edition with its chapters, and whole chapters with their neighbors. At most three queries per call,
 /// no tracking. Scoped (uses the request's <see cref="DocSearchDbContext"/>).
 /// </summary>
 public sealed class LibraryReader(DocSearchDbContext db)
 {
-    /// <summary>The latest version of every imported edition, by edition id (ordinal); empty while nothing is imported.</summary>
+    /// <summary>The served version (I17) of every imported edition, by edition id (ordinal); empty while nothing is imported.</summary>
     public async Task<IReadOnlyList<LibraryEdition>> ListAsync(CancellationToken cancellationToken)
     {
         var documents = await db.Documents.AsNoTracking()
-            .Where(d => d.Version == db.Documents.Where(x => x.Edition == d.Edition).Max(x => x.Version))
+            .Where(d => db.Editions.Any(e => e.ServedDocumentId == d.Id))
             .Select(d => new { d.Id, d.Book, d.Edition, d.Language, d.Title, d.Author, d.Translator, d.Version })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         if (documents.Count == 0)
@@ -142,7 +142,7 @@ public sealed class LibraryReader(DocSearchDbContext db)
             })];
     }
 
-    /// <summary>The chapter <paramref name="id"/> with all its paragraphs; null when the latest version of its edition has no such chapter.</summary>
+    /// <summary>The chapter <paramref name="id"/> with all its paragraphs; null when the served version (I17) of its edition has no such chapter.</summary>
     public async Task<ChapterText?> ReadChapterAsync(ChapterId id, CancellationToken cancellationToken)
     {
         var corpusId = id.ToString();
@@ -151,7 +151,7 @@ public sealed class LibraryReader(DocSearchDbContext db)
         var target = await (
             from d in db.Documents.AsNoTracking()
             where d.Edition == edition
-                && d.Version == db.Documents.Where(x => x.Edition == edition).Max(x => x.Version)
+                && db.Editions.Any(e => e.Edition == edition && e.ServedDocumentId == d.Id)
             join c in db.Chapters.AsNoTracking() on d.Id equals c.DocumentId
             where c.CorpusId == corpusId
             select new

@@ -8,6 +8,42 @@ namespace DocSearch.Infrastructure.Persistence;
 // (`oz/en/c02/p001`, `oz/en/c03#12`) are kept as text next to them. Offsets are character offsets into the edition's
 // normalized text (Edition.Text). Named *Record so they do not clash with the Core types Chapter, Paragraph and Chunk.
 
+/// <summary>Values of <see cref="DocumentRecord.Origin"/>.</summary>
+public static class DocumentOrigins
+{
+    /// <summary>Imported from the books folder (<c>Corpus:BooksPath</c>).</summary>
+    public const string Corpus = "corpus";
+
+    /// <summary>Uploaded through <c>PUT /api/admin/documents/{book}/{language}</c>.</summary>
+    public const string Upload = "upload";
+}
+
+/// <summary>
+/// A document (I17, spec 11 §2): one edition (<c>oz/en</c>) with its versions, which are the rows of
+/// <see cref="DocumentRecord"/>. <see cref="ServedDocumentId"/> is the version that search, answers and citations use;
+/// switching it is one row update. I18 hangs the access list of a document on this row.
+/// </summary>
+public sealed class EditionRecord
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Edition id: <c>oz/en</c> (unique; <c>documents.edition</c> refers to it).</summary>
+    public required string Edition { get; set; }
+
+    /// <summary>Book id: <c>oz</c>.</summary>
+    public required string Book { get; set; }
+
+    public required string Language { get; set; }
+
+    /// <summary>The served version (a <c>documents</c> row); null only inside the transaction that adds the first version.</summary>
+    public Guid? ServedDocumentId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>The time of the last switch of the served version.</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>One imported edition (<c>oz/en</c>) in one version.</summary>
 public sealed class DocumentRecord
 {
@@ -32,13 +68,22 @@ public sealed class DocumentRecord
 
     public string? License { get; set; }
 
-    /// <summary>1 in I14; document versions come in I17.</summary>
+    /// <summary>1, 2, … per edition (I17, spec 11 §2): each new content of the edition is a new version.</summary>
     public int Version { get; set; } = 1;
 
     /// <summary>SHA-256 (hex) of the edition's normalized text and header.</summary>
     public required string ContentHash { get; set; }
 
     public DateTimeOffset ImportedAt { get; set; }
+
+    /// <summary>Where the version came from (I17): <c>corpus</c> (the books folder) or <c>upload</c> (the admin API).</summary>
+    public string Origin { get; set; } = DocumentOrigins.Corpus;
+
+    /// <summary>The source Markdown of the version (spec 03 §2), parsed again for the service's editions; null for rows written before I17.</summary>
+    public string? Markdown { get; set; }
+
+    /// <summary>When a newer version replaced this one as the served version (I17); null while it is served.</summary>
+    public DateTimeOffset? RetiredAt { get; set; }
 
     public List<ChapterRecord> Chapters { get; } = [];
 
@@ -91,6 +136,9 @@ public sealed class ParagraphRecord
     public int StartOffset { get; set; }
 
     public int EndOffset { get; set; }
+
+    /// <summary>SHA-256 (hex) of <see cref="Text"/> (I17): what changed between two versions.</summary>
+    public required string ContentHash { get; set; }
 }
 
 /// <summary>A chunk of a document under one chunking configuration.</summary>
@@ -205,4 +253,49 @@ public sealed class TurnRecord
     public decimal? CostUsd { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// A background job (I17, spec 11 §3, ADR-0012): the queue between the API (enqueues) and the job worker (claims and
+/// runs). <see cref="LeaseId"/> is new on every claim; a worker writes heartbeats and the outcome only while it holds
+/// the lease. <see cref="Parameters"/>, <see cref="Progress"/> and <see cref="Result"/> are JSON (<c>jsonb</c>).
+/// </summary>
+public sealed class JobRecord
+{
+    public Guid Id { get; set; }
+
+    /// <summary><c>import</c>, <c>upload</c>, <c>reindex</c> or <c>delete</c>.</summary>
+    public required string Kind { get; set; }
+
+    /// <summary>What the job works on: <c>corpus</c>, <c>reindex</c> or an edition id. One active job per target.</summary>
+    public required string Target { get; set; }
+
+    /// <summary><c>queued</c>, <c>running</c>, <c>succeeded</c> or <c>failed</c>.</summary>
+    public required string State { get; set; }
+
+    /// <summary>Who asked: <c>startup</c> or <c>admin</c>.</summary>
+    public required string Trigger { get; set; }
+
+    public required string Parameters { get; set; }
+
+    public string? Progress { get; set; }
+
+    public string? Result { get; set; }
+
+    public string? Error { get; set; }
+
+    /// <summary>Starts of the job, a lost worker's included.</summary>
+    public int Attempts { get; set; }
+
+    public string? WorkerId { get; set; }
+
+    public Guid? LeaseId { get; set; }
+
+    public DateTimeOffset QueuedAt { get; set; }
+
+    public DateTimeOffset? StartedAt { get; set; }
+
+    public DateTimeOffset? HeartbeatAt { get; set; }
+
+    public DateTimeOffset? FinishedAt { get; set; }
 }

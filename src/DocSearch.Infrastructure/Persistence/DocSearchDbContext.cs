@@ -24,6 +24,10 @@ public sealed class DocSearchDbContext(DbContextOptions<DocSearchDbContext> opti
 
     public DbSet<TurnRecord> Turns => Set<TurnRecord>();
 
+    public DbSet<EditionRecord> Editions => Set<EditionRecord>();
+
+    public DbSet<JobRecord> Jobs => Set<JobRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

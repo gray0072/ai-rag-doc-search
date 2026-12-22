@@ -182,7 +182,7 @@ public sealed class ParagraphsTests(SearchApiFixture fixture, PostgresFixture po
 
         var operation = document["paths"]!["/api/paragraphs/{id}"]!["get"].ShouldNotBeNull();
         operation["operationId"]!.GetValue<string>().ShouldBe("GetParagraph");
-        operation["parameters"]!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ShouldBe(["id", "before", "after"], ignoreOrder: true);
+        operation["parameters"]!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ShouldBe(["id", "before", "after", "version"], ignoreOrder: true);
         operation["responses"]!["200"].ShouldNotBeNull();
         operation["responses"]!["400"].ShouldNotBeNull();
         operation["responses"]!["404"].ShouldNotBeNull();

@@ -109,7 +109,9 @@ public sealed partial class AnswerService(
     private static readonly JsonSerializerOptions ArgumentJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly SemaphoreSlim _running = new(options.Value.MaxConcurrent, options.Value.MaxConcurrent);
-    private readonly ConcurrentDictionary<string, AgentAnswerer> _agents = new(StringComparer.Ordinal);
+    // The agents of the current search pipeline, per book filter; a new served set (I17) builds a new pipeline, whose
+    // editions and books the agents' read tool and tool declarations use, so the agents are built again.
+    private volatile AgentCache? _agents;
 
     // The answerers are built at first use, from concurrent requests: once each (each build creates HTTP clients).
     private readonly Lock _buildLock = new();
@@ -294,16 +296,21 @@ public sealed partial class AnswerService(
     /// </summary>
     private AgentAnswerer Agent(SearchPipeline built, IReadOnlySet<string>? books)
     {
-        var all = books is null || Books.All(books.Contains);
+        var all = books is null || built.Editions.Select(e => e.Book).All(books.Contains);
         var key = all ? "" : string.Join(',', books!.Order(StringComparer.Ordinal));
-        if (_agents.TryGetValue(key, out var agent))
+        if (_agents is { } cache && ReferenceEquals(cache.Built, built) && cache.Agents.TryGetValue(key, out var agent))
         {
             return agent;
         }
 
         lock (_buildLock)
         {
-            return _agents.GetOrAdd(key, _ => Create(() => AnswerFactory.CreateAgent(
+            if (_agents is not { } current || !ReferenceEquals(current.Built, built))
+            {
+                _agents = current = new AgentCache(built, new ConcurrentDictionary<string, AgentAnswerer>(StringComparer.Ordinal));
+            }
+
+            return current.Agents.GetOrAdd(key, _ => Create(() => AnswerFactory.CreateAgent(
                 pipeline.Config, ai, built.Retriever, built.Editions, timeProvider, all ? null : books, options.Value.MaxSteps)));
         }
     }
@@ -396,6 +403,9 @@ public sealed partial class AnswerService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Follow-up rewrite: {ModelCalls} model calls, rewritten {Rewritten}, problem {Problem}")]
     private static partial void LogRewrite(ILogger logger, int modelCalls, bool rewritten, string? problem);
+
+    /// <summary>The agents built over one search pipeline, per book filter.</summary>
+    private sealed record AgentCache(SearchPipeline Built, ConcurrentDictionary<string, AgentAnswerer> Agents);
 
     private sealed class Slot(SemaphoreSlim semaphore) : IDisposable
     {

@@ -71,6 +71,14 @@ open a citation in a reading pane that shows its chapter with the paragraph high
 follow-ups, and browse the books in a library. Design: [spec 10](docs/spec/10-web-app.md),
 [ADR-0011](docs/adr/0011-web-app-stack.md) (the FilmSearch web stack without server rendering).
 
+[I17](docs/plan/iterations/I17-documents-reindexing.md) added documents with versions: an administrator uploads the
+Markdown of an edition, and only chunks whose text is new are embedded (one changed paragraph of *Oz*: 1 of 279 chunks,
+$0.00003, against $0.009 for the whole book). A new version is written next to the old one and served in one
+transaction; old versions stay citable until they are deleted. Imports, uploads, re-indexes and deletes are jobs of a
+queue in PostgreSQL, run by a worker inside the API ([spec 11](docs/spec/11-documents.md),
+[ADR-0012](docs/adr/0012-documents-versions-job-queue.md)). Search and answers through the API are still identical to
+the lab on all 183 dev queries.
+
 ## Quick start
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The service and the integration tests also need
@@ -118,6 +126,17 @@ curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?before=2&after=2"     
 curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" \
   -d '{"question":"And what did Oz give him?","conversationId":"<id from the first answer>"}'  # a follow-up
 curl http://127.0.0.1:5190/api/conversations                                    # also GET and DELETE /api/conversations/<id>
+```
+
+Manage documents (Development only; writes are jobs, `?wait=true` waits for the result):
+
+```bash
+curl -X PUT "http://127.0.0.1:5190/api/admin/documents/oz/en?wait=true" -H "Content-Type: text/markdown" \
+  --data-binary @my-oz.md                                                       # a new version: only changed chunks are embedded
+curl http://127.0.0.1:5190/api/admin/documents/oz/en                            # versions, the served one, rows per version
+curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c12/p020?version=1"            # a paragraph of an older version
+curl -X DELETE http://127.0.0.1:5190/api/admin/documents/oz/en/versions/1       # delete an old version
+curl http://127.0.0.1:5190/api/admin/jobs                                       # the latest jobs; also /api/admin/jobs/<id>
 ```
 
 The JSON answer has the answer text, the citations resolved to their paragraphs, the passages the model read, the
@@ -182,6 +201,7 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 - [Evaluations](evals/README.md): golden set, configurations, metrics, reports
 - [Service spec](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md): the service (M5)
 - [Web app spec](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md): the chat, reading pane and library (I16)
+- [Documents spec](docs/spec/11-documents.md), [ADR-0012](docs/adr/0012-documents-versions-job-queue.md): document versions, re-indexing, the job queue (I17)
 - [Roadmap](docs/plan/roadmap.md): iterations and their status
 
 ## Status
@@ -191,8 +211,8 @@ the owner's final review of [I03](docs/plan/iterations/I03-golden-set.md) is sti
 the studies of chunking, embeddings, hybrid search and rerankers, grounded answers, enrichment and query
 transformations, RAG versus long context, cross-lingual retrieval, an agent, and the final combination
 ([summary](docs/research/summary.md)). The service (M5) has started: I14, the skeleton with ingestion and the search
-API, and I15, the answers API with streaming, citations and conversations, are done; next are the chat UI (I16) and
-document upload with re-indexing (I17).
+API, I15, the answers API with streaming, citations and conversations, and I17, document versions with incremental
+re-indexing, are done; next is the chat UI (I16).
 
 Every iteration has a [plan file](docs/plan/iterations/) with tasks and a written result. The project is built with AI
 coding agents; the rules for them are in [AGENTS.md](AGENTS.md), and every prompt is in the

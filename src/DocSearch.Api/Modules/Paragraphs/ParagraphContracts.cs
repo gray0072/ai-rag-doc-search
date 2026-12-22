@@ -27,6 +27,8 @@ public sealed record ParagraphItem(string Id, string Kind, int Start, int End, s
 /// <param name="Paragraphs">Up to <c>before</c> neighbors, the paragraph, up to <c>after</c> neighbors, in text order.</param>
 /// <param name="HasBefore">The chapter has more paragraphs before the window.</param>
 /// <param name="HasAfter">The chapter has more paragraphs after the window.</param>
+/// <param name="Version">The document version the paragraphs come from (I17).</param>
+/// <param name="Served">Whether it is the served version; false for an older version that is still kept.</param>
 public sealed record ParagraphResponse(
     string Id,
     string Book,
@@ -36,4 +38,6 @@ public sealed record ParagraphResponse(
     ParagraphChapter Chapter,
     IReadOnlyList<ParagraphItem> Paragraphs,
     bool HasBefore,
-    bool HasAfter);
+    bool HasAfter,
+    int Version,
+    bool Served);

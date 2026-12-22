@@ -8,7 +8,8 @@ shape (projects, modules, the shared pipeline library) is [ADR-0008](../adr/0008
 requirements are FR-S1..S10 in [01](01-requirements.md#service). This page describes what I14 builds (storage,
 ingestion and search) and what [I15](../plan/iterations/I15-answers-api.md) adds (answers with the agent or RAG,
 streamed progress, paragraphs, conversations; decisions in [ADR-0010](../adr/0010-answers-api-streaming-conversations.md)).
-Documents and versions (I17) and users (I18) add their sections when they come.
+Documents and versions (I17) are in [11 — Documents](11-documents.md): the tables `editions` and `jobs`, versions of a
+document, the import as a job and the admin API. Users (I18) add their sections when they come.
 
 ## 1. Shape
 
@@ -102,8 +103,8 @@ in `DocSearch.Infrastructure.Ingestion`.
    (`Corpus:BooksPath`, default `data/books` of the repository). Translated editions are not imported: ru and sv
    questions search the English originals (EXP-11). Chunk and enrich them in memory, as the lab's index build does.
 2. Plan per edition, reading the database only. New edition: insert the document, its chapters, paragraphs, chunks and
-   embeddings. Changed content hash: I14 replaces the document (delete with cascade, insert); incremental re-indexing by
-   chunk hash and document versions are I17. Same hash: the chunks of the (document, chunking) pair are kept when the
+   embeddings. Changed content hash: I14 replaced the document (delete with cascade, insert); since I17 it adds a new version
+   and reuses stored vectors by hash ([11 §4](11-documents.md#4-versions-and-incremental-indexing)). Same hash: the chunks of the (document, chunking) pair are kept when the
    chunker gives the same chunk ids and chunk hashes (otherwise the chunks of that chunking are replaced), and a vector
    is kept when it is of the configuration's model, has its dimensions and its `content_hash` equals the hash of the
    text that would be embedded now (otherwise it is embedded again).
@@ -561,6 +562,7 @@ only the standalone question, so it needs the referent even when retrieval would
 | GET | `/api/conversations/{id}` | A conversation with its turns. |
 | DELETE | `/api/conversations/{id}` | Delete a conversation and its turns. |
 | POST | `/api/admin/import` | Development and `Testing` only (§3): the import report; 409 while an import runs. |
+| GET, PUT, DELETE, POST | `/api/admin/documents/...`, `/api/admin/reindex`, `/api/admin/jobs/...` | Development and `Testing` only: documents, versions, re-index and jobs (I17, [11 §6](11-documents.md#6-admin-api)). |
 
 ## 5. Configuration
 

@@ -22,6 +22,7 @@ public static class ParagraphsModule
         public const string InvalidParagraphId = "invalidParagraphId";
         public const string NeighborsOutOfRange = "neighborsOutOfRange";
         public const string ParagraphNotFound = "paragraphNotFound";
+        public const string InvalidVersion = "invalidVersion";
     }
 
     public static IServiceCollection AddParagraphsModule(this IServiceCollection services, IConfiguration configuration)
@@ -42,7 +43,8 @@ public static class ParagraphsModule
                 "The id is a corpus paragraph id such as oz/en/c02/p001 (the ids search hits and answers cite). "
                 + $"before and after (0–{MaxNeighbors}, default {DefaultNeighbors}) are the neighbors to return on each side; "
                 + "the window stays inside the chapter, and hasBefore / hasAfter tell whether the chapter goes on. "
-                + "400: invalid request (code invalidParagraphId, neighborsOutOfRange); 404: no such paragraph (paragraphNotFound).")
+                + "version (I17): a document version that is still kept; default the served version. "
+                + "400: invalid request (code invalidParagraphId, neighborsOutOfRange, invalidVersion); 404: no such paragraph (paragraphNotFound).")
             .Produces<ParagraphResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -53,21 +55,24 @@ public static class ParagraphsModule
         string? id,
         int? before,
         int? after,
+        int? version,
         ParagraphReader reader,
         CancellationToken cancellationToken)
     {
-        if (Validate(id, before, after, out var paragraphId, out var neighborsBefore, out var neighborsAfter) is { } invalid)
+        if (Validate(id, before, after, version, out var paragraphId, out var neighborsBefore, out var neighborsAfter) is { } invalid)
         {
             return invalid;
         }
 
-        var window = await reader.ReadAsync(paragraphId, neighborsBefore, neighborsAfter, cancellationToken);
+        var window = await reader.ReadAsync(paragraphId, neighborsBefore, neighborsAfter, version, cancellationToken);
         if (window is null)
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "The paragraph was not found.",
-                detail: $"No imported document has the paragraph '{paragraphId}'.",
+                detail: version is null
+                    ? $"No imported document has the paragraph '{paragraphId}'."
+                    : $"Version {version.Value.ToString(CultureInfo.InvariantCulture)} of '{paragraphId.Edition}' does not exist (any more) or has no paragraph '{paragraphId}'.",
                 extensions: new Dictionary<string, object?> { ["code"] = Codes.ParagraphNotFound });
         }
 
@@ -76,7 +81,7 @@ public static class ParagraphsModule
 
     /// <summary>The request rules; the <c>code</c> is that of the first broken rule.</summary>
     private static ValidationProblem? Validate(
-        string? id, int? before, int? after, out ParagraphId paragraphId, out int neighborsBefore, out int neighborsAfter)
+        string? id, int? before, int? after, int? version, out ParagraphId paragraphId, out int neighborsBefore, out int neighborsAfter)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         string? code = null;
@@ -103,6 +108,11 @@ public static class ParagraphsModule
             }
         }
 
+        if (version is < 1)
+        {
+            Fail("version", "version must be 1 or more.", Codes.InvalidVersion);
+        }
+
         return code is null
             ? null
             : TypedResults.ValidationProblem(errors, title: "The paragraph request is invalid.", extensions: new Dictionary<string, object?> { ["code"] = code });
@@ -118,7 +128,9 @@ public static class ParagraphsModule
             new ParagraphChapter(window.ChapterId, window.ChapterNumber, window.ChapterTitle),
             [.. window.Paragraphs.Select(p => new ParagraphItem(p.Id, KindName(p.Kind), p.Start, p.End, p.Text, p.Target))],
             window.HasBefore,
-            window.HasAfter);
+            window.HasAfter,
+            window.Version,
+            window.Served);
 
     /// <summary>Lower-case, as the rest of the API's string values (<c>prose</c>, <c>verse</c>).</summary>
     private static string KindName(ParagraphKind kind) => kind switch

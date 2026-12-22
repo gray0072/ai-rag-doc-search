@@ -40,6 +40,7 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Pipeline shared by the lab and the service: configuration, LLM stages, factory, answerer and agent | `src/DocSearch.Pipeline` |
 | Service (M5): Aspire AppHost, API, EF Core storage, ingestion, search, answers, paragraphs, conversations | `src/DocSearch.AppHost`, `src/DocSearch.ServiceDefaults`, `src/DocSearch.Api`, `src/DocSearch.Infrastructure`; [spec 09](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md) |
 | Web app (I16): chat, reading pane, library; Vite + React + TypeScript, Vitest, Playwright smoke test against a stub API | `src/web`; [spec 10](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md) |
+| Documents, versions, job queue and worker, admin API (I17) | `src/DocSearch.Infrastructure/Documents`, `src/DocSearch.Infrastructure/Jobs`, `src/DocSearch.Api/Modules/Documents`; [spec 11](docs/spec/11-documents.md), [ADR-0012](docs/adr/0012-documents-versions-job-queue.md) |
 | Tests: unit, integration (Testcontainers), shared fakes | `tests/DocSearch.UnitTests`, `tests/DocSearch.IntegrationTests`, `tests/DocSearch.Testing` |
 | CI and Dependabot | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 | Evaluation in CI (I20): suite, reference, CI cache manifest; live answer sampling | `evals/ci/`, `tools/eval/ci-cache.sh`, [spec 14](docs/spec/14-evaluation-ci.md), [ADR-0014](docs/adr/0014-evaluation-in-ci-cache-replay.md), [handbook: change a model or a prompt](docs/handbook/change-a-model-or-prompt.md) |
@@ -196,6 +197,11 @@ curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" -
 curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?before=2&after=2"   # a paragraph with its neighbors in the chapter (I15); 404 paragraphNotFound
 curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" -d '{"question":"How long was he?","conversationId":"<id>"}'  # a follow-up: rewritten with the history, then answered
 curl http://127.0.0.1:5190/api/conversations            # the latest 50; also GET and DELETE /api/conversations/<id>
+curl -X PUT "http://127.0.0.1:5190/api/admin/documents/oz/en?wait=true" -H "Content-Type: text/markdown" --data-binary @oz.md  # upload a version (I17); 202 + job without wait
+curl http://127.0.0.1:5190/api/admin/documents/oz/en    # versions; also GET /api/admin/documents, DELETE .../oz/en and .../oz/en/versions/1
+curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?version=1"   # a paragraph of a retired version
+curl -X POST http://127.0.0.1:5190/api/admin/reindex -H "Content-Type: application/json" -d '{"configFile":"evals/configs/x.json"}'  # side-by-side index
+curl http://127.0.0.1:5190/api/admin/jobs               # the latest 50 jobs; also /api/admin/jobs/<id>
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190 -e EXP-M5 --label x  # parity: in memory vs the service
 dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/recommended.json --api http://127.0.0.1:5190 -s dev -j claude-haiku -e EXP-M5 --label x  # answer parity (agent); -c evals/configs/baseline.json: rag
 dotnet test --project tests/DocSearch.UnitTests          # unit tests only (no Docker)
@@ -407,6 +413,16 @@ Service pitfalls (M5, from I14):
   (`VectorQuery.SetHnswAsync`; without `jit` off JIT compiles the penalized plan for ~0.8 s): `Hnsw` really uses the
   index, and the integration test checks that plan. The index is raw SQL in a migration, not in the EF Core model
   snapshot.
+- Documents (I17, [spec 11](docs/spec/11-documents.md)): a document is an `editions` row; each `documents` row is a
+  version, and `editions.served_document_id` is the served one. Every vector SQL and every reader of paragraphs must
+  go through the served version (`VectorQuery` joins `editions s ON s.served_document_id = d.id`; `ServedEditions` for
+  the in-memory editions, reloaded when its stamp changes); retired versions are only read with `?version=`. Vectors
+  are reused by (`model`, `dimensions`, `content_hash` of the embedded text), so a test that checks "embedded only the
+  changed chunk" counts the fake provider's embedding inputs. The corpus import keeps an uploaded served version
+  (`keptUpload`). Writes are jobs (`docs.jobs`, `JobStore`, `JobWorker` in the API, `Jobs:RunWorker`): one job runs
+  at a time across processes, one active job per target (409); the startup import runs its job inline. jsonb columns
+  reorder keys: compare parsed fields, not JSON text. The lab reads environment overrides with the prefix
+  `DOCSEARCH_` (`DOCSEARCH_AI__CachePath`), the API without a prefix (`AI__CachePath`).
 - CI (`.github/workflows/ci.yml`, one job on `ubuntu-latest`, 20 min): restore, Release build, format check, then unit
   tests and integration tests as two steps (`dotnet test --project ...`); the runner's Docker runs the Testcontainers
   database. Neither needs `.cache/ai-cache.db` (not in the repository): unit tests write temp caches, integration tests

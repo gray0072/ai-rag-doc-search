@@ -1,6 +1,7 @@
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
+using DocSearch.Infrastructure.Documents;
 using DocSearch.Infrastructure.Hosting;
 using DocSearch.Infrastructure.Ingestion;
 using DocSearch.Pipeline;
@@ -20,14 +21,15 @@ public sealed record ServiceSearchResult(string Language, RetrievalResult Result
 /// <summary>
 /// The search of the service (spec 09 §4): the configuration's <see cref="RetrievalPipeline"/> (the shared
 /// <see cref="PipelineFactory.WrapCandidates"/>: router, query transformation, reranker) around the
-/// <see cref="PgVectorRetriever"/>. The pipeline is built at the first search (it needs the editions of the books
-/// folder and the AI clients, which need the provider key) and then reused; a build that fails for a missing key is
+/// <see cref="PgVectorRetriever"/>. The pipeline is built at the first search (it needs the served editions and the AI
+/// clients, which need the provider key) and then reused until the served versions change (I17: a new version, an added
+/// or deleted document; <see cref="ServedEditions"/>, checked at every search); a build that fails for a missing key is
 /// retried at the next search. A reranker whose model cannot be reached keeps the candidate order
 /// (<see cref="FallbackReranker"/>) and is reported under the problems.
 /// </summary>
 public sealed class SearchService(
     ServicePipeline pipeline,
-    IOptions<CorpusOptions> corpus,
+    ServedEditions served,
     IPipelineAi ai,
     IndexIdentity identity,
     IServiceScopeFactory scopes,
@@ -45,8 +47,13 @@ public sealed class SearchService(
 
     public IndexIdentity Identity => identity;
 
-    /// <summary>Book ids of the configuration's editions, in its order: what the <c>books</c> filter accepts.</summary>
-    public IReadOnlyList<string> Books { get; } = [.. pipeline.Config.Editions.Select(BookOf).Distinct(StringComparer.Ordinal)];
+    private readonly IReadOnlyList<string> _configBooks = [.. pipeline.Config.Editions.Select(BookOf).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Book ids of the served documents, in the search's order (the configuration's editions first): what the
+    /// <c>books</c> filter accepts. Before the served set is first read, the books of the configuration's editions.
+    /// </summary>
+    public IReadOnlyList<string> Books => served.Current is { Versions.Count: > 0 } set ? set.Books : _configBooks;
 
     /// <summary>Hits of a request without <c>k</c>: <c>retrieval.k</c>.</summary>
     public int DefaultK => pipeline.Config.Retrieval.K;
@@ -83,14 +90,15 @@ public sealed class SearchService(
     public void Dispose() => _buildGate.Dispose();
 
     /// <summary>
-    /// The retrieval pipeline and the editions of the books folder, built at the first call. The answers
-    /// (<c>AnswerService</c>) run over the same objects: the agent's <c>search</c> tool and the RAG retrieval are exactly
-    /// this search.
+    /// The retrieval pipeline and the served editions, built at the first call and again when the served versions change.
+    /// The answers (<c>AnswerService</c>) run over the same objects: the agent's <c>search</c> tool and the RAG retrieval
+    /// are exactly this search.
     /// </summary>
     /// <exception cref="EmbeddingUnavailableException">The AI clients could not be created (no key).</exception>
     internal async Task<SearchPipeline> GetPipelineAsync(CancellationToken cancellationToken)
     {
-        if (_built is { } built)
+        var set = await served.GetAsync(cancellationToken).ConfigureAwait(false);
+        if (_built is { } built && built.Stamp == set.Stamp)
         {
             return built;
         }
@@ -98,24 +106,20 @@ public sealed class SearchService(
         await _buildGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_built is { } again)
+            if (_built is { } again && again.Stamp == set.Stamp)
             {
                 return again;
             }
 
             var config = pipeline.Config;
-            var corpusBooks = await BookCorpus.LoadAsync(corpus.Value.ResolveBooksPath(), cancellationToken).ConfigureAwait(false);
-            var editions = config.Editions
-                .Select(id => corpusBooks.FindEdition(id)
-                    ?? throw new InvalidDataException($"Configuration '{config.Name}': no edition '{id}' in the books folder '{corpus.Value.BooksPath}'."))
-                .ToList();
+            var editions = set.Editions;
 
             IRetriever retriever;
             try
             {
                 var embedder = IndexEmbedder.Create(config, ai);
                 var candidates = new PgVectorRetriever(
-                    $"{config.Retrieval.Mode} pgvector {identity.Chunking} {embedder.Label}", scopes, identity, config.Editions, embedder, options.Value, timeProvider);
+                    $"{config.Retrieval.Mode} pgvector {identity.Chunking} {embedder.Label}", scopes, identity, set.EditionIds, embedder, options.Value, timeProvider);
                 retriever = PipelineFactory.WrapCandidates(config, candidates, editions, evidence: null, ai, timeProvider, rerankFallback: true);
             }
             catch (InvalidOperationException ex)
@@ -127,7 +131,7 @@ public sealed class SearchService(
             var titles = editions
                 .SelectMany(e => e.Chapters.Select(c => (Key: (e.Id, c.Number), c.Title)))
                 .ToDictionary(x => x.Key, x => x.Title);
-            _built = new SearchPipeline(retriever, editions, titles);
+            _built = new SearchPipeline(retriever, editions, titles, set.Stamp, set.Versions.ToDictionary(v => v.Edition, v => v.Version, StringComparer.Ordinal));
             return _built;
         }
         finally
@@ -139,9 +143,17 @@ public sealed class SearchService(
     private static string BookOf(string edition) => edition[..edition.IndexOf('/', StringComparison.Ordinal)];
 }
 
-/// <summary>The search pipeline of the service, built once: the retriever, the editions of the configuration (in its order) and their chapter titles.</summary>
+/// <summary>
+/// The search pipeline of the service, built once per served set: the retriever, the served editions (the
+/// configuration's first, in its order), their chapter titles, the <see cref="ServedSet.Stamp"/> it was built for and the
+/// served version of each edition.
+/// </summary>
 internal sealed record SearchPipeline(
-    IRetriever Retriever, IReadOnlyList<Edition> Editions, IReadOnlyDictionary<(string Edition, int Chapter), string> ChapterTitles);
+    IRetriever Retriever,
+    IReadOnlyList<Edition> Editions,
+    IReadOnlyDictionary<(string Edition, int Chapter), string> ChapterTitles,
+    string Stamp,
+    IReadOnlyDictionary<string, int> Versions);
 
 /// <summary>Registers the search (spec 09 §4).</summary>
 public static class SearchSetup

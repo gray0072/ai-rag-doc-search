@@ -82,7 +82,7 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Changed_content_replaces_the_document_and_keeps_the_others()
+    public async Task Changed_content_adds_a_served_version_keeps_the_old_one_and_reuses_the_unchanged_vectors()
     {
         var books = CopyEnglishBooks();
         var factory = await CreateFactoryAsync(new() { ["Corpus:BooksPath"] = books });
@@ -94,13 +94,21 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
         await File.WriteAllTextAsync(oz, (await File.ReadAllTextAsync(oz, Ct)).Replace("Aunt Em", "Aunt Emma", StringComparison.Ordinal), Ct);
         var report = await ImportAsync(client);
 
-        report["documentsReplaced"]!.GetValue<int>().ShouldBe(1);
+        report["documentsUpdated"]!.GetValue<int>().ShouldBe(1);
         report["documentsUnchanged"]!.GetValue<int>().ShouldBe(2);
-        var replaced = report["documents"]!.AsArray().Single(d => d!["outcome"]!.GetValue<string>() == DocumentOutcomes.Replaced)!;
-        replaced["edition"]!.GetValue<string>().ShouldBe("oz/en");
-        // Chunks without "Aunt Em" have the same text as before: their vectors come from the AI cache.
-        report["embedding"]!["fromCache"]!.GetValue<int>().ShouldBeGreaterThan(0);
-        report["embedding"]!["fromCache"]!.GetValue<int>().ShouldBeLessThan(replaced["embeddings"]!.GetValue<int>());
+        var updated = report["documents"]!.AsArray().Single(d => d!["outcome"]!.GetValue<string>() == DocumentOutcomes.Updated)!;
+        updated["edition"]!.GetValue<string>().ShouldBe("oz/en");
+        updated["version"]!.GetValue<int>().ShouldBe(2);
+        updated["changes"]!["changed"]!.GetValue<int>().ShouldBeGreaterThan(0);
+        updated["changes"]!["added"]!.GetValue<int>().ShouldBe(0);
+        // Chunks without "Aunt Em" have the same text as before: their vectors are copied from the stored rows, and only
+        // the others reach the embedder (the in-memory AI cache has none of them).
+        var written = updated["embeddings"]!.GetValue<int>();
+        var reused = updated["embeddingsReused"]!.GetValue<int>();
+        reused.ShouldBeGreaterThan(0);
+        reused.ShouldBeLessThan(written);
+        report["embedding"]!["texts"]!.GetValue<int>().ShouldBe(written - reused);
+        report["embedding"]!["fromCache"]!.GetValue<int>().ShouldBe(0);
 
         var after = await DocumentsAsync(factory);
         after.Count.ShouldBe(3);
@@ -111,12 +119,19 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<DocSearchDbContext>();
-        (await db.Chunks.CountAsync(c => c.DocumentId == before["oz/en"].Id, Ct)).ShouldBe(0);
-        (await db.Paragraphs.CountAsync(p => p.DocumentId == before["oz/en"].Id, Ct)).ShouldBe(0);
+        // The old version stays (citable) but is retired; only the served version is in the index status.
+        var old = await db.Documents.SingleAsync(d => d.Id == before["oz/en"].Id, Ct);
+        old.Version.ShouldBe(1);
+        old.RetiredAt.ShouldNotBeNull();
+        (await db.Paragraphs.CountAsync(p => p.DocumentId == old.Id, Ct)).ShouldBeGreaterThan(0);
         (await db.Chunks.AnyAsync(c => c.DocumentId == after["oz/en"].Id && c.Text.Contains("Aunt Emma"), Ct)).ShouldBeTrue();
         var counts = await IndexStatus.CountAsync(db, factory.Services.GetRequiredService<IndexIdentity>(), Ct);
         counts.Documents.ShouldBe(3);
+        counts.Chunks.ShouldBe(930);
         counts.Embeddings.ShouldBe(counts.Chunks);
+
+        // A third import of the same files writes nothing.
+        (await ImportAsync(client))["changed"]!.GetValue<bool>().ShouldBeFalse();
     }
 
     [Fact]
@@ -233,12 +248,15 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
         return folder;
     }
 
+    /// <summary>The served version of each document.</summary>
     private static async Task<Dictionary<string, DocumentRow>> DocumentsAsync(DocSearchApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<DocSearchDbContext>();
-        return await db.Documents
-            .Select(d => new DocumentRow(d.Edition, d.Id, d.ContentHash, d.ImportedAt))
+        return await (
+            from e in db.Editions
+            join d in db.Documents on e.ServedDocumentId equals d.Id
+            select new DocumentRow(d.Edition, d.Id, d.ContentHash, d.ImportedAt))
             .ToDictionaryAsync(d => d.Edition, StringComparer.Ordinal, Ct);
     }
 

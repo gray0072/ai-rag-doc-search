@@ -48,7 +48,9 @@ internal sealed record VectorRow(
 /// worth it, ADR-0009.) The dimension is inlined (an integer of the configuration), since a partial index
 /// is used only when the query repeats its predicate literally.</item>
 /// </list>
-/// Equal distances are ordered as the in-memory <c>DenseIndex</c> orders equal scores: by the position of the edition in
+/// Both forms search only the served version of each document (I17, spec 11 §2: the join on
+/// <c>editions.served_document_id</c>), so a new version becomes visible at once and completely when its transaction
+/// commits. Equal distances are ordered as the in-memory <c>DenseIndex</c> orders equal scores: by the position of the edition in
 /// the configuration, then by the chunk's position in the edition (<c>chunks.ordinal</c>).
 /// <para>
 /// AI note: pgvector computes the distance in single precision and returns it as a double; the in-memory index
@@ -84,6 +86,7 @@ internal static class VectorQuery
                 FROM docs.chunk_embeddings e
                 JOIN docs.chunks c ON c.id = e.chunk_id
                 JOIN docs.documents d ON d.id = c.document_id
+                JOIN docs.editions s ON s.served_document_id = d.id
                 WHERE e.model = @model AND e.dimensions = @dimensions AND c.chunking = @chunking AND d.edition = ANY(@editions){conditions}
                 ORDER BY distance, array_position(@editions, d.edition), c.ordinal
                 LIMIT @depth
@@ -104,6 +107,7 @@ internal static class VectorQuery
                 FROM docs.chunk_embeddings e
                 JOIN docs.chunks c ON c.id = e.chunk_id
                 JOIN docs.documents d ON d.id = c.document_id
+                JOIN docs.editions s ON s.served_document_id = d.id
                 WHERE e.dimensions = {dimensions} AND e.model = @model AND e.dimensions = @dimensions AND c.chunking = @chunking AND d.edition = ANY(@editions){conditions}
                 ORDER BY e.vector::{halfvec} <=> @query::{halfvec}
                 LIMIT @depth)

@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace DocSearch.Api.Modules.Library;
 
 /// <summary>
-/// Library module (I16): <c>GET /api/books</c>, the latest imported version of every edition with its chapters, and
+/// Library module (I16): <c>GET /api/books</c>, the served version (I17) of every edition with its chapters, and
 /// <c>GET /api/chapters/{id}</c>, a whole chapter with links to the previous and next one, read from the database
 /// (<see cref="LibraryReader"/>), so a client can browse the books and read them without asking. Errors are Problem
 /// Details with a <c>code</c>: 400 for a malformed chapter id, 404 for a chapter no imported document has.
@@ -33,7 +33,7 @@ public static class LibraryModule
             .WithTags("Library")
             .WithSummary("The imported books with their chapters")
             .WithDescription(
-                "The latest imported version of every edition, ordered by edition id: title, author, translator, version, "
+                "The served version (I17) of every edition, ordered by edition id: title, author, translator, version, "
                 + "paragraph count and the chapters by number with their paragraph counts. Empty while nothing is imported.")
             .Produces<IReadOnlyList<LibraryBook>>();
 
@@ -44,7 +44,7 @@ public static class LibraryModule
             .WithSummary("A whole chapter with links to its neighbors")
             .WithDescription(
                 "The id is a corpus chapter id such as oz/en/c02 (c002 is the same chapter). Returns all paragraphs of the "
-                + "chapter from the latest imported version of its edition, and the previous and next chapter (null at the ends). "
+                + "chapter from the served version (I17) of its edition, and the previous and next chapter (null at the ends). "
                 + "400: invalid id (code invalidChapterId); 404: no such chapter (chapterNotFound).")
             .Produces<ChapterResponse>()
             .ProducesValidationProblem()

@@ -113,6 +113,9 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_chunk_embeddings_chunk_id_model");
 
+                    b.HasIndex("Model", "Dimensions", "ContentHash")
+                        .HasDatabaseName("ix_chunk_embeddings_model_dimensions_content_hash");
+
                     b.ToTable("chunk_embeddings", "docs");
                 });
 
@@ -258,6 +261,20 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("license");
 
+                    b.Property<string>("Markdown")
+                        .HasColumnType("text")
+                        .HasColumnName("markdown");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("origin");
+
+                    b.Property<DateTimeOffset?>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
                     b.Property<string>("Source")
                         .HasColumnType("text")
                         .HasColumnName("source");
@@ -285,6 +302,146 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                     b.ToTable("documents", "docs");
                 });
 
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.EditionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Book")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("book");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Edition")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("edition");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("language");
+
+                    b.Property<Guid?>("ServedDocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("served_document_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_editions");
+
+                    b.HasAlternateKey("Edition")
+                        .HasName("ak_editions_edition");
+
+                    b.HasIndex("ServedDocumentId")
+                        .HasDatabaseName("ix_editions_served_document_id");
+
+                    b.ToTable("editions", "docs");
+                });
+
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.JobRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<DateTimeOffset?>("HeartbeatAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("heartbeat_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
+
+                    b.Property<string>("Parameters")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters");
+
+                    b.Property<string>("Progress")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("progress");
+
+                    b.Property<DateTimeOffset>("QueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("queued_at");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("target");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("trigger");
+
+                    b.Property<string>("WorkerId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_jobs");
+
+                    b.HasIndex("Target")
+                        .IsUnique()
+                        .HasDatabaseName("ix_jobs_active_target")
+                        .HasFilter("state IN ('queued', 'running')");
+
+                    b.HasIndex("State", "QueuedAt")
+                        .HasDatabaseName("ix_jobs_state_queued_at");
+
+                    b.ToTable("jobs", "docs");
+                });
+
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ParagraphRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -295,6 +452,12 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ChapterId")
                         .HasColumnType("uuid")
                         .HasColumnName("chapter_id");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
 
                     b.Property<string>("CorpusId")
                         .IsRequired()
@@ -447,6 +610,26 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_chunks_documents_document_id");
+                });
+
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.DocumentRecord", b =>
+                {
+                    b.HasOne("DocSearch.Infrastructure.Persistence.EditionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("Edition")
+                        .HasPrincipalKey("Edition")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_documents_editions_edition");
+                });
+
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.EditionRecord", b =>
+                {
+                    b.HasOne("DocSearch.Infrastructure.Persistence.DocumentRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ServedDocumentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_editions_documents_served_document_id");
                 });
 
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.ParagraphRecord", b =>

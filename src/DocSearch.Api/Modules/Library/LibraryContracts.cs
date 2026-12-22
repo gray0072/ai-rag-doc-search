@@ -9,7 +9,7 @@ namespace DocSearch.Api.Modules.Library;
 /// <param name="Paragraphs">Paragraphs of the chapter.</param>
 public sealed record LibraryChapterSummary(string Id, int Number, string Title, int Paragraphs);
 
-/// <summary>The latest imported version of an edition.</summary>
+/// <summary>The served version (I17) of an edition.</summary>
 /// <param name="Book">Book id: <c>oz</c>.</param>
 /// <param name="Edition">Edition id: <c>oz/en</c>.</param>
 /// <param name="Language">Language of the edition: <c>en</c>, <c>ru</c> or <c>sv</c>.</param>

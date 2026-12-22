@@ -59,8 +59,8 @@ Problem Details and shown with a short message per `code` (`indexNotReady`, `too
 
 ### Library endpoints (module `Library`, I16)
 
-Read from the database like `GET /api/paragraphs/{id}`: the latest imported version of each edition (`documents`
-with the highest `version` of its `edition`). Module `Library` (`AddLibraryModule` / `MapLibraryEndpoints`), query
+Read from the database like `GET /api/paragraphs/{id}`: the served version (I17) of each edition (`editions.served_document_id`).
+Module `Library` (`AddLibraryModule` / `MapLibraryEndpoints`), query
 code `LibraryReader` in `DocSearch.Infrastructure.Reading`.
 
 `GET /api/books` → 200, the editions ordered by edition id; `[]` while nothing is imported:
@@ -70,7 +70,7 @@ code `LibraryReader` in `DocSearch.Infrastructure.Reading`.
   {
     "book": "oz", "edition": "oz/en", "language": "en",
     "title": "The Wonderful Wizard of Oz", "author": "L. Frank Baum", "translator": null,
-    "version": 1,                    // documents.version of the latest version
+    "version": 1,                    // documents.version of the served version (I17)
     "paragraphs": 1109,              // paragraphs of that version
     "chapters": [ { "id": "oz/en/c02", "number": 2, "title": "Chapter I. The Cyclone", "paragraphs": 20 } ]   // by number
   }
