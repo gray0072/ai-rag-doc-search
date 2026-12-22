@@ -134,7 +134,7 @@ they came from the cache (the parity view).
 
 `Budgets:ServiceDailyUsd` (default 1.00) caps the paid USD of all answers per UTC day, `Budgets:ClientDailyUsd`
 (default 0.25) the answers of one client; 0 turns a budget off. Before any model call, `POST /api/ask` sums
-`paid_usd` of today's turns (the service first, then the client) and answers **429** Problem Details with code
+`paid_usd` of today's rows of the table `spend` (the service first, then the client) and answers **429** Problem Details with code
 `budgetExceeded`, `scope`, `limitUsd`, `spentUsd`, `resetsAt` and a `Retry-After` header (seconds to the next UTC
 day). The check comes after validation and the conversation lookup and before the concurrency slot.
 
@@ -146,6 +146,10 @@ day). The check comes after validation and the conversation lookup and before th
   because `:` is not allowed. The header is not authentication, so for anonymous visitors the service budget is the
   real cap. Budgets, turns and ratings use this client id (`IClientIdResolver`); before I18 there were no users and
   only the header counted.
+- **Spend outlives the turn.** Every stored turn that paid something also writes a `spend` row (turn id, client id,
+  time, `paid_usd`; no foreign key), in the same transaction. Deleting a conversation deletes its turns but not their
+  spend, so it cannot reset a budget (review S18; the migration `I19_AddSpend` copied the spend of the existing turns).
+  The usage report still reads the turns.
 - **A soft cap.** Requests that run at the same time all pass the check, so a budget can be overshot by up to
   `Answers:MaxConcurrent` answers. Failed or cancelled answers store no turn, so what they paid is not counted.
 - Search (`POST /api/search`) is not budgeted: it is one embedding and one rerank call (~$0.0002).

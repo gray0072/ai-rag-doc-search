@@ -8,8 +8,9 @@ details and every number with its report are in [findings](findings.md); the exp
 [research plan](../spec/08-research-plan.md).
 
 **Setup in one paragraph.** Three public-domain books (*Oz*, *Alice*, *The Jungle Book*; 190k tokens of English text);
-150 golden questions with evidence spans, each in English, Russian and Swedish (dev 55 questions, test 89; types
-`fact`, `detail`, `paraphrase`, `multi-hop`, `aggregation`, `cross-book`, `unanswerable`); retrieval scored by the share
+150 golden questions with evidence spans, each in English, Russian and Swedish (dev 61 questions, test 89; 55 and 80
+of them answerable; types `fact`, `detail`, `paraphrase`, `multi-hop`, `aggregation`, `cross-book`, `unanswerable`);
+retrieval scored by the share
 of evidence within a token budget (recall@B2000), answers judged by Claude Haiku 5.5 (calibrated against 40 hand
 labels, kappa 0.84). Choices were made on dev and confirmed on test; every difference has a 95% bootstrap CI over
 questions, and a difference inside the CI is called "no difference". Only cheap models were used: DeepSeek V4.1 Flash
@@ -71,8 +72,8 @@ contexts × LLM reranker / none):
   them fit, so reordering the top 20 changes nothing that is sent. A reranker must reorder more candidates than the
   budget holds.
 - **Two interactions seen on dev did not replicate on test** (chunk contexts helping small chunks and the local model:
-  +0.07 / +0.06 on dev, 0.00 / −0.01 on test). With 55 dev questions, a two-way interaction among twelve is easy to find
-  by chance.
+  +0.07 / +0.06 on dev, 0.00 / −0.01 on test). With 55 answerable dev questions, a two-way interaction among twelve is
+  easy to find by chance.
 - **Answer methods**: the agent +0.03 [0.00, +0.06] over RAG over all types; the whole book with an LLM book router
   only +0.01 [−0.02, +0.05], because the 3% of questions it sends to a wrong book all fail (EXP-10 measured +0.04 with
   the book known).

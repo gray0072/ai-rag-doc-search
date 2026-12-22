@@ -74,12 +74,13 @@ erDiagram
 | `conversations` (I15) | `id`, `title` (the first question, at most 80 characters), `created_at`, `updated_at` (the time of the last turn); I18: `owner_id` (the user id or the anonymous `ds_anon` id; `Guid.Empty` for conversations from before I18, [12 §5](12-users-access.md#5-anonymous-visitors-and-conversations)). | index on `updated_at` (the list shows the latest); I18: (`owner_id`, `updated_at`) |
 | `turns` (I15) | `id`, `conversation_id`, `seq` (1, 2, … in the conversation), `question` (as asked), `standalone_question` (the rewrite of a follow-up; null when not rewritten), `language`, `method` (`agent`, `rag`), `answer` (the answer text with its citation brackets), `answerable`, `citations` (`text[]`, the valid cited paragraph ids in order of first mention), `input_tokens`, `output_tokens`, `cost_usd` (answer-model and rewrite calls of the turn), `created_at` | unique (`conversation_id`, `seq`) |
 | `feedback` (I19) | `id`, `turn_id`, `rating` (`up`, `down`), `reason` (at most 1000 characters), `client_id`, `created_at`, `updated_at` ([13 §4](13-observability.md#feedback)) | unique (`turn_id`), index on `updated_at`; cascade with the turn |
+| `spend` (I19, review S18) | `id`, `turn_id` (no foreign key), `client_id`, `created_at`, `paid_usd` of each turn that paid: what the daily budgets sum ([13 §4](13-observability.md#budgets)) | indexes on `created_at` and (`client_id`, `created_at`); kept when the conversation is deleted |
 
 - I18 (migration `I18_UsersAndAccess`): the Identity tables in schema `identity`, `groups`, `group_members`,
   `edition_readers`, `editions.is_public` (existing documents made public) and `conversations.owner_id`
   ([12 §3](12-users-access.md#3-document-access)).
 
-- I19 (migration `I19_AddTurnCostAndFeedback`): `turns` gains `paid_usd`, `provider_calls`, `cache_hits` (what the request paid), `trace_id` and `client_id` (default `anonymous`), indexes on `created_at`, (`client_id`, `created_at`) and `trace_id` ([13 §4](13-observability.md#4-cost-budgets-and-feedback)).
+- I19 (migration `I19_AddTurnCostAndFeedback`): `turns` gains `paid_usd`, `provider_calls`, `cache_hits` (what the request paid), `trace_id` and `client_id` (default `anonymous`), indexes on `created_at`, (`client_id`, `created_at`) and `trace_id` ([13 §4](13-observability.md#4-cost-budgets-and-feedback)). The migration `I19_AddSpend` (review S18) adds `spend` and copies the spend of the existing turns.
 
 - Several chunkings and embedding models can live side by side: a search filters by the `chunking` and `model` of its
   configuration, as in FilmSearch [ADR-0008](https://github.com/gray0072/ai-rag-film-search/blob/main/docs/adr/0008-vector-storage-per-dimension.md).
@@ -495,8 +496,9 @@ Response 200:
 ```
 
 Errors: 400 `invalidParagraphId` (not a corpus paragraph id), 400 `neighborsOutOfRange`, 404 `paragraphNotFound` (a
-well-formed id that is not in the database, for example a translated edition, which the service does not import; since
-I18 also a paragraph of a document the request may not read, with `?version=N` too).
+well-formed id that is not in the database, for example a translated edition, which the corpus import skips until an
+administrator uploads it (I17); since I18 also a paragraph of a document the request may not read, with `?version=N`
+too).
 
 ### Conversations
 
@@ -617,10 +619,13 @@ Every `/api/admin/...` endpoint answers 401 without a signed-in user and 403 for
 | `Answers:TimeoutSeconds` | 90 | I15: time limit of one ask request (504 `answerTimeout` or the `error` event `timeout`). |
 | `Answers:MaxConcurrent` | 4 | I15: answers in progress at once; more get 429 `tooManyRequests`. |
 | `Answers:HistoryTurns` | 3 | I15: previous turns of a conversation given to the follow-up rewrite. |
+| `Jobs:RunWorker`, `Jobs:PollIntervalMs`, `Jobs:HeartbeatIntervalMs`, `Jobs:LeaseSeconds`, `Jobs:MaxAttempts` | true, 1000, 2000, 60, 3 | I17: the job worker of the API process ([11 §7](11-documents.md#7-configuration)); validated at startup. |
+| `Documents:MaxUploadBytes` | 5242880 | I17: the largest Markdown upload, 5 MB ([11 §7](11-documents.md#7-configuration)). |
 | `Budgets:ServiceDailyUsd`, `Budgets:ClientDailyUsd` | 1.00, 0.25 | I19: daily budgets in USD; 0: no limit ([13 §4](13-observability.md#budgets)). |
 | `Telemetry:CaptureContent` | false | I19: content in spans, Development only ([13 §5](13-observability.md#5-content-capture)). |
 | `Auth:AllowRegistration` | true | I18: anyone may create an account ([12 §6](12-users-access.md#6-configuration)). |
 | `Auth:Admin:Email`, `Auth:Admin:Password` | email `admin@docsearch.local` in Development; password in user secrets | I18: the admin account seeded at startup. The password never in files: `dotnet user-secrets set Auth:Admin:Password <password> --project src/DocSearch.Api`. |
+| `DataProtection:KeysPath` | empty (ASP.NET Core's default key folder) | I18: the folder of the data protection keys that sign the auth cookies. The image sets `/var/lib/docsearch/keys`, a volume in compose, so a restart does not sign everyone out ([15 §2](15-deployment.md#2-images)). |
 | `AI:*` | | Providers, profiles and prices, the same shape as the lab's `AI` section. The API's `appsettings.json` holds only the profiles its configuration files name (`gemini-embedding`, `deepseek-flash`: embedding, rerank, the agent, RAG and the follow-up rewrite), with the same options as the lab. |
 | `AI:CachePath` | `.cache/ai-cache.db` | The embedding and chat response cache; relative to the repository root, so the service shares the lab's file. `:memory:` is a cache in memory (integration tests). |
 | `AI:Providers:openrouter:ApiKey` | user secrets of `DocSearch.Api` | Never in files: `dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api`. |
@@ -637,6 +642,7 @@ Every `/api/admin/...` endpoint answers 401 without a signed-in user and 403 for
   image (I21) keeps the repository layout under `/app` (`DocSearch.slnx`, `data/books`, `evals/configs`), so the same
   relative values work there; elsewhere give absolute paths. The deployment's settings are environment variables
   ([15 §4](15-deployment.md#4-configuration-and-secrets)).
+- The full list of settings with their audience: [handbook: configuration](../handbook/configuration.md).
 - The unit test `ServiceSettingsTests` checks that every provider, profile and price of the API equals the lab's.
 - AI note: the cache key of an embedding or a chat response includes the endpoint, the model id, the dimensions, the
   prefix and every output-changing option ([02 §6](02-architecture.md#6-caching)). A profile in the API that differs

@@ -4,7 +4,14 @@
 
 - **Iteration:** I16, I17, I18, I19, I20, I21, I22
 - **Agent:** Claude Code (an agent per iteration, in parallel worktrees where the iterations are independent, then a review agent)
-- **Outcome:** _filled in at the end of the session_
+- **Outcome:** I16–I22 done, one commit each, then a review commit. Agents in parallel worktrees: I16, I17, I19, I20
+  and the I22 guide; then I18 and I21 in parallel; then the rest of I22 and the review. Merged by hand (I16's
+  `LibraryReader` changed to read I17's served version; I19's migration generated again after I17's). Retrieval and
+  answer parity stayed 183 of 183 on dev (I17, I18). One paragraph changed in *Oz*: 1 of 279 texts embedded,
+  $0.00003 against $0.009. I21 found that the rerank prompt used the platform line break, so Linux missed the cache;
+  now a fixed CRLF. The review fixed a budget bypass (deleting a conversation reset the daily spend; new `spend`
+  table), the indexer's cost count, and CRLF in the CI files. No access leak was found. Tests 538 → 646, web tests 51 +
+  5 e2e. Cloud spend ≈ $0.01. Owner steps: push, publish the `ci-cache` release asset, enable Pages.
 
 ---
 

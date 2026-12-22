@@ -215,6 +215,14 @@ Done on 2026-12-22 (session S18).
 - I21: no worker image is needed; a second API replica is safe (one job at a time across processes), or set
   `Jobs:RunWorker=false` on all but one.
 
+### Review (S18)
+
+The review after the merge of I16–I22 found that `DocumentIndexer` counted its embedding usage from a mark in the
+service's shared `AiUsageLedger`: a search running at the same time with the same embedding profile was counted into
+the index run, and the service's ledger kept every AI call of the process (it only grew). Fixed: the run counts its
+calls in an I19 `AiUsageScope` (async flow only), and the service's ledger keeps no entries (`keepEntries: false`; the
+metrics and the scopes still get every entry).
+
 ---
 
 **Previous:** [I16](I16-chat-ui.md) · **Next:** [I18](I18-users-access-rights.md) ·

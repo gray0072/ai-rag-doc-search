@@ -24,8 +24,8 @@ public sealed record TurnCost(
     int ProviderCalls, int CacheHits, string? TraceId, DateTimeOffset CreatedAt);
 
 /// <summary>
-/// The cost of the answers (I19, spec 13 §4) from the stored turns: the daily budgets checked before an answer, the usage
-/// per day and the most expensive answers. Scoped (the request's <see cref="DocSearchDbContext"/>). A day is a UTC day.
+/// The cost of the answers (I19, spec 13 §4): the daily budgets checked before an answer (from the <c>spend</c> rows, which
+/// outlive deleted conversations), the usage per day and the most expensive answers (from the stored turns). Scoped (the request's <see cref="DocSearchDbContext"/>). A day is a UTC day.
 /// <para>
 /// A turn is stored only when its answer is complete (spec 09 §4), so a request that failed after paying for some calls
 /// is not counted here (the metric <c>docsearch.ai.cost</c> counts it); the guardrails of NFR-9 bound its cost. Answers
@@ -43,7 +43,7 @@ public sealed class UsageStore(DocSearchDbContext db, IOptions<BudgetOptions> op
 
     /// <summary>
     /// The first budget the day's spend has reached: the service's, then the client's; null when the question may be
-    /// answered. Two small SQL sums over the turns of today.
+    /// answered. Two small SQL sums over today's spend rows.
     /// </summary>
     public async Task<BudgetRefusal?> CheckAsync(string clientId, CancellationToken cancellationToken)
     {
@@ -143,13 +143,14 @@ public sealed class UsageStore(DocSearchDbContext db, IOptions<BudgetOptions> op
 
     private async Task<decimal> SpentAsync(DateTimeOffset from, string? clientId, CancellationToken cancellationToken)
     {
-        var turns = db.Turns.AsNoTracking().Where(t => t.CreatedAt >= from);
+        // The spend rows, not the turns: a deleted conversation still counts.
+        var spend = db.Spend.AsNoTracking().Where(s => s.CreatedAt >= from);
         if (clientId is not null)
         {
-            turns = turns.Where(t => t.ClientId == clientId);
+            spend = spend.Where(s => s.ClientId == clientId);
         }
 
-        return await turns.SumAsync(t => t.PaidUsd, cancellationToken).ConfigureAwait(false);
+        return await spend.SumAsync(s => s.PaidUsd, cancellationToken).ConfigureAwait(false);
     }
 }
 

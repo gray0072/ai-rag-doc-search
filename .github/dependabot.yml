@@ -48,8 +48,18 @@ updates:
       testing:
         patterns: ["@playwright/test", "@testing-library/*", "jsdom"]
 
+  # I22: the documentation website (tools/docs-site/package.json).
+  - package-ecosystem: npm
+    directory: /tools/docs-site
+    schedule:
+      interval: weekly
+    groups:
+      docs-site:
+        patterns: ["*"]
+
   # I21: base images of deploy/docker/*.Dockerfile and the images of deploy/compose.yaml (pgvector, Caddy, the Aspire
-  # dashboard). The pgvector tag is also in AppHost.cs and PostgresFixture.cs: keep the three equal by hand.
+  # dashboard). The pgvector tag is also in deploy/compose.smoke.yaml, AppHost.cs and PostgresFixture.cs: keep the four
+  # equal by hand.
   - package-ecosystem: docker
     directory: /deploy/docker
     schedule:

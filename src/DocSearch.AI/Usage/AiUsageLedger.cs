@@ -51,14 +51,21 @@ public sealed record AiUsageTotal(
 /// service) and to <paramref name="onRecord"/> (the service's metrics, I19).
 /// </summary>
 /// <param name="onRecord">Called with every entry; null: nothing.</param>
-public sealed class AiUsageLedger(Action<AiUsageEntry>? onRecord = null)
+/// <param name="keepEntries">Keep the entries for <see cref="Entries"/> and <see cref="Totals"/> (a lab run). The
+/// service passes false: it runs for weeks, counts with <see cref="AiUsageScope"/> and the metrics, and a ledger that
+/// kept every call would only grow.</param>
+public sealed class AiUsageLedger(Action<AiUsageEntry>? onRecord = null, bool keepEntries = true)
 {
     private readonly ConcurrentQueue<AiUsageEntry> _entries = new();
 
     public void Record(AiUsageEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        _entries.Enqueue(entry);
+        if (keepEntries)
+        {
+            _entries.Enqueue(entry);
+        }
+
         AiUsageScope.Current?.Record(entry);
         onRecord?.Invoke(entry);
     }

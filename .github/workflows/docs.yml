@@ -20,9 +20,10 @@ on:
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
+# Pull requests cancel their older runs; a run on main is never cancelled (it may be deploying to Pages).
 concurrency:
   group: docs-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -68,6 +69,10 @@ jobs:
     permissions:
       pages: write
       id-token: write
+    # One deployment at a time, never cancelled halfway.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -67,7 +67,7 @@ public sealed class ApiSmokeTests(PostgresFixture postgres) : IAsyncLifetime
         hnsw.ShouldContain("USING hnsw (((vector)::halfvec(3072)) halfvec_cosine_ops)");
         hnsw.ShouldContain("WHERE (dimensions = 3072)");
         tables.Order(StringComparer.Ordinal).ShouldBe(
-            ["__ef_migrations_history", "chapters", "chunk_embeddings", "chunks", "conversations", "documents", "edition_readers", "editions", "feedback", "group_members", "groups", "jobs", "paragraphs", "turns"]);
+            ["__ef_migrations_history", "chapters", "chunk_embeddings", "chunks", "conversations", "documents", "edition_readers", "editions", "feedback", "group_members", "groups", "jobs", "paragraphs", "spend", "turns"]);
         // I18: ASP.NET Core Identity in its own schema.
         identityTables.Order(StringComparer.Ordinal).ShouldBe(["role_claims", "roles", "user_claims", "user_logins", "user_roles", "user_tokens", "users"]);
         vectorType.ShouldBe("vector");

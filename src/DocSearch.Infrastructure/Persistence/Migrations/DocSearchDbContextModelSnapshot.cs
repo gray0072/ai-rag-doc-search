@@ -746,6 +746,44 @@ namespace DocSearch.Infrastructure.Persistence.Migrations
                     b.ToTable("paragraphs", "docs");
                 });
 
+            modelBuilder.Entity("DocSearch.Infrastructure.Persistence.SpendRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal>("PaidUsd")
+                        .HasPrecision(14, 8)
+                        .HasColumnType("numeric(14,8)")
+                        .HasColumnName("paid_usd");
+
+                    b.Property<Guid>("TurnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("turn_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_spend");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_spend_created_at");
+
+                    b.HasIndex("ClientId", "CreatedAt")
+                        .HasDatabaseName("ix_spend_client_id_created_at");
+
+                    b.ToTable("spend", "docs");
+                });
+
             modelBuilder.Entity("DocSearch.Infrastructure.Persistence.TurnRecord", b =>
                 {
                     b.Property<Guid>("Id")

@@ -137,7 +137,7 @@ tokens than Latin text); reports of cost use the counts returned by the provider
 |---|---|---|
 | Embeddings | SHA-256 of endpoint + model id + dimensions + the input with its prefix | Re-indexing with other retrieval settings costs nothing; a chunking change embeds only new chunk texts. The endpoint keeps a model id served elsewhere (another quantization) from hitting. Matryoshka truncation happens after the cache, so every truncation of a model shares the full vectors; `lab index bench` writes without reading (a cold build for timing). |
 | Chunk contexts (contextual retrieval) | model id + prompt version + chunk hash + chapter/book hash | The most expensive index step; computed once per strategy. |
-| Chat completions (opt-in per profile) | hash of endpoint + model id + messages + output-changing options (temperature, output limit, reasoning effort, response format, …); temperature 0 and no tools only | Re-scoring answers with a new judge without generating them again. |
+| Chat completions (opt-in per profile) | hash of endpoint + model id + messages + output-changing options (temperature, output limit, reasoning effort, response format, …); temperature 0 only, streaming calls never. Since I12 calls with tools are cached too: the tool declarations (name, description, schema), the tool mode and the tool results in the history are in the key; calls without tools keep their old keys | Re-scoring answers with a new judge without generating them again; a re-run of the agent that gets the same tool results replays it. |
 
 The cache is one SQLite file, `.cache/ai-cache.db` (gitignored; [ADR-0004](../adr/0004-ai-cache-sqlite.md)).
 Deleting it is always safe; `lab cache stats` shows the entries per kind and model.

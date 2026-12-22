@@ -86,7 +86,8 @@ public sealed class DocumentIndexer(IServiceScopeFactory scopes, IPipelineAi ai,
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(works);
         var started = timeProvider.GetTimestamp();
-        var ledgerMark = ai.Providers.Ledger.Entries.Count;
+        // The calls of this run only (I19's scope follows the async flow): a search running at the same time is not counted.
+        using var usage = AiUsageScope.Begin();
         var (config, identity) = target;
 
         // 1. Chunk and enrich exactly as the lab's index build does.
@@ -149,7 +150,7 @@ public sealed class DocumentIndexer(IServiceScopeFactory scopes, IPipelineAi ai,
             documents.Add(await WriteAsync(identity, plans[i], vectors, reused, cancellationToken).ConfigureAwait(false));
         }
 
-        return new IndexRun(documents, Usage(identity, ledgerMark), Math.Round(timeProvider.GetElapsedTime(started).TotalSeconds, 3));
+        return new IndexRun(documents, Usage(identity, usage.Entries), Math.Round(timeProvider.GetElapsedTime(started).TotalSeconds, 3));
     }
 
     /// <summary>SHA-256 of the edition's header (title and metadata, sorted) and normalized text.</summary>
@@ -486,10 +487,10 @@ public sealed class DocumentIndexer(IServiceScopeFactory scopes, IPipelineAi ai,
         };
     }
 
-    /// <summary>The embedding calls of the target's profile since <paramref name="mark"/> (a search running at the same time adds its query embeddings).</summary>
-    private EmbeddingUsage Usage(IndexIdentity identity, int mark)
+    /// <summary>The embedding calls of the target's profile among the run's <paramref name="recorded"/> calls.</summary>
+    private static EmbeddingUsage Usage(IndexIdentity identity, IReadOnlyList<AiUsageEntry> recorded)
     {
-        var entries = ai.Providers.Ledger.Entries.Skip(mark)
+        var entries = recorded
             .Where(e => e.Operation == AiOperation.Embedding && string.Equals(e.Profile, identity.EmbeddingProfile, StringComparison.OrdinalIgnoreCase))
             .ToList();
         return new EmbeddingUsage(

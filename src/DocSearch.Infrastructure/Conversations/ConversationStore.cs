@@ -192,6 +192,12 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
                 ClientId = turn.ClientId,
             });
 
+            // The budgets count the spend, which outlives the turn (deleting a conversation must not reset a budget).
+            if (turn.PaidUsd > 0)
+            {
+                db.Spend.Add(new SpendRecord { Id = Guid.CreateVersion7(now), TurnId = turn.TurnId, ClientId = turn.ClientId, CreatedAt = now, PaidUsd = turn.PaidUsd });
+            }
+
             try
             {
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

@@ -208,6 +208,18 @@ Checks of the CI step, run locally exactly as CI runs it (`bash tools/eval/ci-ca
 - I19: user feedback (thumbs down) could choose the live turns to judge first.
 - A turn could store the ids of its context passages, so the live judge sees the whole context (a schema change).
 
+### Review (S18)
+
+- `lab eval ci --update-reference` / `--export-cache` wrote `evals/ci/reference.json` and `cache.json` with CRLF on
+  Windows (`System.Text.Json` indents with `Environment.NewLine`). `CiReference.Json` now sets `NewLine = "\n"`; the
+  test checks both files have no CR.
+- `tools/eval/ci-cache.sh` unpacked the cache only when the `.gz` was newer than the `.db`, so a local replay could use
+  a `.db` changed by a local run; it now unpacks every time.
+- Checked and fine: every text that goes into a cache key (prompts, tool results, agent context, judge messages) uses
+  `\n` or the fixed `LlmListwiseReranker.LineBreak`; prompt files are LF by `.gitattributes`.
+- Not fixed (owner action): the pre-release `ci-cache` with the file named in `evals/ci/cache.json` is not on GitHub
+  yet; run `bash tools/eval/ci-cache.sh publish` before the push, or the `eval` job and the release smoke test fail.
+
 ---
 
 **Previous:** [I19](I19-observability-cost.md) · **Next:** [I21](I21-deployment.md) ·

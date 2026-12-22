@@ -234,6 +234,16 @@ The first start of a production stack has an empty cache: the import embeds the 
 ### Sessions
 - S18 (2026-12-22): this iteration, in a parallel worktree next to I18.
 
+### Review (S18)
+
+- `release.yml` put `github.ref_name` (the tag) and other context values into the script text; they now reach it as
+  environment variables (no script injection through a tag name).
+- `deploy/backup.sh` left a partial `.dump` when `pg_dump` failed, and it counted among the 10 kept dumps; it now
+  writes a `.tmp` file and renames it on success.
+- `deploy/.env.example` now warns that the API's cookies are Secure, so `SITE_ADDRESS=:80` on a server address (not
+  localhost) breaks signing in.
+- Dependabot and AGENTS.md: the pgvector tag is in four places (also `compose.smoke.yaml`); the comment said three.
+
 ---
 
 **Previous:** [I20](I20-evaluation-ci.md) · **Next:** [I22](I22-documentation-showcase.md) ·

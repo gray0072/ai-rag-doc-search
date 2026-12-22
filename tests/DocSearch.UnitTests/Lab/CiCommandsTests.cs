@@ -123,6 +123,8 @@ public sealed class CiCommandsTests : IDisposable
         written.Runs.Select(r => r.Name).ShouldBe(["retrieval", "rag"]);
         written.Find("rag", AnswerMetrics.Correctness)!.Questions.ShouldBe(new Dictionary<string, double> { ["oz-001"] = 0.5, ["oz-002"] = 0.5 });
         written.Judge!.Profile.ShouldBe("judge");
+        (await File.ReadAllTextAsync(reference, Ct)).ShouldNotContain('\r'); // committed files: LF on every platform
+        (await File.ReadAllTextAsync(_folder.File(CiCacheManifest.FileName), Ct)).ShouldNotContain('\r');
         File.Exists(Path.Combine(reports, "ci-rag.md")).ShouldBeTrue();
         File.Exists(Path.Combine(reports, "ci-retrieval.json")).ShouldBeTrue();
 

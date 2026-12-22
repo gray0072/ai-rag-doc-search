@@ -37,9 +37,8 @@ download() {
       || { echo "Cannot download $file from the release '$release'. Was it published (bash tools/eval/ci-cache.sh publish)?" >&2; exit 2; }
   fi
   check
-  if [ ! -f "$unpacked" ] || [ "$folder/$file" -nt "$unpacked" ]; then
-    gzip -dc "$folder/$file" > "$unpacked"
-  fi
+  # Always unpacked again (cheap): a local run may have written into the unpacked file, and CI replays the release.
+  gzip -dc "$folder/$file" > "$unpacked"
   echo "CI cache: $folder/$file -> $unpacked"
 }
 

@@ -275,10 +275,12 @@ hidden chunk's, so a reader's search ranks that chunk first, while the question 
 
 - **HTTPS and a reverse proxy.** The cookies are always `Secure`. Browsers and curl accept them from `localhost` and
   `127.0.0.1` over http (the dev setup); a deployment must serve the app over https, and behind a TLS-terminating proxy
-  the API needs the forwarded headers configured.
-- **Data protection keys.** The cookie is encrypted with ASP.NET Core data protection keys, which are not configured:
-  they stay in the host's default key ring. In a container that is replaced, or with several replicas, the keys must
-  be persisted and shared, else every sign-in breaks at a restart.
+  the API needs the forwarded headers configured. Done in I21: Caddy serves HTTPS and the API trusts its forwarded
+  headers ([15 §3](15-deployment.md#3-edge-proxy)).
+- **Data protection keys.** The cookie is encrypted with ASP.NET Core data protection keys. In a container that is
+  replaced, or with several replicas, the keys must be persisted and shared, else every sign-in breaks at a restart.
+  Done in I21: `DataProtection:KeysPath` (a volume in compose); without it the host's default key ring is used
+  ([15 §2](15-deployment.md#2-images)).
 - **Secrets in production**: `Auth:Admin:Password` and the OpenRouter key from a secret store.
 - **Rate limits on login** beyond the account lockout (per IP), email confirmation, password reset, granting the admin
   role to other users, and admin pages in the web app.

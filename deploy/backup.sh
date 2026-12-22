@@ -14,7 +14,9 @@ fi
 
 mkdir -p backups
 file="backups/docsearch-$(date -u +%Y%m%dT%H%M%SZ).dump"
-compose exec -T postgres pg_dump -U docsearch -d docsearch --format=custom > "${file}"
+# A failed dump leaves no partial file among the kept ones.
+compose exec -T postgres pg_dump -U docsearch -d docsearch --format=custom > "${file}.tmp"
+mv "${file}.tmp" "${file}"
 echo "Backup: ${file} ($(du -h "${file}" | cut -f1))"
 
 ls -1t backups/*.dump | tail -n +11 | xargs -r rm --

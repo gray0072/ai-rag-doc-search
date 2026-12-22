@@ -73,6 +73,9 @@ public sealed class UsageAndFeedbackTests(AnswersApiFixture fixture) : IClassFix
         var paid = await AskAsync(client, new { question = "Who lived in the little house on the Kansas prairie?", method = "rag" });
         paid.Paid!.Usd.ShouldBeGreaterThan(0.000001m);
 
+        // Deleting the conversation does not give the money back: the budget counts the spend, not the turns.
+        (await client.DeleteAsync($"/api/conversations/{paid.ConversationId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
         var calls = fixture.Fake.Requests.Count;
         using var refused = await client.PostAsJsonAsync("/api/ask", new { question = "Who was Uncle Henry?", method = "rag" }, Ct);
 

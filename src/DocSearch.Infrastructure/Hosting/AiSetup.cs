@@ -53,7 +53,8 @@ public static class AiSetup
         services.AddOptions<TelemetryOptions>().Bind(configuration.GetSection(TelemetryOptions.SectionName)).ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TelemetryOptions>, TelemetryOptions.Validation>());
         services.TryAddSingleton<AiMetrics>();
-        services.AddSingleton(sp => new AiUsageLedger(sp.GetRequiredService<AiMetrics>().Record));
+        // The service keeps no ledger entries: an answer or an index run counts its calls in an AiUsageScope (I19).
+        services.AddSingleton(sp => new AiUsageLedger(sp.GetRequiredService<AiMetrics>().Record, keepEntries: false));
         services.AddSingleton(sp => new AiProviders(
             sp.GetRequiredService<IOptions<AiOptions>>().Value,
             sp.GetRequiredService<SqliteAiCache>(),

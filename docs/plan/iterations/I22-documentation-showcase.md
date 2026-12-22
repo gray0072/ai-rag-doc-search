@@ -140,13 +140,38 @@ path, and a website built from the same Markdown. No application behavior change
 - Small fixes found while writing: the deployment runbook said a backup is about 30 MB, I21 measured 15 MB;
   `DASHBOARD_PORT` was used by `compose.yaml` but missing from `deploy/.env.example` and spec 15 §4 (both added).
 
-**Open issues** (found by the handbook pass, not fixed here)
+**Open issues** (found by the handbook pass; all four fixed by the review below)
 - Spec 09 §5 lists no `Jobs:*`, `Documents:MaxUploadBytes` or `DataProtection:KeysPath` rows (the configuration
   reference has them).
 - Spec 02 §6 says chat responses are cached only without tools; since I12 calls with tools are cached too.
 - The prompts README in `src/DocSearch.AI/Prompts` lists `agent` v1 only; `agent.v2` exists and is used.
 - The research summary says the dev split has 55 questions; `golden.jsonl` has 61 dev questions (to check against the
   split's definition before a change).
+
+**Review (S18)** of I16–I22 after the merge (one commit, `I16-I22: fix review findings`). Found and fixed:
+- I19 × I15/I18 (the most severe): deleting a conversation deleted its turns and with them the day's spend, so a
+  client could reset its budget (and the service budget). Budgets now sum a separate table `spend` (migration
+  `I19_AddSpend`); see the I19 Result.
+- I17 × I19: `DocumentIndexer` counted its embedding usage from a mark in the shared ledger (concurrent searches
+  counted in) and the service's ledger kept every AI call forever; the run now uses an `AiUsageScope` and the service's
+  ledger keeps no entries.
+- I20: `reference.json` and `cache.json` were written with CRLF on Windows (now LF); `ci-cache.sh` reuses no stale
+  unpacked cache.
+- I21: the release workflow takes the tag name through the environment, `backup.sh` leaves no partial dump, the
+  `.env.example` warns about Secure cookies over plain HTTP.
+- I22: the docs workflow no longer cancels a running Pages deployment on main; Dependabot also updates
+  `tools/docs-site`; the four open issues above (spec 09 §5, spec 02 §6, the prompts README; the summary's "dev 55"
+  was the answerable dev questions: now "61 dev (55 answerable)"); AGENTS.md (paragraph versions and access, I21 done
+  items, the project paragraph) and spec 12 §9.
+- Checked and found fine: access filtering on every read path (the vector SQL in both the exact and the HNSW form, the
+  agent's `search` and `read`, RAG, citations, paragraphs with `?version=`, books and chapters, conversations and
+  ratings of another owner, the follow-up rewrite, admin lists behind the `admin` policy); the served version in
+  `LibraryReader`, `ParagraphReader` and the vector query; cache-key texts use `\n` (no `AppendLine` or
+  `Environment.NewLine` in prompts, tool results or agent context); the web app's types and SSE events against the API
+  records (only optional fields of I19 are not read: `traceId`, `paid`, `feedback`); workflow paths, triggers (`v*`
+  does not match `ci-cache`), pinned image tags and the Docker naming rules.
+- Not fixed: the anonymous budget is one shared client unless `X-Client-Id` is sent (by design, spec 13 §4); failed or
+  cancelled answers are not counted in the budgets (documented soft cap).
 
 **Steps for the owner** (repository settings are not changed by the agent)
 1. Push `main`.

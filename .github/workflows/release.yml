@@ -47,13 +47,16 @@ jobs:
 
       - name: Image names and tag
         id: meta
+        # The tag name reaches the script as an environment variable, never as text of the script.
+        env:
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
         run: |
-          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
-          if [ "${{ github.ref_type }}" = "tag" ]; then tag="${{ github.ref_name }}"; else tag="sha-${GITHUB_SHA::12}"; fi
-          publish="${{ github.event_name == 'push' || inputs.publish }}"
+          owner="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then tag="$GITHUB_REF_NAME"; else tag="sha-${GITHUB_SHA::12}"; fi
+          publish="$PUBLISH"
           {
             echo "IMAGE_PREFIX=ghcr.io/${owner}/docsearch"
-            echo "IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}"
+            echo "IMAGE_SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
             echo "DOCSEARCH_TAG=${tag}"
           } >> "$GITHUB_ENV"
           echo "publish=${publish}" >> "$GITHUB_OUTPUT"

@@ -15,10 +15,12 @@ The research (I00–I13) is done ([summary](docs/research/summary.md)). The serv
 documentation showcase, added the hub, guide, journal, handbook and website): since I14 an Aspire AppHost runs
 PostgreSQL + pgvector and an API that imports the books and answers `POST /api/search` with the recommended retrieval;
 since I15 `POST /api/ask` answers with the agent (or single-shot RAG) as JSON or Server-Sent Events, with resolved
-citations and conversations; both with the lab's numbers (parity runs). Since I18 users sign in (ASP.NET Core Identity,
-a cookie), `/api/admin` needs the role `admin`, and each document has an access list (public, users, groups) that every
-read path enforces; anonymous visitors read the public corpus. Since I21 it also runs from Docker images with one
-compose file behind Caddy (`deploy/`). Lab and service share one pipeline library (`DocSearch.Pipeline`,
+citations and conversations; both with the lab's numbers (parity runs). A web app (I16, `src/web`) chats with
+citations and a reading pane; documents have versions, re-indexed through a job queue (I17); answers carry traces,
+cost, budgets and feedback (I19); CI replays an offline evaluation (I20). Since I18 users sign in (ASP.NET Core
+Identity, a cookie), `/api/admin` needs the role `admin`, and each document has an access list (public, users, groups)
+that every read path enforces; anonymous visitors read the public corpus. Since I21 it also runs from Docker images
+with one compose file behind Caddy (`deploy/`). Lab and service share one pipeline library (`DocSearch.Pipeline`,
 [ADR-0008](docs/adr/0008-service-architecture.md)). It is the sibling of
 [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search) (FilmSearch, at `../ai-rag-film-search`), whose
 conventions and provider code it reuses. The owner's goal is to grow from full-stack developer to AI engineer, so
@@ -417,8 +419,9 @@ Service pitfalls (M5, from I14):
   money paid). Query ids reach no prompt or cache key. A `books` filter or `Answers:MaxSteps` below `answer.steps`
   changes the agent's tools or system prompt: such answers miss the lab's cache. The SSE is written by hand
   (`AskEventStream`, the agent's observer); validation, 429 and `indexNotReady` are Problem Details before the stream.
-  Paragraphs (`GET /api/paragraphs/{**id}`, `Infrastructure/Reading/ParagraphReader`) come from the database (latest
-  document version), so a translated edition, which the service does not import, is a 404 `paragraphNotFound`.
+  Paragraphs (`GET /api/paragraphs/{**id}`, `Infrastructure/Reading/ParagraphReader`) come from the database (the
+  served version, an older kept one with `?version=`, I17), so a translated edition, which the corpus import skips, is
+  a 404 `paragraphNotFound` until an administrator uploads it; so is a document the visitor may not read (I18).
 - Answer parity (I15, spec 09 §6): `lab eval answers --api <url>` adds a run `<name>@api` per configuration (method
   `agent` or `rag` only; `-c baseline.json` for RAG, whose service configuration is `Pipeline:RagConfigFile`) after the
   in-memory run. It rebuilds the context from the response's `passages` (lab chunks cut to `paragraphIds`, `read`
@@ -496,7 +499,7 @@ Service pitfalls (M5, from I14):
   change without `dotnet ef migrations add` fails `dotnet test` locally and in CI (no separate `dotnet ef` step).
   Dependabot (`.github/dependabot.yml`, weekly): NuGet (`Directory.Packages.props`, `dotnet-ef` in
   `.config/dotnet-tools.json`; groups aspire, opentelemetry, efcore, ai, testing; no major updates of `Microsoft.*`,
-  `Npgsql.*`, `EFCore.*`, `dotnet-ef`), GitHub Actions, npm (`src/web`), the base images of `deploy/docker` and the
+  `Npgsql.*`, `EFCore.*`, `dotnet-ef`), GitHub Actions, npm (`src/web`, `tools/docs-site`), the base images of `deploy/docker` and the
   images of `deploy/compose.yaml` (I21). It does not see the Aspire AppHost SDK version in `DocSearch.AppHost.csproj`
   or the pgvector image tag in C# strings (`AppHost.cs`, `PostgresFixture.cs`): update them by hand, the tag in those
   two places and `deploy/compose.yaml` (`compose.smoke.yaml` uses it too).
@@ -552,9 +555,9 @@ Service pitfalls (M5, from I14):
     `admin@docsearch.test`; `CreateUserClientAsync(email)` registers (if needed) and signs in a user;
     `CreateBrowserClient()` keeps cookies like a browser, over https, starting with none. Admin endpoints need the
     admin client now. The leakage suite uploads a private document and checks every read path.
-  - Not done (I21): data protection keys are not persisted or shared (default key ring of the host): in a replaced
-    container or with several replicas every sign-in breaks; HTTPS behind a proxy needs forwarded headers; login rate
-    limits beyond the lockout.
+  - Data protection keys: persisted only when `DataProtection:KeysPath` is set (I21: the image and the compose volume);
+    otherwise the host's default key ring, fine in development. HTTPS and forwarded headers come from the I21 stack
+    (Caddy, `ASPNETCORE_FORWARDEDHEADERS_ENABLED`). Not done: login rate limits beyond the lockout.
   - Packages: `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.16 (10.0.15 has the advisory
     GHSA-47j5-f64q-w7xc, NU1902 fails the restore); every Microsoft 10.0.15 package and the `dotnet-ef` tool moved to
     10.0.16 with it (else NU1109 downgrade errors).

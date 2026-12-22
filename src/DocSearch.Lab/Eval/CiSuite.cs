@@ -149,8 +149,8 @@ public sealed record CiReference
 
     public required IReadOnlyList<CiReferenceRun> Runs { get; init; }
 
-    /// <summary>Indented, so a change of the reference shows question by question in a diff; '+' and non-ASCII as they are.</summary>
-    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+    /// <summary>Indented, so a change of the reference shows question by question in a diff; '+' and non-ASCII as they are; LF on every platform (the files are committed).</summary>
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 
     public static async Task<CiReference?> LoadAsync(string path, CancellationToken cancellationToken)
     {

@@ -177,6 +177,17 @@ Cost per answer and per day is visible and capped; users rate answers; a runbook
 **Merge with I17** (built in parallel): the migration was generated again on top of I17's
 (`20261222153425_I19_AddTurnCostAndFeedback`, the same `Up`/`Down` as before), so the model snapshot has both.
 
+### Review (S18)
+
+- **Budgets could be reset by deleting conversations.** The daily budgets summed `turns.paid_usd`, and
+  `DELETE /api/conversations/{id}` deletes the turns (cascade), so a client (also an anonymous one, for the service
+  budget) could ask, delete and ask again. Fixed: a new table `spend` (turn id, client id, time, `paid_usd`, no foreign
+  key) is written with every turn that paid; the budgets sum it (migration `I19_AddSpend`, which also copies the spend
+  of existing turns). The usage report still reads the turns. Test: the client budget test deletes the paid
+  conversation before the refused question. Spec 13 §4 updated.
+- The service's `AiUsageLedger` kept every entry for the life of the process; it now keeps none (the scopes and the
+  metrics get every entry), and `DocumentIndexer` counts with a scope (see I17).
+
 ---
 
 **Previous:** [I18](I18-users-access-rights.md) · **Next:** [I20](I20-evaluation-ci.md) ·

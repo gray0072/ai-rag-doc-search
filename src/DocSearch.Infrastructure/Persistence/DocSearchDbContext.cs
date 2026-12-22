@@ -38,6 +38,8 @@ public sealed class DocSearchDbContext(DbContextOptions<DocSearchDbContext> opti
 
     public DbSet<FeedbackRecord> Feedback => Set<FeedbackRecord>();
 
+    public DbSet<SpendRecord> Spend => Set<SpendRecord>();
+
     public DbSet<EditionReaderRecord> EditionReaders => Set<EditionReaderRecord>();
 
     public DbSet<GroupRecord> Groups => Set<GroupRecord>();
