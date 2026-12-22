@@ -14,8 +14,9 @@ internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conve
 
         builder.Property(c => c.Title).HasMaxLength(80);
 
-        // The list shows the latest conversations first.
+        // The list shows the latest conversations first; I18: the list of one owner.
         builder.HasIndex(c => c.UpdatedAt);
+        builder.HasIndex(c => new { c.OwnerId, c.UpdatedAt });
 
         builder.HasMany(c => c.Turns).WithOne().HasForeignKey(t => t.ConversationId).OnDelete(DeleteBehavior.Cascade);
     }

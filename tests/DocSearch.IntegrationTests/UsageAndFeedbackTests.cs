@@ -46,8 +46,9 @@ public sealed class UsageAndFeedbackTests(AnswersApiFixture fixture) : IClassFix
         again.Paid.ShouldBe(new AskPaid(0, 0, 3));
         again.TraceId.ShouldNotBe(first.TraceId);
 
-        // The owner's usage report: today's row, and the answer among the most expensive with its client and trace.
-        var usage = await client.GetFromJsonAsync<UsageResponse>("/api/admin/usage?days=1&top=100", Json, Ct);
+        // The owner's usage report (admin role, I18): today's row, and the answer among the most expensive with its client and trace.
+        using var admin = await fixture.Factory.CreateAdminClientAsync();
+        var usage = await admin.GetFromJsonAsync<UsageResponse>("/api/admin/usage?days=1&top=100", Json, Ct);
         var today = usage!.Days.ShouldHaveSingleItem();
         today.Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
         today.Answers.ShouldBeGreaterThanOrEqualTo(2);
@@ -55,8 +56,9 @@ public sealed class UsageAndFeedbackTests(AnswersApiFixture fixture) : IClassFix
         var top = usage.TopAnswers.Single(a => a.TurnId == first.TurnId);
         (top.ClientId, top.TraceId, top.PaidUsd, top.ProviderCalls).ShouldBe(("reader-1", first.TraceId, first.Paid.Usd, 3));
         usage.TopAnswers.ShouldNotContain(a => a.TurnId == again.TurnId && a.PaidUsd > 0);
-        usage.Budgets.ClientId.ShouldBe("reader-1");
-        usage.Budgets.ClientSpentUsd.ShouldBe(first.Paid.Usd);
+        // The budget is that of the request's client: the signed-in admin.
+        usage.Budgets.ClientId.ShouldStartWith(UserClientIdResolver.UserPrefix);
+        (await client.GetAsync("/api/admin/usage", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         usage.Budgets.ServiceDailyUsd.ShouldBe(1.00m);
         usage.Budgets.ResetsAt.ShouldBe(new DateTimeOffset(DateTime.UtcNow.Date.AddDays(1), TimeSpan.Zero));
     }
@@ -151,23 +153,25 @@ public sealed class UsageAndFeedbackTests(AnswersApiFixture fixture) : IClassFix
         var conversation = await client.GetFromJsonAsync<ConversationResponse>($"/api/conversations/{answer.ConversationId}", Json, Ct);
         conversation!.Turns.Single().Feedback.ShouldBe(new TurnFeedback("down", "It does not cite the hats.", down.UpdatedAt));
 
-        var list = await client.GetFromJsonAsync<List<FeedbackListItem>>("/api/admin/feedback?rating=down", Json, Ct);
+        using var admin = await fixture.Factory.CreateAdminClientAsync();
+        var list = await admin.GetFromJsonAsync<List<FeedbackListItem>>("/api/admin/feedback?rating=down", Json, Ct);
         var item = list!.Single(f => f.TurnId == answer.TurnId);
         (item.ClientId, item.Question, item.Method, item.TraceId, item.Reason).ShouldBe(
             ("rater", "What did the Munchkins wear on their heads?", "rag", answer.TraceId, "It does not cite the hats."));
         item.PaidUsd.ShouldBe(answer.Paid!.Usd);
-        (await client.GetFromJsonAsync<List<FeedbackListItem>>("/api/admin/feedback?rating=up", Json, Ct))!.ShouldNotContain(f => f.TurnId == answer.TurnId);
+        (await admin.GetFromJsonAsync<List<FeedbackListItem>>("/api/admin/feedback?rating=up", Json, Ct))!.ShouldNotContain(f => f.TurnId == answer.TurnId);
 
         // Errors: a bad rating or reason (400), an unknown turn or conversation (404), a bad list query (400).
         await ExpectAsync(client, $"{url}/1/feedback", new FeedbackRequest("meh"), HttpStatusCode.BadRequest, FeedbackModule.Codes.InvalidRating);
         await ExpectAsync(client, $"{url}/1/feedback", new FeedbackRequest("up", new string('x', 1001)), HttpStatusCode.BadRequest, FeedbackModule.Codes.ReasonTooLong);
         await ExpectAsync(client, $"{url}/2/feedback", new FeedbackRequest("up"), HttpStatusCode.NotFound, FeedbackModule.Codes.TurnNotFound);
         await ExpectAsync(client, $"{url}/{Guid.NewGuid()}/feedback", new FeedbackRequest("up"), HttpStatusCode.NotFound, FeedbackModule.Codes.TurnNotFound);
-        await ExpectAsync(client, $"/api/conversations/{Guid.NewGuid()}/turns/1/feedback", new FeedbackRequest("up"), HttpStatusCode.NotFound, FeedbackModule.Codes.TurnNotFound);
+        // I18: an unknown conversation, like another owner's, is conversationNotFound.
+        await ExpectAsync(client, $"/api/conversations/{Guid.NewGuid()}/turns/1/feedback", new FeedbackRequest("up"), HttpStatusCode.NotFound, FeedbackModule.Codes.ConversationNotFound);
         await ExpectAsync(client, "/api/conversations/not-a-guid/turns/1/feedback", new FeedbackRequest("up"), HttpStatusCode.NotFound, FeedbackModule.Codes.ConversationNotFound);
-        using var badLimit = await client.GetAsync("/api/admin/feedback?limit=0", Ct);
+        using var badLimit = await admin.GetAsync("/api/admin/feedback?limit=0", Ct);
         (await ProblemAsync(badLimit)).GetProperty("code").GetString().ShouldBe(FeedbackModule.Codes.LimitOutOfRange);
-        using var badDays = await client.GetAsync("/api/admin/usage?days=0", Ct);
+        using var badDays = await admin.GetAsync("/api/admin/usage?days=0", Ct);
         badDays.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await ProblemAsync(badDays)).GetProperty("code").GetString().ShouldBe(UsageModule.DaysOutOfRange);
     }

@@ -7,7 +7,13 @@
 // GET  /health, /api/books, /api/chapters/{id}, /api/conversations, /api/conversations/{id}
 // POST /api/ask                         SSE (Accept: text/event-stream): the recorded events, one every 150 ms
 // DELETE /api/conversations/{id}
-// A conversation exists after its question was asked (in memory, per process).
+// GET  /api/auth/me                     the user of the `ds_auth` cookie, or the anonymous visitor (I18)
+// POST /api/auth/login, /api/auth/register   { email, password }: set the `ds_auth` cookie, answer the user
+// POST /api/auth/logout                 204, clears the cookie
+// A conversation exists after its question was asked (in memory, per process). Users and sessions are in memory too:
+// `reader@example.com` / `correct-horse-battery` exists from the start. The stub does not filter by access: the
+// recorded books and conversations are the same for every visitor.
+import { randomBytes } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -26,6 +32,17 @@ const answers = readJson("answers.json").map((answer) => ({
 }));
 /** id → { id, title, turns, updatedAt, conversation } */
 const conversations = new Map();
+/** email (lower case) → { email, password, roles, groups } */
+const users = new Map([
+  [
+    "reader@example.com",
+    { email: "reader@example.com", password: "correct-horse-battery", roles: [], groups: [] },
+  ],
+]);
+/** cookie value → email (lower case) */
+const sessions = new Map();
+const authCookie = "ds_auth";
+const anonymous = { authenticated: false, email: null, roles: [], groups: [] };
 
 function parseEvents(text) {
   return text
@@ -53,6 +70,96 @@ async function readBody(request) {
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
   return Buffer.concat(chunks).toString("utf8");
+}
+
+/** The value of the `ds_auth` cookie of the request, if any. */
+function sessionToken(request) {
+  return (request.headers.cookie ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${authCookie}=`))
+    ?.slice(authCookie.length + 1);
+}
+
+function currentUser(request) {
+  const email = sessions.get(sessionToken(request));
+  const user = email ? users.get(email) : undefined;
+  return user
+    ? { authenticated: true, email: user.email, roles: user.roles, groups: user.groups }
+    : anonymous;
+}
+
+/** Signs the user in: a new session in the HttpOnly cookie (not Secure: the smoke test runs on plain HTTP). */
+function signIn(response, user) {
+  const token = randomBytes(24).toString("base64url");
+  sessions.set(token, user.email.toLowerCase());
+  response.setHeader(
+    "Set-Cookie",
+    `${authCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${String(14 * 24 * 3600)}`,
+  );
+  send(response, 200, {
+    authenticated: true,
+    email: user.email,
+    roles: user.roles,
+    groups: user.groups,
+  });
+}
+
+async function readCredentials(request, response) {
+  try {
+    const body = JSON.parse(await readBody(request));
+    return {
+      email: typeof body.email === "string" ? body.email.trim() : "",
+      password: typeof body.password === "string" ? body.password : "",
+    };
+  } catch {
+    problem(response, 400, "invalidJson", "The body is not JSON.");
+    return null;
+  }
+}
+
+async function login(request, response) {
+  const credentials = await readCredentials(request, response);
+  if (!credentials) return;
+  const user = users.get(credentials.email.toLowerCase());
+  if (!user || user.password !== credentials.password) {
+    return problem(response, 401, "invalidCredentials", "The email or password is incorrect.");
+  }
+  signIn(response, user);
+}
+
+async function register(request, response) {
+  const credentials = await readCredentials(request, response);
+  if (!credentials) return;
+  const errors = {};
+  if (!/^[^@\s]+@[^@\s]+$/.test(credentials.email)) {
+    errors.Email = [`Email '${credentials.email}' is invalid.`];
+  }
+  if (credentials.password.length < 8 || credentials.password.length > 128) {
+    errors.Password = ["Passwords must be at least 8 characters."];
+  }
+  if (Object.keys(errors).length > 0) {
+    return send(
+      response,
+      400,
+      { status: 400, title: "One or more validation errors occurred.", errors },
+      "application/problem+json",
+    );
+  }
+  if (users.has(credentials.email.toLowerCase())) {
+    return problem(response, 409, "emailTaken", "An account with this email already exists.");
+  }
+  const user = { email: credentials.email, password: credentials.password, roles: [], groups: [] };
+  users.set(credentials.email.toLowerCase(), user);
+  signIn(response, user);
+}
+
+function logout(request, response) {
+  sessions.delete(sessionToken(request));
+  response.writeHead(204, {
+    "Set-Cookie": `${authCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+  });
+  response.end();
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -111,6 +218,15 @@ const server = createServer((request, response) => {
 
   if (route === "GET /health") return send(response, 200, "Healthy", "text/plain");
   if (route === "GET /api/books") return send(response, 200, books);
+  if (route === "GET /api/auth/me") return send(response, 200, currentUser(request));
+  if (route === "POST /api/auth/logout") return logout(request, response);
+  if (route === "POST /api/auth/login" || route === "POST /api/auth/register") {
+    (route === "POST /api/auth/login" ? login : register)(request, response).catch((error) => {
+      console.error(error);
+      response.destroy();
+    });
+    return;
+  }
   if (request.method === "GET" && pathname.startsWith("/api/chapters/")) {
     const id = pathname.slice("/api/chapters/".length);
     const file = path.join(dataDir, "chapters", `${id.replaceAll("/", "_")}.json`);

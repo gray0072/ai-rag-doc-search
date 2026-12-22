@@ -26,7 +26,7 @@ COPY src/DocSearch.ServiceDefaults/ src/DocSearch.ServiceDefaults/
 # Framework-dependent and portable (no apphost): the same output runs on amd64 and arm64 base images. The folder of
 # the AI cache is made here because the runtime image has no shell; a named volume mounted on it copies its owner.
 RUN dotnet publish src/DocSearch.Api/DocSearch.Api.csproj -c Release -o /out --no-restore -p:UseAppHost=false \
-    && mkdir -p /state/ai-cache
+    && mkdir -p /state/ai-cache /state/keys
 
 # Chiseled: no shell, no package manager, the non-root user `app` (uid 1654). "extra" adds ICU and time zones (the
 # ru and sv cultures).
@@ -43,7 +43,8 @@ COPY data/books/ data/books/
 COPY evals/configs/ evals/configs/
 COPY --from=build --chown=1654:1654 /state /var/lib/docsearch
 ENV ASPNETCORE_HTTP_PORTS=8080 \
-    AI__CachePath=/var/lib/docsearch/ai-cache/ai-cache.db
+    AI__CachePath=/var/lib/docsearch/ai-cache/ai-cache.db \
+    DataProtection__KeysPath=/var/lib/docsearch/keys
 EXPOSE 8080
 # No curl in the image: the API probes itself (HealthProbe). /health checks the database too. The start period covers
 # the migrations and the first import, which embeds the books when the AI cache is empty; during it the check runs

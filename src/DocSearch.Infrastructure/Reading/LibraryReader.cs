@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DocSearch.Core.Corpus;
+using DocSearch.Infrastructure.Access;
 using DocSearch.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -106,15 +107,17 @@ public sealed record ChapterText(
 /// <summary>
 /// Reads the library from the database (I16, <c>GET /api/books</c>, <c>GET /api/chapters/{id}</c>): the served version (I17) of
 /// every imported edition with its chapters, and whole chapters with their neighbors. At most three queries per call,
-/// no tracking. Scoped (uses the request's <see cref="DocSearchDbContext"/>).
+/// no tracking. Scoped (uses the request's <see cref="DocSearchDbContext"/>). I18: only the documents the request's
+/// <see cref="AccessScope"/> may read; a chapter of another document is "not found", as one that does not exist.
 /// </summary>
 public sealed class LibraryReader(DocSearchDbContext db)
 {
-    /// <summary>The served version (I17) of every imported edition, by edition id (ordinal); empty while nothing is imported.</summary>
-    public async Task<IReadOnlyList<LibraryEdition>> ListAsync(CancellationToken cancellationToken)
+    /// <summary>The served version (I17) of every imported edition <paramref name="scope"/> may read, by edition id (ordinal); empty while nothing is imported.</summary>
+    public async Task<IReadOnlyList<LibraryEdition>> ListAsync(AccessScope scope, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(scope);
         var documents = await db.Documents.AsNoTracking()
-            .Where(d => db.Editions.Any(e => e.ServedDocumentId == d.Id))
+            .Where(d => db.ReadableEditions(scope).Any(e => e.ServedDocumentId == d.Id))
             .Select(d => new { d.Id, d.Book, d.Edition, d.Language, d.Title, d.Author, d.Translator, d.Version })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         if (documents.Count == 0)
@@ -142,16 +145,20 @@ public sealed class LibraryReader(DocSearchDbContext db)
             })];
     }
 
-    /// <summary>The chapter <paramref name="id"/> with all its paragraphs; null when the served version (I17) of its edition has no such chapter.</summary>
-    public async Task<ChapterText?> ReadChapterAsync(ChapterId id, CancellationToken cancellationToken)
+    /// <summary>
+    /// The chapter <paramref name="id"/> with all its paragraphs; null when the served version (I17) of its edition has
+    /// no such chapter or <paramref name="scope"/> may not read the edition.
+    /// </summary>
+    public async Task<ChapterText?> ReadChapterAsync(ChapterId id, AccessScope scope, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(scope);
         var corpusId = id.ToString();
         var edition = id.Edition;
 
         var target = await (
             from d in db.Documents.AsNoTracking()
             where d.Edition == edition
-                && db.Editions.Any(e => e.Edition == edition && e.ServedDocumentId == d.Id)
+                && db.ReadableEditions(scope).Any(e => e.Edition == edition && e.ServedDocumentId == d.Id)
             join c in db.Chapters.AsNoTracking() on d.Id equals c.DocumentId
             where c.CorpusId == corpusId
             select new

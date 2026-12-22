@@ -1,5 +1,7 @@
 using DocSearch.Api.Hosting;
 using DocSearch.Api.Modules.Answers;
+using DocSearch.Api.Modules.Auth;
+using DocSearch.Infrastructure.Conversations;
 using DocSearch.Infrastructure.Telemetry;
 using DocSearch.Infrastructure.Usage;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -38,8 +40,8 @@ public sealed record FeedbackListItem(
 /// <summary>
 /// Feedback module (I19, spec 13 §4): <c>POST /api/conversations/{id}/turns/{turn}/feedback</c> rates an answered turn
 /// (thumbs up or down with an optional reason; one rating per turn, a new one replaces it), and
-/// <c>GET /api/admin/feedback</c> lists the ratings with their turns for the owner (Development and tests only until I18
-/// adds an owner role, like <c>/api/admin/import</c>). A rating is counted in the metric <c>docsearch.feedback</c>, and the
+/// <c>GET /api/admin/feedback</c> lists the ratings with their turns for the operator (admin role, I18). I18: only the
+/// owner of a conversation rates its turns. A rating is counted in the metric <c>docsearch.feedback</c>, and the
 /// response names the trace of the rated answer, so a thumbs-down leads to its trace (runbook).
 /// </summary>
 public static class FeedbackModule
@@ -76,24 +78,21 @@ public static class FeedbackModule
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        if (app.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopmentOrTesting())
-        {
-            app.MapGet("/api/admin/feedback", ListAsync)
-                .WithName("ListFeedback")
-                .WithTags("Admin")
-                .WithSummary("The latest ratings with their answers (Development only until I18)")
-                .WithDescription(
-                    "rating: up or down (default both); limit 1-200 (default 50). Each item has the question, the answer, what it paid "
-                    + "and its trace id. 400: invalidRating, limitOutOfRange.")
-                .ProducesValidationProblem();
-        }
+        // I18: behind the admin role (ADR-0015).
+        app.MapAdminGroup().MapGet("/feedback", ListAsync)
+            .WithName("ListFeedback")
+            .WithSummary("The latest ratings with their answers")
+            .WithDescription(
+                "rating: up or down (default both); limit 1-200 (default 50). Each item has the question, the answer, what it paid "
+                + "and its trace id. 400: invalidRating, limitOutOfRange.")
+            .ProducesValidationProblem();
 
         return app;
     }
 
     private static async Task<Results<Ok<FeedbackResponse>, ValidationProblem, ProblemHttpResult>> RateAsync(
         string id, string turn, FeedbackRequest request, HttpContext http, IClientIdResolver clientIds, FeedbackStore feedback, ServiceMetrics metrics,
-        CancellationToken cancellationToken)
+        Visitor visitor, ConversationStore conversations, CancellationToken cancellationToken)
     {
         var rating = request.Rating?.Trim().ToLowerInvariant();
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
@@ -113,7 +112,10 @@ public static class FeedbackModule
             return Invalid(HeaderClientIdResolver.HeaderName, clientError, Codes.InvalidClientId);
         }
 
-        if (!Guid.TryParse(id, out var conversationId))
+        // I18: only the owner of the conversation rates its turns; another owner's conversation is "not found".
+        if (!Guid.TryParse(id, out var conversationId)
+            || visitor.ExistingOwnerId is not { } owner
+            || !await conversations.ExistsAsync(owner, conversationId, cancellationToken))
         {
             return AnswersModule.ConversationNotFound(id);
         }

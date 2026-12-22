@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using DocSearch.AI.Providers;
-using DocSearch.Api.Hosting;
+using DocSearch.Api.Modules.Auth;
 using DocSearch.Core.Corpus;
 using DocSearch.Infrastructure.Documents;
 using DocSearch.Infrastructure.Jobs;
@@ -21,8 +21,7 @@ public sealed class DocumentsOptions
 
 /// <summary>
 /// Documents module (I17, spec 11 §6): the admin endpoints of documents, versions and jobs under <c>/api/admin</c>.
-/// Mapped only in Development and in the integration tests, as <c>POST /api/admin/import</c>: there are no users until
-/// I18. Writes are jobs of the queue: the endpoints validate, queue and answer 202 with the job (or wait for it with
+/// They need the admin role (I18, ADR-0015). Writes are jobs of the queue: the endpoints validate, queue and answer 202 with the job (or wait for it with
 /// <c>?wait=true</c>). Errors are Problem Details with a <c>code</c>.
 /// </summary>
 public static class DocumentsModule
@@ -54,24 +53,20 @@ public static class DocumentsModule
     public static IEndpointRouteBuilder MapDocumentsEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (!app.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopmentOrTesting())
-        {
-            return app;
-        }
-
-        var admin = app.MapGroup("/api/admin").WithTags("Admin");
+        // I18: always mapped, behind the admin role (ADR-0015).
+        var admin = app.MapAdminGroup();
         admin.MapGet("/documents", ListAsync)
             .WithName("ListDocuments")
-            .WithSummary("The documents with their served version (Development only)")
+            .WithSummary("The documents with their served version")
             .Produces<IReadOnlyList<DocumentEntry>>();
         admin.MapGet("/documents/{book}/{language}", GetAsync)
             .WithName("GetDocument")
-            .WithSummary("A document with its versions and their index rows (Development only)")
+            .WithSummary("A document with its versions and their index rows")
             .Produces<DocumentDetails>()
             .ProducesProblem(StatusCodes.Status404NotFound);
         admin.MapPut("/documents/{book}/{language}", UploadAsync)
             .WithName("UploadDocument")
-            .WithSummary("Upload the Markdown of an edition: a new version, re-indexed incrementally (Development only)")
+            .WithSummary("Upload the Markdown of an edition: a new version, re-indexed incrementally")
             .WithDescription(
                 "The body is the Markdown of spec 03 (Content-Type text/markdown, UTF-8). It is validated at once; then an upload job "
                 + "writes a new version (only chunks with new text are embedded) and serves it. 202 with the job, or 200 with the "
@@ -85,21 +80,21 @@ public static class DocumentsModule
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
         admin.MapDelete("/documents/{book}/{language}", DeleteDocumentAsync)
             .WithName("DeleteDocument")
-            .WithSummary("Delete a document with all its versions (Development only)")
+            .WithSummary("Delete a document with all its versions")
             .Produces<JobResponse>(StatusCodes.Status202Accepted)
             .Produces<JobResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
         admin.MapDelete("/documents/{book}/{language}/versions/{version:int}", DeleteVersionAsync)
             .WithName("DeleteDocumentVersion")
-            .WithSummary("Delete a version that is not served (Development only)")
+            .WithSummary("Delete a version that is not served")
             .Produces<JobResponse>(StatusCodes.Status202Accepted)
             .Produces<JobResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
         admin.MapPost("/reindex", ReindexAsync)
             .WithName("Reindex")
-            .WithSummary("Index the served documents with another configuration file, side by side (Development only)")
+            .WithSummary("Index the served documents with another configuration file, side by side")
             .WithDescription(
                 "Writes the chunks and vectors of the file's chunking and embedding model next to the served index; the search keeps "
                 + "its configuration until Pipeline:ConfigFile is switched. 400: invalidConfiguration; 409: jobActive.")
@@ -110,11 +105,11 @@ public static class DocumentsModule
             .ProducesProblem(StatusCodes.Status409Conflict);
         admin.MapGet("/jobs", ListJobsAsync)
             .WithName("ListJobs")
-            .WithSummary($"The latest {MaxJobs} jobs (Development only)")
+            .WithSummary($"The latest {MaxJobs} jobs")
             .Produces<IReadOnlyList<JobResponse>>();
         admin.MapGet("/jobs/{id:guid}", GetJobAsync)
             .WithName("GetJob")
-            .WithSummary("A job: state, progress, result or error (Development only)")
+            .WithSummary("A job: state, progress, result or error")
             .Produces<JobResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
         return app;

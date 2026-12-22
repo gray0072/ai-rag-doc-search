@@ -9,6 +9,14 @@ Design: [spec 13](../spec/13-observability.md), [ADR-0013](../adr/0013-observabi
 Commands assume the AppHost runs locally (`dotnet run --project src/DocSearch.AppHost`), the API on
 `http://127.0.0.1:5190` and the dashboard URL in the AppHost console.
 
+The admin endpoints need the role `admin` (I18, [spec 12](../spec/12-users-access.md)). Sign in once and keep the
+cookie in a jar (curl sends the `Secure` cookie to `127.0.0.1` over http):
+
+```bash
+curl -c .cache/admin.jar -X POST http://127.0.0.1:5190/api/auth/login -H "Content-Type: application/json" \
+  -d '{"email":"admin@docsearch.local","password":"<Auth:Admin:Password>"}'
+```
+
 ## 1. Find the turn
 
 The user has the conversation id (the chat UI keeps it) or rated the answer. Pick one way:
@@ -16,21 +24,21 @@ The user has the conversation id (the chat UI keeps it) or rated the answer. Pic
 - **Down-rated answers** (latest first):
 
   ```bash
-  curl "http://127.0.0.1:5190/api/admin/feedback?rating=down&limit=20"
+  curl -b .cache/admin.jar "http://127.0.0.1:5190/api/admin/feedback?rating=down&limit=20"
   ```
 
   Each item has `conversationId`, `turnId`, `seq`, the question, the answer, `reason`, `paidUsd` and `traceId`.
 - **A conversation** the user names:
 
   ```bash
-  curl http://127.0.0.1:5190/api/conversations/<conversationId>
+  curl -b .cache/admin.jar http://127.0.0.1:5190/api/admin/conversations/<conversationId>   # any owner's conversation
   ```
 
   Each turn has `paid`, `traceId` and `feedback`.
 - **The expensive answers** of the last days:
 
   ```bash
-  curl "http://127.0.0.1:5190/api/admin/usage?days=7&top=20"
+  curl -b .cache/admin.jar "http://127.0.0.1:5190/api/admin/usage?days=7&top=20"
   ```
 - **SQL**, when only the time or the client is known:
 

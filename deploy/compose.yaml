@@ -49,6 +49,11 @@ services:
       # The AI cache (ADR-0016): a volume, empty on the first start (the first import embeds the books, ~$0.03).
       AI__CachePath: /var/lib/docsearch/ai-cache/ai-cache.db
       AI__Providers__openrouter__ApiKey: ${OPENROUTER_API_KEY:-}
+      # Users (I18, spec 12): the admin account from .env (never in a file of the repository). The sign-in cookies are
+      # Secure: a browser keeps them only over HTTPS (a domain in SITE_ADDRESS) or on localhost / 127.0.0.1.
+      Auth__Admin__Email: ${ADMIN_EMAIL:-}
+      Auth__Admin__Password: ${ADMIN_PASSWORD:-}
+      Auth__AllowRegistration: ${ALLOW_REGISTRATION:-true}
       Budgets__ServiceDailyUsd: ${BUDGET_SERVICE_DAILY_USD:-1.00}
       Budgets__ClientDailyUsd: ${BUDGET_CLIENT_DAILY_USD:-0.25}
       # Empty: no telemetry export. http://dashboard:18889 with the profile `telemetry` (runbook).
@@ -56,6 +61,9 @@ services:
       OTEL_SERVICE_NAME: api
     volumes:
       - ai-cache:/var/lib/docsearch/ai-cache
+      # The data protection keys that sign the cookies (DataProtection__KeysPath in the image): without the volume
+      # every restart or deploy signs everyone out.
+      - dataprotection-keys:/var/lib/docsearch/keys
     depends_on:
       postgres:
         condition: service_healthy
@@ -112,5 +120,6 @@ services:
 volumes:
   postgres-data:
   ai-cache:
+  dataprotection-keys:
   caddy-data:
   caddy-config:

@@ -21,6 +21,9 @@ services:
   api:
     environment:
       AI__Offline: "true"
+      # The stack smoke test signs in as this admin (src/web/e2e/stack): test values of a throwaway stack, not a secret.
+      Auth__Admin__Email: smoke-admin@docsearch.test
+      Auth__Admin__Password: smoke-admin-password
     depends_on:
       seed-ai-cache:
         condition: service_completed_successfully

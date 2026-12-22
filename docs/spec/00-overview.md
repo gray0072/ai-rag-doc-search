@@ -56,7 +56,7 @@ long structured text with chapters, named entities, facts spread over several pl
 questions that have no answer in the text, and a reader who asks in another language than the text is written in. The
 experiment reports give numbers for the decisions a team has to make (chunk size, model, reranker, RAG or long context),
 and the code is a template that can be pointed at real documents. Production concerns of such a system (access rights per
-document, incremental re-indexing, an API and UI, observability) are planned for later ([roadmap](../plan/roadmap.md), M5).
+document, incremental re-indexing, an API and UI, observability) are built in M5 ([roadmap](../plan/roadmap.md)).
 
 ## 3. Languages
 
@@ -92,6 +92,10 @@ document, incremental re-indexing, an API and UI, observability) are planned for
   library ([10 — Web app](10-web-app.md), [ADR-0011](../adr/0011-web-app-stack.md)).
 - I17 (done): documents with versions, upload of Markdown, incremental re-indexing by content hash and a job queue in
   PostgreSQL ([11 — Documents](11-documents.md), [ADR-0012](../adr/0012-documents-versions-job-queue.md)).
+- I18 (done): users with email and password (ASP.NET Core Identity, an HttpOnly cookie), an admin role on every
+  `/api/admin` endpoint, access lists per document (public, users, groups), enforced on every read path with the
+  filter inside the vector query, and conversations per owner; a leakage suite proves it
+  ([12 — Users and access](12-users-access.md), [ADR-0015](../adr/0015-users-and-document-access.md)).
 - I19 (done): one trace per answer, cost per answer and per day, budgets and feedback
   ([13 — Observability](13-observability.md), [ADR-0013](../adr/0013-observability-genai-traces.md)).
 - I20 (done): the golden set replayed offline in CI with gates by paired confidence intervals, and sampling of live
@@ -99,7 +103,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 - I21 (done): Docker images of the API and the web app, one compose file with PostgreSQL, a Caddy reverse proxy with
   TLS, a release workflow that smoke-tests the stack offline before it pushes the images, and scripts for deploy,
   rollback, backup and restore ([15 — Deployment](15-deployment.md), [ADR-0016](../adr/0016-deployment-docker-compose.md)).
-- Next: access rights per document (I18), the documentation showcase (I22).
+- Next: the documentation showcase (I22).
 
 ### Out of scope
 - Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a
@@ -150,6 +154,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 09 | [Service](09-service.md): data model, ingestion, search, answers and conversations API, configuration of the service (M5) |
 | 10 | [Web app](10-web-app.md): chat with streamed steps and numbered citations, reading pane, library (M5, I16) |
 | 11 | [Documents](11-documents.md): document versions, incremental re-indexing, the job queue, the admin API (I17) |
+| 12 | [Users and access](12-users-access.md): sign-in, the admin role, access lists per document, how every read path enforces them, conversations per owner (I18) |
 | 13 | [Observability](13-observability.md): one trace per answer, metrics, cost per answer and per day, budgets, feedback (I19) |
 | 14 | [Evaluation in CI and on live answers](14-evaluation-ci.md): offline replay of the golden set from a CI cache, gates by paired confidence intervals, sampling of live answers (I20) |
 | 15 | [Deployment](15-deployment.md): Docker images, the compose stack behind a reverse proxy, configuration and secrets, the release workflow with its smoke test, deploy and backup scripts (I21) |

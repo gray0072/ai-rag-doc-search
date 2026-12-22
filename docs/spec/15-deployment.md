@@ -16,6 +16,7 @@ flowchart LR
     P -->|everything else| W[web: docsearch-web]
     A --> D[(postgres: pgvector)]
     A --> C[(volume ai-cache)]
+    A --> K[(volume dataprotection-keys)]
     A -.->|OTLP, optional| T[dashboard]
     A -->|HTTPS| M[OpenRouter]
 ```
@@ -23,7 +24,7 @@ flowchart LR
 | Service | Image | Port | State |
 |---|---|---|---|
 | `postgres` | `pgvector/pgvector:0.8.7-pg17` (the tag of the AppHost and the tests) | 5432, not published | volume `postgres-data` |
-| `api` | `docsearch-api` (§2) | 8080, not published | volume `ai-cache` |
+| `api` | `docsearch-api` (§2) | 8080, not published | volumes `ai-cache`, `dataprotection-keys` (I18) |
 | `web` | `docsearch-web` (§2) | 8080, not published | none |
 | `proxy` | `caddy:2.11.9-alpine` with `deploy/Caddyfile` mounted | 80, 443 (TCP and UDP) | volumes `caddy-data` (certificates), `caddy-config` |
 | `dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard:13.6`, profile `telemetry` | 18888 on the host's loopback | memory only |
@@ -47,6 +48,8 @@ Built from the repository root (`.dockerignore`: no `.git`, `.cache`, docs, test
   of `RepositoryPaths`), `data/books`, `evals/configs`. So `Pipeline:ConfigFile`, `Pipeline:RagConfigFile`,
   `Corpus:BooksPath` and the `configFile` of `POST /api/admin/reindex` keep their relative values.
 - `/var/lib/docsearch/ai-cache` owned by `app`: the AI cache (`AI__CachePath`), a volume in compose.
+- `/var/lib/docsearch/keys` owned by `app`: the data protection keys that sign the sign-in cookies
+  (`DataProtection__KeysPath`, I18), a volume in compose, so a restart or a deploy does not sign everyone out.
 - Health check: `dotnet /app/DocSearch.Api.dll healthcheck` gets `http://127.0.0.1:8080/health` (all checks, the
   database included) and exits 0 or 1 (`HealthProbe`; a chiseled image has no curl). Start period 180 s: the migrations
   and the first import run before the API listens.
@@ -77,6 +80,10 @@ Both carry `LABEL project=docsearch` (`docker images --filter label=project=docs
   on stdout.
 - The API trusts `X-Forwarded-For` and `X-Forwarded-Proto` (`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`): only the
   proxy can reach it.
+- Sign-in (I18, [12](12-users-access.md)): the cookies `ds_auth` and `ds_anon` are always `Secure`. A browser keeps
+  them over HTTPS (a domain in `SITE_ADDRESS`) and on `localhost` / `127.0.0.1`; on plain HTTP under another name it
+  drops them, so nobody stays signed in and an anonymous visitor's follow-ups get 404. Use a domain (or TLS in front)
+  for any deployment that others open.
 
 ## 4. Configuration and secrets
 
@@ -89,12 +96,15 @@ environment, partly from `deploy/.env` (gitignored; `deploy/.env.example` is com
 | `SITE_ADDRESS`, `HTTP_PORT`, `HTTPS_PORT` | | `:80`, 80, 443 | The proxy's site and host ports (§3). |
 | `POSTGRES_PASSWORD` | `ConnectionStrings__docsearch` | required | The database user `docsearch`; letters and digits. |
 | `OPENROUTER_API_KEY` | `AI__Providers__openrouter__ApiKey` | empty | Needed for every model call that is not in the cache. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `Auth__Admin__Email`, `Auth__Admin__Password` | empty | The admin account, created or promoted on every start (I18, [12 §2](12-users-access.md)); both empty: no admin. |
+| `ALLOW_REGISTRATION` | `Auth__AllowRegistration` | true | false: `POST /api/auth/register` answers 403 `registrationClosed`. |
 | `BUDGET_SERVICE_DAILY_USD`, `BUDGET_CLIENT_DAILY_USD` | `Budgets__*` | 1.00, 0.25 | Daily budgets ([13 §4](13-observability.md#budgets)). |
 | `COMPOSE_PROFILES`, `OTEL_EXPORTER_OTLP_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | `telemetry` and `http://dashboard:18889` for the dashboard; any OTLP endpoint works. |
 
-Fixed in `compose.yaml`: `ASPNETCORE_ENVIRONMENT=Production` (no OpenAPI document, no admin endpoints, no content
-capture), `Database__MigrateOnStartup=true` (advisory lock, I14), `Ingestion__ImportOnStartup=true` (idempotent: an
-unchanged book writes nothing), `AI__CachePath=/var/lib/docsearch/ai-cache/ai-cache.db`, `OTEL_SERVICE_NAME=api`.
+Fixed in `compose.yaml`: `ASPNETCORE_ENVIRONMENT=Production` (no OpenAPI document, no content capture; since I18 the
+admin endpoints are mapped in every environment behind the role `admin`), `Database__MigrateOnStartup=true` (advisory lock, I14), `Ingestion__ImportOnStartup=true` (idempotent: an
+unchanged book writes nothing), `AI__CachePath=/var/lib/docsearch/ai-cache/ai-cache.db`,
+`DataProtection__KeysPath=/var/lib/docsearch/keys` (the image), `OTEL_SERVICE_NAME=api`.
 Container logs rotate at 3 × 20 MB.
 
 Secrets live only in `deploy/.env` on the server (or in the CI job's environment): never in a committed file, an image
@@ -118,7 +128,9 @@ the cache. It holds users' questions and answers like the `turns` table and is n
 5. The Playwright stack smoke test (`src/web/e2e/stack`, `npm run e2e:stack`, `E2E_BASE_URL`) through the proxy:
    `/health`, the web app's headers, `POST /api/search` (5 reranked hits from the imported books), a question in the
    chat (the streamed answer, its sources, a source in the reading pane, the stored conversation after a reload), the
-   library and a chapter opened by its URL. The question is a golden dev question, so it is in the CI cache.
+   library and a chapter opened by its URL, and a sign-in as the admin of `compose.smoke.yaml` (test values of the
+   throwaway stack) with an admin endpoint before and after sign-out (I18). The question is a golden dev question, so
+   it is in the CI cache.
 6. On failure: the stack's logs and the Playwright report. Then `docker compose down -v`.
 7. Push both images to GHCR only on a tag, or when the manual run's `publish` input is set.
 

@@ -29,7 +29,8 @@ flowchart LR
 - The UI is in English; questions and answers are in en, ru or sv (the answer comes in the language of the question).
 - Code: `src/api` (types of the contract, `fetch` helpers, query options), `src/features/chat` (stream client, turn
   state, answer and citation rendering, steps, composer, conversation list), `src/features/reader` (chapter view,
-  reading pane), `src/pages` (chat, library, reader), `src/app` (routes, layout, query client).
+  reading pane), `src/features/auth` (I18: the auth calls, the current user, the header's account part), `src/pages`
+  (chat, library, reader, sign-in), `src/app` (routes, layout, query client).
 
 ## 2. Pages
 
@@ -39,8 +40,24 @@ flowchart LR
 | `/c/{conversationId}` | Chat of a stored conversation: its turns; the next question is a follow-up. |
 | `/library` | The imported books with their chapters. |
 | `/read/{chapterId}?p={paragraphId}` | A chapter (`/read/oz/en/c02`), with the paragraph of `p` highlighted. |
+| `/sign-in?next={path}` | (I18) Sign in with email and password; `&mode=register` creates an account. |
 
 The header links the chat ("Ask") and the library. An unknown route shows a short "Page not found".
+
+**Header account part (I18).** A visitor sees a "Sign in" link to `/sign-in?next=<current path>`. A signed-in user
+sees the email, a small "admin" badge for the role `admin`, and "Sign out". Sign out calls the API, goes to `/` (a
+stored conversation belongs to the account) and resets the cached data. While `GET /api/auth/me` is loading the part
+is empty, so a signed-in user sees no "Sign in" flash. The tagline ("Answers with citations from the library, asked in
+English, Russian or Swedish") shows only on wide screens.
+
+**Sign-in page (I18).** Email and password with labels, a "Sign in" button, and a link "Create an account" that
+switches the same page to the register form (`mode=register`, heading "Create account", password hint of 8
+characters). The error of the API is shown under the form (`invalidCredentials`, `lockedOut`, `emailTaken`,
+`registrationClosed`); the field errors of a validation problem (`errors.Email`, `errors.Password`) are shown under
+their fields. After success the app writes the new user into the query cache, resets every other query (books,
+chapters, conversations: what the user may read changed) and goes to `next`. `next` is used only when it is a path of
+the app (starts with `/`, not `//` or `/\`); otherwise the app goes to `/`. A signed-in user who opens the page is sent
+to `next` at once.
 
 ## 3. API the app uses
 
@@ -50,12 +67,24 @@ The header links the chat ("Ask") and the library. An unknown route shows a shor
 | `GET /api/conversations`, `GET` / `DELETE /api/conversations/{id}` | The conversation list, opening and deleting a conversation. |
 | `GET /api/books` | The library (new in I16, below). |
 | `GET /api/chapters/{id}` | The reading pane and the reader (new in I16, below). |
+| `GET /api/auth/me` | (I18) The visitor: `CurrentUser`, `authenticated: false` when anonymous. The header asks on every page load. |
+| `POST /api/auth/login`, `POST /api/auth/register` | (I18) The sign-in page: `{ email, password }` → `CurrentUser`, the session cookie is set. |
+| `POST /api/auth/logout` | (I18) "Sign out" in the header: 204. |
+
+The auth contract is in [12 — Users and access](12-users-access.md) (I18). The session is the HttpOnly cookie
+`ds_auth` (SameSite=Lax): the browser sends it with every same-origin call, the app never reads it. `CurrentUser` is
+`{ authenticated, email, roles, groups }`. Signing in or out changes what the visitor may read (documents have access
+lists; an anonymous visitor reads only public documents) and whose conversations are listed (an anonymous visitor's
+conversations move to the account at sign-in or registration), so the app resets its cached server data after each.
 
 The TypeScript types of these contracts are written by hand in `src/web/src/api/types.ts` from the C# records
 ([ADR-0011](../adr/0011-web-app-stack.md)); a change of a record changes that file too. A failed call is read as
 Problem Details and shown with a short message per `code` (`indexNotReady`, `tooManyRequests`,
 `conversationNotFound`, `chapterNotFound`, `answerTimeout` / `timeout`, `embeddingUnavailable`,
-`answerModelUnavailable`); other errors show their `detail` or `title`.
+`answerModelUnavailable`; I18: `invalidCredentials`, `lockedOut`, `emailTaken`, `registrationClosed`,
+`noReadableDocuments`, the 403 of `POST /api/ask` when the user may read no document); other errors show their
+`detail` or `title`. Since I18 `chapterNotFound` and `paragraphNotFound` also mean "no access": the API does not tell
+the two apart, and the message stays neutral ("not in the library, or you have no access to it").
 
 ### Library endpoints (module `Library`, I16)
 
@@ -167,13 +196,22 @@ with the previous / next buttons; each is a URL.
   numbering, the turn card (chips, sources, refusal, invalid ids, steps while streaming, usage, errors), the chat page
   (a streamed answer step by step, the URL of the stored conversation, the reading pane with the highlighted paragraph,
   a follow-up with `conversationId`, method and language, a 503 before the stream, deleting a conversation), the
-  library and the reader (chapter links, highlight, next chapter, a missing chapter). `fetch` is replaced by a router
-  of canned responses (`src/test/mockApi.ts`).
+  library and the reader (chapter links, highlight, next chapter, a missing chapter); I18: the sign-in page (success
+  returns to `next` and reloads the data, `invalidCredentials`, register with `emailTaken`, field errors of a
+  validation problem, a `next` that is not a path of the app), the header (a visitor's "Sign in" link, the user with
+  the admin badge, sign out) and the messages of the new error codes. `fetch` is replaced by a router of canned
+  responses (`src/test/mockApi.ts`); it answers `GET /api/auth/me` with the anonymous visitor unless a test says
+  otherwise.
 - **Smoke test** (Playwright, `npm run build && npm run e2e`): the production build in `vite preview` against the stub
   API (`e2e/stub-api/server.mjs`, Node only), which serves `books.json`, the recorded chapters and four recorded
   answer streams (an event every 150 ms) and keeps conversations in memory. It asks, sees a search step while the
   answer streams, opens source 1 in the reading pane, asks a follow-up, sees a refusal, and reads a chapter from the
-  library. CI runs it in the `web` job (lint, format check, typecheck, Vitest, build, Playwright).
+  library. I18: the stub also has `GET /api/auth/me` and `POST /api/auth/login`, `register`, `logout` with users and
+  sessions in memory (`reader@example.com` / `correct-horse-battery` exists; the cookie `ds_auth` is HttpOnly,
+  SameSite=Lax, not Secure, as the test runs on plain HTTP); it does not filter data by access. The smoke test signs in
+  from the header link, sees the email in the header, asks a question and sees the answer, reloads (the cookie keeps
+  the session), signs out and sees "Sign in" again; a wrong password shows its message. CI runs it in the `web` job
+  (lint, format check, typecheck, Vitest, build, Playwright).
 - **Recordings**: `npm run stub-api:record -- [api url]` asks the four example questions of a running service (cache
   hits, $0), stores the streams, the stored conversations and the cited chapters in `e2e/stub-api/data`, and deletes
   the conversations it created.
@@ -184,8 +222,6 @@ with the previous / next buttons; each is a URL.
 
 ## 9. Later
 
-- Sign-in and per-document access (I18): a sign-in page; the conversation list and the library show only what the
-  user may read.
 - Done in I21 ([15](15-deployment.md)): the image `docsearch-web` (nginx, `dist/` with an SPA fallback, `/api`
   proxied with SSE unbuffered) and a second Playwright spec, `e2e/stack`, against the composed stack.
 - Not planned: token streaming of the answer text (ADR-0010), a UI language other than English, search without

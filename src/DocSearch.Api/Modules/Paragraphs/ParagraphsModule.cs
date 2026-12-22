@@ -1,4 +1,5 @@
 using System.Globalization;
+using DocSearch.Api.Hosting;
 using DocSearch.Core.Corpus;
 using DocSearch.Infrastructure.Reading;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -57,6 +58,7 @@ public static class ParagraphsModule
         int? after,
         int? version,
         ParagraphReader reader,
+        Visitor visitor,
         CancellationToken cancellationToken)
     {
         if (Validate(id, before, after, version, out var paragraphId, out var neighborsBefore, out var neighborsAfter) is { } invalid)
@@ -64,7 +66,8 @@ public static class ParagraphsModule
             return invalid;
         }
 
-        var window = await reader.ReadAsync(paragraphId, neighborsBefore, neighborsAfter, version, cancellationToken);
+        // I18: a paragraph of a document the visitor may not read is "not found", as one that does not exist.
+        var window = await reader.ReadAsync(paragraphId, neighborsBefore, neighborsAfter, version, visitor.Scope, cancellationToken);
         if (window is null)
         {
             return TypedResults.Problem(

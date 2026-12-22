@@ -11,7 +11,7 @@ It extends [09 — Service](09-service.md): the tables of 09 §2, the import of 
 
 | Term | Meaning |
 |---|---|
-| Document | An edition (`oz/en`) in the service: one row of `editions`. It has one or more versions. I18 hangs its access list on this row. |
+| Document | An edition (`oz/en`) in the service: one row of `editions`. It has one or more versions. I18 hangs its access list on this row (`is_public` and the readers, [12 §3](12-users-access.md#3-document-access)): a new version keeps it. |
 | Version | One content of a document: one row of `documents` (`edition`, `version` 1, 2, …) with its chapters, paragraphs, chunks and vectors. |
 | Served version | The version that search, answers and citations use: `editions.served_document_id`. Every document has one. |
 | Retired version | An older version. It is not searched, but its paragraphs stay readable (`?version=N`) until an administrator deletes it. |
@@ -114,7 +114,8 @@ re-embeds 1 chunk (181 tokens, $0.00003, job 5.9 s); a full rebuild embeds 279 c
 ## 5. Served versions in search, answers and paragraphs
 
 - **Search**: the vector query joins `editions` on `served_document_id`, so only served versions are searched; the index
-  status counts only served versions (09 §3). The book filter accepts the books of the served documents.
+  status counts only served versions (09 §3). The book filter accepts the books of the served documents (since I18:
+  of the served documents the request may read, [12 §3](12-users-access.md#3-document-access)).
 - **Editions in memory**: the agent's `read` tool, citations and chapter titles need the editions in memory.
   `ServedEditions` reads the served versions (a stamp of edition and version ids), parses their stored Markdown and
   keeps the parse while the stamp is the same; without Markdown (a row of I14) it reads the books folder. The search
@@ -136,7 +137,9 @@ This is how FilmSearch changes its embedding model.
 
 ## 6. Admin API
 
-Mapped only in Development and `Testing`, like `POST /api/admin/import` (no users until I18). Writes are jobs: the
+Since I18 mapped in every environment and only for the role `admin`, like `POST /api/admin/import` and every other
+`/api/admin` endpoint: 401 without a signed-in user, 403 for a user without the role
+([12 §2](12-users-access.md#2-users-and-sign-in); I17 mapped them only in Development and `Testing`). Writes are jobs: the
 endpoint validates, queues and answers **202** with the job and a `Location` to it, or with `?wait=true` **200** with
 the finished job. Errors are Problem Details with a `code`.
 
@@ -151,8 +154,14 @@ the finished job. Errors are Problem Details with a `code`.
 | GET | `/api/admin/jobs` | The latest 50 jobs. |
 | GET | `/api/admin/jobs/{id}` | A job: `id`, `kind`, `target`, `state`, `trigger`, `attempts`, `queuedAt`, `startedAt`, `finishedAt`, `progress` (`{ stage, done, total }`), `result`, `error`. 404 `jobNotFound`. |
 
-An upload of a new edition (a book that is not in the configuration) is searched and answered like the books: the book
-filter accepts it, and the agent can read it. It is chunked and embedded with the service's configuration.
+An upload of a new edition (a book that is not in the configuration) is searched and answered like the books, for
+those who may read it (I18, below): the book filter accepts it, and the agent can read it. It is chunked and embedded with the service's configuration.
+
+**Access (I18).** An upload that creates a document makes it **private**: only administrators read it until an
+administrator makes it public or grants users or groups (`PUT /api/admin/documents/{book}/{language}/access`,
+[12 §4](12-users-access.md#4-admin-api)). A document created by the corpus import is public. A new version of an
+existing document keeps its access list. Until it is shared, the upload is in no other user's search, answers,
+library or paragraphs.
 
 ## 7. Configuration
 

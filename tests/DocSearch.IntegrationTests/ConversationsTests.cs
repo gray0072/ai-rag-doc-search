@@ -283,7 +283,7 @@ public sealed class ConversationsTests(AnswersApiFixture fixture) : IClassFixtur
         // A conversation deleted while a follow-up was answered stays deleted: the turn is not stored.
         using (var scope = services.CreateScope())
         {
-            (await scope.ServiceProvider.GetRequiredService<ConversationStore>().DeleteAsync(conversationId, Ct)).ShouldBeTrue();
+            (await scope.ServiceProvider.GetRequiredService<ConversationStore>().DeleteAsync(fixture.Factory.Visitor, conversationId, Ct)).ShouldBeTrue();
         }
 
         (await SaveAsync(Turn(conversationId, newConversation: false, "Follow-up 4?"))).ShouldBeFalse();
@@ -296,8 +296,9 @@ public sealed class ConversationsTests(AnswersApiFixture fixture) : IClassFixtur
             return await scope.ServiceProvider.GetRequiredService<ConversationStore>().SaveTurnAsync(turn, Ct);
         }
 
-        static NewTurn Turn(Guid conversationId, bool newConversation, string question) =>
-            new(conversationId, newConversation, Guid.CreateVersion7(), question, null, "en", "agent", "An answer.", true, [], 40, 10, null);
+        // The turns of the factory's anonymous visitor, so its clients read them (I18: conversations per owner).
+        NewTurn Turn(Guid conversationId, bool newConversation, string question) =>
+            new(conversationId, newConversation, Guid.CreateVersion7(), question, null, "en", "agent", "An answer.", true, [], 40, 10, null, OwnerId: fixture.Factory.Visitor);
     }
 
     /// <summary>The agent reads the first paragraphs of Oz, then answers with <paramref name="answer"/> citing them.</summary>

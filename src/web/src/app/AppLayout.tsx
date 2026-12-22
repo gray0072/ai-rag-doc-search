@@ -1,5 +1,6 @@
 import { BookOpen, MessagesSquare } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
+import { UserMenu } from "@/features/auth/UserMenu";
 import { cn } from "@/lib/utils";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -26,10 +27,12 @@ export function AppLayout() {
             Library
           </NavLink>
         </nav>
-        <p className="ml-auto hidden text-xs text-muted-foreground md:block">
-          Answers with citations from three public-domain books, asked in English, Russian or
-          Swedish
-        </p>
+        <div className="ml-auto flex min-w-0 items-center gap-4">
+          <p className="hidden text-xs text-muted-foreground lg:block">
+            Answers with citations from the library, asked in English, Russian or Swedish
+          </p>
+          <UserMenu />
+        </div>
       </header>
       <main className="min-h-0 flex-1">
         <Outlet />

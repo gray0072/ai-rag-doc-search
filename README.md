@@ -9,7 +9,8 @@
 A learning project: question answering with citations over three public-domain books, built to **measure** the
 decisions of a document RAG system rather than guess them: how to chunk, which embedding model, whether hybrid search,
 rerankers and contextual retrieval pay off, and whether RAG is needed at all when a book fits into the context window.
-The research is done; the recommended pipeline is now becoming a service (API, PostgreSQL + pgvector, later a chat UI).
+The research is done; the recommended pipeline is now becoming a service (API, PostgreSQL + pgvector, a chat UI,
+document upload, users and access rights per document).
 
 The sibling of [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search), which searched a catalog of short
 records; here the source is long continuous text.
@@ -79,6 +80,15 @@ queue in PostgreSQL, run by a worker inside the API ([spec 11](docs/spec/11-docu
 [ADR-0012](docs/adr/0012-documents-versions-job-queue.md)). Search and answers through the API are still identical to
 the lab on all 183 dev queries.
 
+[I18](docs/plan/iterations/I18-users-access-rights.md) added users and access rights per document: sign-in with email
+and password (ASP.NET Core Identity, an HttpOnly cookie), an `admin` role on every `/api/admin` endpoint, and an
+access list per document (public, users, groups). The filter is inside the vector query, before the top 100 is taken,
+and every other read path uses the same rule: the agent's tools and their book list, RAG, citations, paragraphs,
+chapters, the library and conversations, which now belong to their owner. A document a user may not read answers
+like one that does not exist. Uploads are private until an administrator shares them. A leakage suite of integration
+tests checks every path, and the AI cache, which needs no access scope in its keys
+([spec 12](docs/spec/12-users-access.md), [ADR-0015](docs/adr/0015-users-and-document-access.md)).
+
 [I19](docs/plan/iterations/I19-observability-cost.md) made every answer one trace in the Aspire dashboard (each model
 call with tokens and cost, each search stage, the SQL), stores what an answer paid with its trace id, caps the spend
 per day and lets users rate answers ([spec 13](docs/spec/13-observability.md), [runbook](docs/runbooks/observability.md)).
@@ -103,8 +113,14 @@ Gemini and reranks with DeepSeek through [OpenRouter](https://openrouter.ai) (a 
 git clone https://github.com/gray0072/ai-rag-doc-search.git && cd ai-rag-doc-search
 dotnet dev-certs https --trust
 dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api
+dotnet user-secrets set Auth:Admin:Password <password> --project src/DocSearch.Api   # the admin account admin@docsearch.local
 dotnet run --project src/DocSearch.AppHost
 ```
+
+At startup the API creates the admin account `admin@docsearch.local` (Development) with that password; without it
+there is no admin and every `/api/admin/...` call answers 401 or 403. Anyone can register an account in the web app
+(**Sign in** → **Create an account**) or with `POST /api/auth/register`; an account reads the public books and what
+an administrator shares with it.
 
 The console prints the **Aspire dashboard** login URL (https://localhost:17190). The first start creates the container
 `docsearch-postgres` (`pgvector/pgvector:0.8.7-pg17`, persistent, volume `docsearch-postgres-data`), applies the
@@ -117,7 +133,6 @@ curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json
   -d '{"question":"What did Dorothy wear on her feet to go home?","k":5}'
 curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" \
   -d '{"question":"Who is Toto?","books":["oz"]}'          # limit to books: oz, alice, jungle-book
-curl -X POST http://127.0.0.1:5190/api/admin/import       # import again (Development only): the report, nothing changes
 curl http://127.0.0.1:5190/health                         # also /alive and /openapi/v1.json
 ```
 
@@ -136,19 +151,33 @@ curl -N -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json
 curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?before=2&after=2"     # a cited paragraph with neighbors
 curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" \
   -d '{"question":"And what did Oz give him?","conversationId":"<id from the first answer>"}'  # a follow-up
-curl http://127.0.0.1:5190/api/conversations                                    # also GET and DELETE /api/conversations/<id>
+curl -c me.jar -b me.jar http://127.0.0.1:5190/api/conversations               # your conversations (the ds_anon cookie of the first ask)
 ```
 
-Manage documents (Development only; writes are jobs, `?wait=true` waits for the result):
+The conversations belong to whoever asked: a signed-in user, or an anonymous visitor's `ds_anon` cookie (keep it in a
+curl cookie jar with `-c me.jar -b me.jar` on the asks too).
+
+Manage documents and access (admin role; sign in first and keep the cookie; writes are jobs, `?wait=true` waits for
+the result):
 
 ```bash
-curl -X PUT "http://127.0.0.1:5190/api/admin/documents/oz/en?wait=true" -H "Content-Type: text/markdown" \
+curl -c admin.jar -X POST http://127.0.0.1:5190/api/auth/login -H "Content-Type: application/json" \
+  -d '{"email":"admin@docsearch.local","password":"<password>"}'                # the session cookie ds_auth
+curl -b admin.jar -X POST http://127.0.0.1:5190/api/admin/import               # import again: the report, nothing changes
+curl -b admin.jar -X PUT "http://127.0.0.1:5190/api/admin/documents/oz/en?wait=true" -H "Content-Type: text/markdown" \
   --data-binary @my-oz.md                                                       # a new version: only changed chunks are embedded
-curl http://127.0.0.1:5190/api/admin/documents/oz/en                            # versions, the served one, rows per version
+curl -b admin.jar http://127.0.0.1:5190/api/admin/documents/oz/en              # versions, the served one, rows per version
 curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c12/p020?version=1"            # a paragraph of an older version
-curl -X DELETE http://127.0.0.1:5190/api/admin/documents/oz/en/versions/1       # delete an old version
-curl http://127.0.0.1:5190/api/admin/jobs                                       # the latest jobs; also /api/admin/jobs/<id>
+curl -b admin.jar -X DELETE http://127.0.0.1:5190/api/admin/documents/oz/en/versions/1   # delete an old version
+curl -b admin.jar http://127.0.0.1:5190/api/admin/jobs                         # the latest jobs; also /api/admin/jobs/<id>
+curl -b admin.jar -X PUT "http://127.0.0.1:5190/api/admin/documents/manual/en?wait=true" -H "Content-Type: text/markdown" \
+  --data-binary @manual.md                                                      # a new document: private until shared
+curl -b admin.jar -X PUT http://127.0.0.1:5190/api/admin/documents/manual/en/access/users/ann@example.com   # share it with a user
+curl -b admin.jar -X PUT http://127.0.0.1:5190/api/admin/documents/manual/en/access \
+  -H "Content-Type: application/json" -d '{"public":true}'                      # or make it public; also groups: /api/admin/groups/<name>
 ```
+
+The cookies are `Secure`; curl and browsers still send them to `127.0.0.1` and `localhost` over http.
 
 The JSON answer has the answer text, the citations resolved to their paragraphs, the passages the model read, the
 agent's steps, token usage with the price and timings. The stream sends `started`, then `model`, `search` and `read`
@@ -229,6 +258,7 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 - [Service spec](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md): the service (M5)
 - [Web app spec](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md): the chat, reading pane and library (I16)
 - [Documents spec](docs/spec/11-documents.md), [ADR-0012](docs/adr/0012-documents-versions-job-queue.md): document versions, re-indexing, the job queue (I17)
+- [Users and access](docs/spec/12-users-access.md), [ADR-0015](docs/adr/0015-users-and-document-access.md): sign-in, the admin role, access lists per document on every read path (I18)
 - [Observability](docs/spec/13-observability.md), [ADR-0013](docs/adr/0013-observability-genai-traces.md), [runbook](docs/runbooks/observability.md): traces, cost, budgets, feedback (I19)
 - [Deployment](docs/spec/15-deployment.md), [ADR-0016](docs/adr/0016-deployment-docker-compose.md), [runbook](docs/runbooks/deployment.md): Docker images, the compose stack, releases, backups (I21)
 - [Roadmap](docs/plan/roadmap.md): iterations and their status
@@ -239,10 +269,10 @@ Research (M1–M4, I00–I13) is done: corpus and lab, AI providers with caches,
 the owner's final review of [I03](docs/plan/iterations/I03-golden-set.md) is still open), the evaluation runner, and
 the studies of chunking, embeddings, hybrid search and rerankers, grounded answers, enrichment and query
 transformations, RAG versus long context, cross-lingual retrieval, an agent, and the final combination
-([summary](docs/research/summary.md)). The service (M5) is in progress: I14, the skeleton with ingestion and the
+([summary](docs/research/summary.md)). The service (M5) is nearly complete: I14, the skeleton with ingestion and the
 search API, I15, the answers API with streaming, citations and conversations, I16, the web app, I17, document versions
-with incremental re-indexing, I19, traces, cost and budgets, I20, the evaluation in CI, and I21, the Docker deployment,
-are done; the [roadmap](docs/plan/roadmap.md) has the rest.
+with incremental re-indexing, I18, users and access rights per document, I19, traces, cost and budgets, I20, the
+evaluation in CI, and I21, the Docker deployment, are done; the [roadmap](docs/plan/roadmap.md) has the rest.
 
 Every iteration has a [plan file](docs/plan/iterations/) with tasks and a written result. The project is built with AI
 coding agents; the rules for them are in [AGENTS.md](AGENTS.md), and every prompt is in the

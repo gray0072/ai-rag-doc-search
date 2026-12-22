@@ -9,7 +9,9 @@ requirements are FR-S1..S10 in [01](01-requirements.md#service). This page descr
 ingestion and search) and what [I15](../plan/iterations/I15-answers-api.md) adds (answers with the agent or RAG,
 streamed progress, paragraphs, conversations; decisions in [ADR-0010](../adr/0010-answers-api-streaming-conversations.md)).
 Documents and versions (I17) are in [11 — Documents](11-documents.md): the tables `editions` and `jobs`, versions of a
-document, the import as a job and the admin API. Users (I18) add their sections when they come.
+document, the import as a job and the admin API. Users and access rights (I18) are in
+[12 — Users and access](12-users-access.md): sign-in, the admin role on every `/api/admin` endpoint, access lists per
+document that every read path below enforces, and conversations per owner.
 
 ## 1. Shape
 
@@ -69,9 +71,13 @@ erDiagram
 | `paragraphs` | `id`, `document_id`, `chapter_id`, `corpus_id` (`oz/en/c02/p001`, [03](03-corpus.md)), `ordinal` (0-based in the edition), `kind` (`Prose` / `Verse`), `text`, `start_offset`, `end_offset` | unique (`document_id`, `corpus_id`) |
 | `chunks` | `id`, `document_id`, `chunking` (the name of the chunking configuration, `paragraph-pack-256-o1`; an enrichment adds its label), `corpus_id` (`oz/en/c03#12`), `chapter` (number), `ordinal`, `text` (the chunk's text, `edition.Text[start..end]`: what the reranker and the answer model read; the embedded text can add an enrichment prefix, see `chunk_embeddings.content_hash`), `tokens`, `paragraph_ids` (`text[]`), `start_offset`, `end_offset`, `content_hash` (SHA-256 of `text`) | unique (`document_id`, `chunking`, `corpus_id`) |
 | `chunk_embeddings` | `id`, `chunk_id`, `model` (the provider's model id, `google/gemini-embedding-001`), `dimensions`, `content_hash` (SHA-256 of the exact embedded text: the chunk's index text, enrichment and the profile's document prefix included), `vector` (pgvector `vector` without a fixed dimension), `created_at` | unique (`chunk_id`, `model`) |
-| `conversations` (I15) | `id`, `title` (the first question, at most 80 characters), `created_at`, `updated_at` (the time of the last turn). No owner yet: I18 adds users. | index on `updated_at` (the list shows the latest) |
+| `conversations` (I15) | `id`, `title` (the first question, at most 80 characters), `created_at`, `updated_at` (the time of the last turn); I18: `owner_id` (the user id or the anonymous `ds_anon` id; `Guid.Empty` for conversations from before I18, [12 §5](12-users-access.md#5-anonymous-visitors-and-conversations)). | index on `updated_at` (the list shows the latest); I18: (`owner_id`, `updated_at`) |
 | `turns` (I15) | `id`, `conversation_id`, `seq` (1, 2, … in the conversation), `question` (as asked), `standalone_question` (the rewrite of a follow-up; null when not rewritten), `language`, `method` (`agent`, `rag`), `answer` (the answer text with its citation brackets), `answerable`, `citations` (`text[]`, the valid cited paragraph ids in order of first mention), `input_tokens`, `output_tokens`, `cost_usd` (answer-model and rewrite calls of the turn), `created_at` | unique (`conversation_id`, `seq`) |
 | `feedback` (I19) | `id`, `turn_id`, `rating` (`up`, `down`), `reason` (at most 1000 characters), `client_id`, `created_at`, `updated_at` ([13 §4](13-observability.md#feedback)) | unique (`turn_id`), index on `updated_at`; cascade with the turn |
+
+- I18 (migration `I18_UsersAndAccess`): the Identity tables in schema `identity`, `groups`, `group_members`,
+  `edition_readers`, `editions.is_public` (existing documents made public) and `conversations.owner_id`
+  ([12 §3](12-users-access.md#3-document-access)).
 
 - I19 (migration `I19_AddTurnCostAndFeedback`): `turns` gains `paid_usd`, `provider_calls`, `cache_hits` (what the request paid), `trace_id` and `client_id` (default `anonymous`), indexes on `created_at`, (`client_id`, `created_at`) and `trace_id` ([13 §4](13-observability.md#4-cost-budgets-and-feedback)).
 
@@ -135,8 +141,9 @@ import in the process (`NotStarted`, `Running`, `Succeeded`, `Failed`, with the 
 503 `indexNotReady` while it is false.
 
 **Started by**:
-- `POST /api/admin/import` (no body; response: the report). Mapped only in Development and in `Testing` (the
-  integration tests): there is no authentication until I18. It runs with the application's stopping token, not the
+- `POST /api/admin/import` (no body; response: the report). Until I18 it was mapped only in Development and in
+  `Testing` (the integration tests); since I18 it is mapped in every environment and needs the admin role (401 / 403,
+  [12 §2](12-users-access.md#2-users-and-sign-in)). It runs with the application's stopping token, not the
   request's, so a client that gives up does not cut an import. In I17 the import becomes a Worker job.
 - On startup in Development (`Ingestion:ImportOnStartup`, true in `appsettings.Development.json`), after the
   migrations and before the endpoints serve requests (about 5 s with a warm cache). A failed startup import (no key,
@@ -147,7 +154,9 @@ import in the process (`NotStarted`, `Running`, `Succeeded`, `Failed`, with the 
 
 Base path `/api`. JSON with camelCase. Errors are RFC 9457 Problem Details (an unknown route too) with a `code` for
 each known case. The OpenAPI document is served at `/openapi/v1.json` in Development (and in `Testing`, the environment
-of the integration tests). No authentication yet (I18). I14 built the search; I15 adds the answers
+of the integration tests). Since I18 a request is a signed-in user (the cookie `ds_auth`) or an anonymous visitor, and
+search, answers, paragraphs, the library and conversations see only the documents it may read; a hidden document
+answers like a missing one ([12 §3](12-users-access.md#3-document-access)). I14 built the search; I15 adds the answers
 ([`POST /api/ask`](#post-apiask)), the paragraphs of a citation ([`GET /api/paragraphs/{id}`](#get-apiparagraphsid)) and
 [conversations](#conversations). All endpoints: [Service endpoints](#service-endpoints).
 
@@ -159,7 +168,7 @@ Request:
 |---|---|---|
 | `question` | string | Required, 1–1000 characters after trim (the trimmed text is searched). Any of en, ru, sv; the language is detected from the text (`LanguageDetector`), as `lab search` does. |
 | `k` | integer | Optional, 1 to the configuration's `retrieval.depth` (100 in `recommended.json`); default `retrieval.k` (10). The pipeline always runs over the full depth, as the lab's evaluation does (so the reranker sees the measured top 20 whatever `k` is), and the response keeps the first `k` hits. The parity run asks for the full depth, so the evaluator sees the same list as in memory. |
-| `books` | string[] | Optional book ids (`oz`, `alice`, `jungle-book`: the books of the configuration's editions); the search is limited to them before the top `depth` is taken. Omitted or empty: all books. A configuration with a book router replaces the request's filter by the router's choice (the shared `RetrievalPipeline`; `recommended.json` has no router). An unknown book is a 400. |
+| `books` | string[] | Optional book ids (`oz`, `alice`, `jungle-book`: the books of the configuration's editions); the search is limited to them before the top `depth` is taken. Omitted or empty: all books. A configuration with a book router replaces the request's filter by the router's choice (the shared `RetrievalPipeline`; `recommended.json` has no router). An unknown book is a 400. Since I18 only the books the request may read count: a hidden book is "unknown" too, and the message lists only readable books. |
 
 Response 200:
 
@@ -234,6 +243,9 @@ ORDER BY distance, array_position(@editions, d.edition), c.ordinal
 LIMIT @depth
 ```
 
+Since I18 `@editions` holds only the served editions the request may read ([12 §3](12-users-access.md#3-document-access)),
+so the access filter is inside the query, before the `LIMIT`: the top `depth` stays full of readable chunks.
+
 This is the `Exact` form (default). With `Search:VectorIndex = Hnsw` ([ADR-0009](../adr/0009-vector-storage-pgvector.md))
 the same filters run in an inner query that orders by the `halfvec` distance, so the HNSW index can return the top
 `depth` (pgvector filters while it walks the graph), and an outer query orders those candidates by the exact distance
@@ -270,7 +282,9 @@ two agree to about 1e-7, so only candidates closer than that can change places (
 
 `SearchService` (singleton) builds the pipeline at the first search, not at startup: it needs the editions of the
 books folder (the router, the transformations and the chapter titles) and the AI clients, which need the provider key;
-a build that fails for a missing key answers 503 `embeddingUnavailable` and is tried again at the next search.
+a build that fails for a missing key answers 503 `embeddingUnavailable` and is tried again at the next search. Since
+I18 it keeps one pipeline per readable set (key: the served stamp and the readable edition ids); an anonymous visitor
+reads the public corpus and gets the pipeline of I14–I17.
 
 ### `POST /api/ask`
 
@@ -286,7 +300,7 @@ Request:
 | `method` | string | Optional, `agent` or `rag`. Default: the `answer.method` of the service configuration (`recommended.json`: `agent`). `rag` uses the `answer` section of `Pipeline:RagConfigFile` (default `evals/configs/baseline.json`, single-shot RAG with `answer.v1`), over the same retrieval. Other methods (long context, closed book) are not served. Anything else: 400 `unknownMethod`. |
 | `books` | string[] | Optional book filter, as in search (an unknown book: 400 `unknownBook`). RAG: the retrieval filter. Agent: the agent gets only these books (the `book` values of its `search` tool and the editions `read` may open). The tool declarations then differ from the lab's, so such answers do not share the lab's cache; the parity run sends no filter. |
 | `language` | string | Optional `en`, `ru` or `sv`: the language of the question, used by the answer checks and stored with a turn. Default: detected from the text (`LanguageDetector`, as search does). The parity run sends the golden language. Anything else: 400 `unknownLanguage`. |
-| `conversationId` | string | Optional: the question is a follow-up in that conversation ([Conversations](#conversations)). Unknown (or not a GUID): 404 `conversationNotFound`. Without it the service starts a new conversation. |
+| `conversationId` | string | Optional: the question is a follow-up in that conversation ([Conversations](#conversations)). Unknown, not a GUID, or (I18) another owner's conversation: 404 `conversationNotFound`. Without it the service starts a new conversation, owned by the signed-in user or the anonymous visitor (the `ds_anon` cookie is issued with this response when the visitor has none). |
 
 Response 200 (`AskResponse`):
 
@@ -387,7 +401,8 @@ Errors (Problem Details with `code`):
 | Status | Code | When |
 |---|---|---|
 | 400 | `questionRequired`, `questionTooLong`, `unknownMethod`, `unknownBook`, `unknownLanguage` | Validation; the first broken rule. |
-| 404 | `conversationNotFound` | `conversationId` is not a stored conversation. |
+| 403 | `noReadableDocuments` | I18: the request may read no document; checked before any model call. |
+| 404 | `conversationNotFound` | `conversationId` is not a stored conversation of the request's owner. |
 | 429 | `tooManyRequests` | `Answers:MaxConcurrent` answers are already running; the request is not queued. |
 | 503 | `indexNotReady` | No complete index (as search), checked before any model call. |
 | 503 | `embeddingUnavailable` | The question (RAG) or a query of the agent's `search` tool cannot be embedded. |
@@ -430,7 +445,8 @@ shared factory of `DocSearch.Pipeline`:
 
 - the retriever is the `SearchService` pipeline (pgvector candidates, the rerank of the configuration with the
   fallback), so the agent's `search` tool and the RAG retrieval are exactly `POST /api/search` over the full depth;
-- the editions are those the search loaded from the books folder (`read` and the citations use them);
+- the editions are those the search loaded from the books folder (`read` and the citations use them); since I18 only
+  the editions of the request's readable set, so the agent's tool declarations list only readable books;
 - the answer profile, prompt, context budget, steps and order come from the `answer` section of the configuration file
   (agent) or of `Pipeline:RagConfigFile` (RAG).
 
@@ -479,7 +495,8 @@ Response 200:
 ```
 
 Errors: 400 `invalidParagraphId` (not a corpus paragraph id), 400 `neighborsOutOfRange`, 404 `paragraphNotFound` (a
-well-formed id that is not in the database, for example a translated edition, which the service does not import).
+well-formed id that is not in the database, for example a translated edition, which the service does not import; since
+I18 also a paragraph of a document the request may not read, with `?version=N` too).
 
 ### Conversations
 
@@ -524,11 +541,16 @@ Endpoints (module `Conversations`, `AddConversationsModule` / `MapConversationsE
 
 | Method | Path | Response |
 |---|---|---|
-| GET | `/api/conversations` | The latest 50 by `updated_at`: `[{ id, title, turns, updatedAt }]`. |
-| GET | `/api/conversations/{id}` | `{ id, title, createdAt, updatedAt, turns: [{ id, seq, question, standaloneQuestion, language, method, answer: { answerable, text }, citations, usage: { inputTokens, outputTokens, costUsd }, createdAt }] }`; `citations` resolved from the stored paragraphs (`ParagraphReader.ResolveAsync`, the latest import of each edition; an id the database no longer has is left out). 404 `conversationNotFound`. |
+| GET | `/api/conversations` | The latest 50 of the request's owner by `updated_at`: `[{ id, title, turns, updatedAt }]`. |
+| GET | `/api/conversations/{id}` | `{ id, title, createdAt, updatedAt, turns: [{ id, seq, question, standaloneQuestion, language, method, answer: { answerable, text }, citations, usage: { inputTokens, outputTokens, costUsd }, createdAt }] }`; `citations` resolved from the stored paragraphs (`ParagraphReader.ResolveAsync`, the latest import of each edition; an id the database no longer has, or since I18 one of a document the reader may not read, is left out). 404 `conversationNotFound`. |
 | DELETE | `/api/conversations/{id}` | 204; the turns go with it. 404 `conversationNotFound`. |
+| GET | `/api/admin/conversations`, `/api/admin/conversations/{id}` | I18, admin role: the conversations of every owner (for `lab eval live`). |
 
-There is no owner yet: anyone who can call the API sees every conversation (I18 adds users and owners).
+Since I18 every conversation has an owner: the signed-in user, or the anonymous visitor's `ds_anon` cookie. Only the
+owner lists, reads, continues, rates and deletes it; another owner's conversation is 404 `conversationNotFound`, the
+same as one that does not exist. Sign-in moves the anonymous visitor's conversations to the account
+([12 §5](12-users-access.md#5-anonymous-visitors-and-conversations)). Before I18 anyone who could call the API saw every
+conversation.
 
 **Measurement** (I15 step 5): `evals/datasets/followups.jsonl`, about 15 dev follow-ups built on dev golden questions:
 one previous turn (a question and a short answer) and a follow-up in en, ru and sv whose standalone form is the golden
@@ -563,14 +585,20 @@ only the standalone question, so it needs the referent even when retrieval would
 | GET | `/api/paragraphs/{id}` | A paragraph and its neighbors in its chapter (I15, [above](#get-apiparagraphsid)). |
 | GET | `/api/books` | The imported books with their chapters (I16, [10 §3](10-web-app.md#library-endpoints-module-library-i16)). |
 | GET | `/api/chapters/{id}` | A whole chapter with the previous and next chapter (I16, [10 §3](10-web-app.md#library-endpoints-module-library-i16)). |
-| GET | `/api/conversations` | The latest conversations (I15, [above](#conversations)). |
-| GET | `/api/conversations/{id}` | A conversation with its turns. |
-| DELETE | `/api/conversations/{id}` | Delete a conversation and its turns. |
-| POST | `/api/admin/import` | Development and `Testing` only (§3): the import report; 409 while an import runs. |
-| GET, PUT, DELETE, POST | `/api/admin/documents/...`, `/api/admin/reindex`, `/api/admin/jobs/...` | Development and `Testing` only: documents, versions, re-index and jobs (I17, [11 §6](11-documents.md#6-admin-api)). |
-| POST | `/api/conversations/{id}/turns/{turn}/feedback` | I19: rate a turn up or down ([13 §4](13-observability.md#feedback)). |
-| GET | `/api/admin/feedback` | I19, Development and `Testing` only: the latest ratings with their turns and trace ids. |
-| GET | `/api/admin/usage` | I19, Development and `Testing` only: budgets, cost per day and the most expensive answers. |
+| GET | `/api/conversations` | The latest conversations of the visitor (I15, [above](#conversations)). |
+| GET | `/api/conversations/{id}` | A conversation of the visitor with its turns. |
+| DELETE | `/api/conversations/{id}` | Delete a conversation of the visitor and its turns. |
+| POST | `/api/conversations/{id}/turns/{turn}/feedback` | I19: rate a turn up or down ([13 §4](13-observability.md#feedback)); I18: the conversation's owner only. |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | I18: accounts and the session cookie ([12 §2](12-users-access.md#2-users-and-sign-in)). |
+| GET | `/api/auth/me` | I18: the signed-in user with roles and groups, or `authenticated: false`. |
+| POST | `/api/admin/import` | Admin role (I18; Development and `Testing` only before I18), §3: the import report; 409 while an import runs. |
+| GET, PUT, DELETE, POST | `/api/admin/documents/...`, `/api/admin/reindex`, `/api/admin/jobs/...` | Admin role: documents, versions, re-index and jobs (I17, [11 §6](11-documents.md#6-admin-api)). |
+| GET | `/api/admin/feedback` | Admin role: the latest ratings with their turns and trace ids (I19). |
+| GET | `/api/admin/usage` | Admin role: budgets, cost per day and the most expensive answers (I19). |
+| GET | `/api/admin/conversations`, `/api/admin/conversations/{id}` | Admin role: the conversations of every owner (I18). |
+| GET, PUT, DELETE | `/api/admin/users`, `/api/admin/groups/...`, `/api/admin/documents/{book}/{language}/access/...` | Admin role: users, groups and the access lists of documents (I18, [12 §4](12-users-access.md#4-admin-api)). |
+
+Every `/api/admin/...` endpoint answers 401 without a signed-in user and 403 for a user without the role `admin`.
 
 ## 5. Configuration
 
@@ -591,6 +619,8 @@ only the standalone question, so it needs the referent even when retrieval would
 | `Answers:HistoryTurns` | 3 | I15: previous turns of a conversation given to the follow-up rewrite. |
 | `Budgets:ServiceDailyUsd`, `Budgets:ClientDailyUsd` | 1.00, 0.25 | I19: daily budgets in USD; 0: no limit ([13 §4](13-observability.md#budgets)). |
 | `Telemetry:CaptureContent` | false | I19: content in spans, Development only ([13 §5](13-observability.md#5-content-capture)). |
+| `Auth:AllowRegistration` | true | I18: anyone may create an account ([12 §6](12-users-access.md#6-configuration)). |
+| `Auth:Admin:Email`, `Auth:Admin:Password` | email `admin@docsearch.local` in Development; password in user secrets | I18: the admin account seeded at startup. The password never in files: `dotnet user-secrets set Auth:Admin:Password <password> --project src/DocSearch.Api`. |
 | `AI:*` | | Providers, profiles and prices, the same shape as the lab's `AI` section. The API's `appsettings.json` holds only the profiles its configuration files name (`gemini-embedding`, `deepseek-flash`: embedding, rerank, the agent, RAG and the follow-up rewrite), with the same options as the lab. |
 | `AI:CachePath` | `.cache/ai-cache.db` | The embedding and chat response cache; relative to the repository root, so the service shares the lab's file. `:memory:` is a cache in memory (integration tests). |
 | `AI:Providers:openrouter:ApiKey` | user secrets of `DocSearch.Api` | Never in files: `dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api`. |
@@ -616,7 +646,9 @@ only the standalone question, so it needs the referent even when retrieval would
 ## 6. Parity with the lab
 
 The service must give the lab's numbers: first for retrieval (I14), then for answers (I15). Both checks run the lab's
-evaluation twice in one report, in memory and through the API, and compare per query.
+evaluation twice in one report, in memory and through the API, and compare per query. Since I18 the lab asks as an
+anonymous visitor: it reads the public corpus, whose pipeline, tool declarations and cache keys did not change
+([12 §3](12-users-access.md#3-document-access)).
 
 ### Retrieval (I14)
 

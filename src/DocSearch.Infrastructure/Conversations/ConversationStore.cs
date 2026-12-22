@@ -42,6 +42,7 @@ public sealed record StoredConversation(Guid Id, string Title, DateTimeOffset Cr
 /// An answered question to store as the next turn of its conversation; with <paramref name="NewConversation"/> the
 /// conversation is created with it (the title is the question). I19 added what the request paid
 /// (<paramref name="PaidUsd"/>, <paramref name="ProviderCalls"/>, <paramref name="CacheHits"/>), its trace id and who asked.
+/// I18: <paramref name="OwnerId"/> owns a new conversation; a follow-up is stored only in a conversation of that owner.
 /// </summary>
 public sealed record NewTurn(
     Guid ConversationId,
@@ -61,13 +62,19 @@ public sealed record NewTurn(
     int ProviderCalls = 0,
     int CacheHits = 0,
     string? TraceId = null,
-    string ClientId = "anonymous");
+    string ClientId = "anonymous",
+    Guid OwnerId = default);
 
 /// <summary>
 /// The stored conversations (I15, spec 09 §2 and §4 "Conversations"): the history a follow-up rewrite reads, the turn
 /// written after an answer, and the list, read and delete of the conversation endpoints. Scoped (the request's
 /// <see cref="DocSearchDbContext"/>). A turn is written only when its answer is complete: a request that fails or whose
 /// client goes away before the answer leaves nothing, and a new conversation exists only with its first turn.
+/// <para>
+/// I18 (spec 12 §5): every conversation has an owner (the user id, or the anonymous id of the <c>ds_anon</c> cookie).
+/// The methods that take an owner see only that owner's conversations: another owner's conversation is "not found", the
+/// same answer as one that does not exist. The admin list and read take no owner.
+/// </para>
 /// </summary>
 public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvider timeProvider, ILogger<ConversationStore> logger)
 {
@@ -106,10 +113,10 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
     /// The last <paramref name="turns"/> turns of a conversation, oldest first, as the rewrite reads them (the question
     /// as asked and the answer text); null when there is no such conversation.
     /// </summary>
-    public async Task<IReadOnlyList<ConversationTurn>?> HistoryAsync(Guid conversationId, int turns, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ConversationTurn>?> HistoryAsync(Guid ownerId, Guid conversationId, int turns, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(turns);
-        if (!await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == conversationId, cancellationToken).ConfigureAwait(false))
+        if (!await ExistsAsync(ownerId, conversationId, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -138,12 +145,20 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
             int seq;
             if (turn.NewConversation)
             {
-                db.Conversations.Add(new ConversationRecord { Id = turn.ConversationId, Title = Title(turn.Question), CreatedAt = now, UpdatedAt = now });
+                db.Conversations.Add(new ConversationRecord
+                {
+                    Id = turn.ConversationId,
+                    Title = Title(turn.Question),
+                    OwnerId = turn.OwnerId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                });
                 seq = 1;
             }
             else
             {
-                var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.Id == turn.ConversationId, cancellationToken).ConfigureAwait(false);
+                var conversation = await db.Conversations
+                    .FirstOrDefaultAsync(c => c.Id == turn.ConversationId && c.OwnerId == turn.OwnerId, cancellationToken).ConfigureAwait(false);
                 if (conversation is null)
                 {
                     LogConversationGone(logger, turn.ConversationId);
@@ -200,20 +215,28 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
         }
     }
 
-    /// <summary>The latest <see cref="ListLimit"/> conversations, the most recently updated first.</summary>
-    public async Task<IReadOnlyList<ConversationSummary>> ListAsync(CancellationToken cancellationToken) =>
+    /// <summary>Whether <paramref name="ownerId"/> owns the conversation.</summary>
+    public Task<bool> ExistsAsync(Guid ownerId, Guid conversationId, CancellationToken cancellationToken) =>
+        db.Conversations.AsNoTracking().AnyAsync(c => c.Id == conversationId && c.OwnerId == ownerId, cancellationToken);
+
+    /// <summary>
+    /// The latest <see cref="ListLimit"/> conversations of <paramref name="ownerId"/>, the most recently updated first;
+    /// null: of every owner (the admin list).
+    /// </summary>
+    public async Task<IReadOnlyList<ConversationSummary>> ListAsync(Guid? ownerId, CancellationToken cancellationToken) =>
         await db.Conversations.AsNoTracking()
+            .Where(c => ownerId == null || c.OwnerId == ownerId)
             .OrderByDescending(c => c.UpdatedAt)
             .ThenByDescending(c => c.Id)
             .Take(ListLimit)
             .Select(c => new ConversationSummary(c.Id, c.Title, c.Turns.Count, c.UpdatedAt))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-    /// <summary>A conversation with all its turns; null when there is none.</summary>
-    public async Task<StoredConversation?> GetAsync(Guid conversationId, CancellationToken cancellationToken)
+    /// <summary>A conversation of <paramref name="ownerId"/> (null: of any owner) with all its turns; null when there is none.</summary>
+    public async Task<StoredConversation?> GetAsync(Guid? ownerId, Guid conversationId, CancellationToken cancellationToken)
     {
         var conversation = await db.Conversations.AsNoTracking()
-            .Where(c => c.Id == conversationId)
+            .Where(c => c.Id == conversationId && (ownerId == null || c.OwnerId == ownerId))
             .Select(c => new { c.Id, c.Title, c.CreatedAt, c.UpdatedAt })
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (conversation is null)
@@ -239,9 +262,19 @@ public sealed partial class ConversationStore(DocSearchDbContext db, TimeProvide
                 t.CreatedAt, t.PaidUsd, t.ProviderCalls, t.CacheHits, t.TraceId, feedback.GetValueOrDefault(t.Id)))]);
     }
 
-    /// <summary>Deletes a conversation and its turns (cascade); false when there is none.</summary>
-    public async Task<bool> DeleteAsync(Guid conversationId, CancellationToken cancellationToken) =>
-        await db.Conversations.Where(c => c.Id == conversationId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false) > 0;
+    /// <summary>Deletes a conversation of <paramref name="ownerId"/> and its turns (cascade); false when there is none.</summary>
+    public async Task<bool> DeleteAsync(Guid ownerId, Guid conversationId, CancellationToken cancellationToken) =>
+        await db.Conversations.Where(c => c.Id == conversationId && c.OwnerId == ownerId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false) > 0;
+
+    /// <summary>
+    /// Moves the conversations of an anonymous visitor to the account they signed in to (I18, spec 12 §5); returns how
+    /// many moved. Their turns read only public documents, so the account may read everything they cite.
+    /// </summary>
+    public async Task<int> MoveAsync(Guid fromOwnerId, Guid toOwnerId, CancellationToken cancellationToken) =>
+        fromOwnerId == toOwnerId || fromOwnerId == Guid.Empty
+            ? 0
+            : await db.Conversations.Where(c => c.OwnerId == fromOwnerId)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.OwnerId, toOwnerId), cancellationToken).ConfigureAwait(false);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Conversation {ConversationId} was deleted while a turn was answered; the turn is not stored")]
     private static partial void LogConversationGone(ILogger logger, Guid conversationId);

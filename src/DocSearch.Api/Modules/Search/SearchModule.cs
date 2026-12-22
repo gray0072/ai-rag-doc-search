@@ -1,3 +1,4 @@
+using DocSearch.Api.Hosting;
 using DocSearch.Infrastructure.Ingestion;
 using DocSearch.Infrastructure.Persistence;
 using DocSearch.Infrastructure.Search;
@@ -58,10 +59,14 @@ public static class SearchModule
         IndexStatus status,
         DocSearchDbContext db,
         TimeProvider timeProvider,
+        Visitor visitor,
         CancellationToken cancellationToken)
     {
         var started = timeProvider.GetTimestamp();
-        if (Validate(request, search, out var question, out var k, out var books) is { } invalid)
+
+        // I18 (spec 12): the documents the visitor may read; a book outside them is "unknown", as one that does not exist.
+        var readable = await search.ReadableAsync(visitor.Scope, cancellationToken);
+        if (Validate(request, search, readable.Books, out var question, out var k, out var books) is { } invalid)
         {
             return invalid;
         }
@@ -77,7 +82,7 @@ public static class SearchModule
         ServiceSearchResult found;
         try
         {
-            found = await search.SearchAsync(question, k, books, cancellationToken);
+            found = await search.SearchAsync(question, k, books, readable, cancellationToken);
         }
         catch (EmbeddingUnavailableException ex)
         {
@@ -89,7 +94,12 @@ public static class SearchModule
 
     /// <summary>The request rules of spec 09 §4; the <c>code</c> is that of the first broken rule.</summary>
     private static ValidationProblem? Validate(
-        SearchRequest request, SearchService search, out string question, out int k, out IReadOnlySet<string>? books)
+        SearchRequest request,
+        SearchService search,
+        IReadOnlyList<string> readableBooks,
+        out string question,
+        out int k,
+        out IReadOnlySet<string>? books)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         string? code = null;
@@ -118,12 +128,12 @@ public static class SearchModule
         books = null;
         if (request.Books is { Count: > 0 } requested)
         {
-            var unknown = requested.Where(b => !search.Books.Contains(b, StringComparer.Ordinal)).ToList();
+            var unknown = requested.Where(b => !readableBooks.Contains(b, StringComparer.Ordinal)).ToList();
             if (unknown.Count > 0)
             {
                 Fail(
                     "books",
-                    $"Unknown book(s): {string.Join(", ", unknown.Select(b => $"'{b}'"))}. Books: {string.Join(", ", search.Books)}.",
+                    $"Unknown book(s): {string.Join(", ", unknown.Select(b => $"'{b}'"))}. Books: {string.Join(", ", readableBooks)}.",
                     Codes.UnknownBook);
             }
             else

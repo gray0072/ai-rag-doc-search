@@ -21,7 +21,8 @@ public static class DocumentOrigins
 /// <summary>
 /// A document (I17, spec 11 §2): one edition (<c>oz/en</c>) with its versions, which are the rows of
 /// <see cref="DocumentRecord"/>. <see cref="ServedDocumentId"/> is the version that search, answers and citations use;
-/// switching it is one row update. I18 hangs the access list of a document on this row.
+/// switching it is one row update. I18 hangs the access list of a document on this row: <see cref="IsPublic"/> and the
+/// rows of <see cref="EditionReaderRecord"/> (spec 12 §3).
 /// </summary>
 public sealed class EditionRecord
 {
@@ -42,6 +43,52 @@ public sealed class EditionRecord
 
     /// <summary>The time of the last switch of the served version.</summary>
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>
+    /// I18: everyone may read the document, anonymous visitors too. A corpus import creates public documents (the books are
+    /// public domain), an upload creates a private one (only administrators read it until readers are granted).
+    /// </summary>
+    public bool IsPublic { get; set; }
+}
+
+/// <summary>
+/// A reader of a document (I18, spec 12 §3): one user or one group (exactly one of <see cref="UserId"/> and
+/// <see cref="GroupId"/>) may read every version of the edition.
+/// </summary>
+public sealed class EditionReaderRecord
+{
+    public Guid Id { get; set; }
+
+    public Guid EditionId { get; set; }
+
+    /// <summary>An Identity user (<c>identity.users</c>); null when the reader is a group.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>A group (<c>docs.groups</c>); null when the reader is a user.</summary>
+    public Guid? GroupId { get; set; }
+
+    public DateTimeOffset GrantedAt { get; set; }
+}
+
+/// <summary>A named group of users (I18): a reader of documents for all its members.</summary>
+public sealed class GroupRecord
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Unique, 1–64 characters of letters, digits, <c>.</c>, <c>_</c> and <c>-</c>.</summary>
+    public required string Name { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>A user in a group (I18).</summary>
+public sealed class GroupMemberRecord
+{
+    public Guid GroupId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public DateTimeOffset AddedAt { get; set; }
 }
 
 /// <summary>One imported edition (<c>oz/en</c>) in one version.</summary>
@@ -198,13 +245,20 @@ public sealed class ChunkEmbeddingRecord
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-/// <summary>A stored conversation (I15, spec 09 §2): every <c>POST /api/ask</c> is a turn of one. No owner yet (I18).</summary>
+/// <summary>A stored conversation (I15, spec 09 §2): every <c>POST /api/ask</c> is a turn of one, owned by its asker (I18).</summary>
 public sealed class ConversationRecord
 {
     public Guid Id { get; set; }
 
     /// <summary>The first question, at most 80 characters.</summary>
     public required string Title { get; set; }
+
+    /// <summary>
+    /// I18: who owns the conversation: the user id of a signed-in user, or the anonymous id of the <c>ds_anon</c> cookie;
+    /// only the owner lists, reads, continues, rates and deletes it. <see cref="Guid.Empty"/> for conversations stored
+    /// before I18 (nobody owns them; administrators still see them).
+    /// </summary>
+    public Guid OwnerId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

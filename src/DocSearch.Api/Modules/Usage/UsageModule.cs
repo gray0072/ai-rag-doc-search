@@ -1,5 +1,6 @@
 using DocSearch.Api.Hosting;
 using DocSearch.Api.Modules.Answers;
+using DocSearch.Api.Modules.Auth;
 using DocSearch.Infrastructure.Usage;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -26,8 +27,7 @@ public sealed record UsageResponse(BudgetResponse Budgets, IReadOnlyList<DailyUs
 
 /// <summary>
 /// Usage module (I19, spec 13 §4): <c>GET /api/admin/usage</c>, the cost of the answers per day and per answer, and the
-/// daily budgets, from the stored turns. Development and tests only until I18 adds an owner role (like
-/// <c>/api/admin/import</c>).
+/// daily budgets, from the stored turns. Admin role (I18), like the other <c>/api/admin</c> endpoints.
 /// </summary>
 public static class UsageModule
 {
@@ -45,18 +45,13 @@ public static class UsageModule
     public static IEndpointRouteBuilder MapUsageEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (!app.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopmentOrTesting())
-        {
-            return app;
-        }
-
-        app.MapGet("/api/admin/usage", GetAsync)
+        // I18: behind the admin role (ADR-0015).
+        app.MapAdminGroup().MapGet("/usage", GetAsync)
             .WithName("GetUsage")
-            .WithTags("Admin")
-            .WithSummary("Cost of the answers per day and the most expensive answers, with the daily budgets (Development only until I18)")
+            .WithSummary("Cost of the answers per day and the most expensive answers, with the daily budgets")
             .WithDescription(
                 $"days 1-{UsageStore.MaxDays} (default 7, UTC days, today included); top 0-{UsageStore.MaxTurns} (default 10): the answers that paid "
-                + "the most, each with its trace id. The client budget is that of the request's X-Client-Id. 400: daysOutOfRange, topOutOfRange, "
+                + "the most, each with its trace id. The client budget is that of the request's client (the signed-in admin: user:<id>). 400: daysOutOfRange, topOutOfRange, "
                 + "invalidClientId.")
             .ProducesValidationProblem();
         return app;

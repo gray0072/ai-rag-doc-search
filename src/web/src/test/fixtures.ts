@@ -1,4 +1,11 @@
-import type { AskEvent, Chapter, Citation, Conversation, LibraryBook } from "@/api/types";
+import type {
+  AskEvent,
+  Chapter,
+  Citation,
+  Conversation,
+  CurrentUser,
+  LibraryBook,
+} from "@/api/types";
 
 // Test data in the shapes of the API (spec 09 §4, spec 10 §3), with text of the Oz edition.
 
@@ -201,4 +208,17 @@ export function aConversation(): Conversation {
       },
     ],
   };
+}
+
+/** `GET /api/auth/me` of a visitor who is not signed in (I18). */
+export const anonymousMe: CurrentUser = {
+  authenticated: false,
+  email: null,
+  roles: [],
+  groups: [],
+};
+
+/** A signed-in user of `GET /api/auth/me`, login and register (I18). */
+export function aUser(overrides: Partial<CurrentUser> = {}): CurrentUser {
+  return { authenticated: true, email: "reader@example.com", roles: [], groups: [], ...overrides };
 }

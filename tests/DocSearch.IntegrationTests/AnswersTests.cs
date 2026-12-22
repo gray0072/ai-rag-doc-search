@@ -11,6 +11,7 @@ using DocSearch.Core.Answering;
 using DocSearch.Core.Corpus;
 using DocSearch.Core.Retrieval;
 using DocSearch.Core.Text;
+using DocSearch.Infrastructure.Access;
 using DocSearch.Infrastructure.Hosting;
 using DocSearch.Infrastructure.Search;
 using DocSearch.IntegrationTests.Infrastructure;
@@ -65,7 +66,7 @@ public sealed partial class AnswersApiFixture(PostgresFixture postgres) : IAsync
         Fake.ChatResponder = Respond;
         ConnectionString = await postgres.CreateDatabaseAsync($"answers_{Guid.NewGuid():N}");
         Factory = CreateFactory();
-        using var client = Factory.CreateClient();
+        using var client = await Factory.CreateAdminClientAsync();
         var import = await client.PostAsync("/api/admin/import", null, TestContext.Current.CancellationToken);
         import.StatusCode.ShouldBe(HttpStatusCode.OK, await import.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
@@ -362,7 +363,8 @@ public sealed class AnswersTests(AnswersApiFixture fixture, PostgresFixture post
             AnswersApiFixture.Answer($"A heart [{Valid}].", "en", Valid));
         var services = fixture.Factory.Services;
         var pipeline = services.GetRequiredService<ServicePipeline>();
-        var built = await services.GetRequiredService<SearchService>().GetPipelineAsync(Ct);
+        var search = services.GetRequiredService<SearchService>();
+        var built = await search.GetPipelineAsync(await search.ReadableAsync(AccessScope.Anonymous, Ct), Ct);
         var lab = AnswerFactory.CreateAgent(pipeline.Config, services.GetRequiredService<IPipelineAi>(), built.Retriever, built.Editions, TimeProvider.System);
         var labResult = await lab.AnswerAsync(new SearchQuery("oz-042/en", question, "en"), Ct);
         var chatCalls = fixture.Fake.Count("/chat/completions");
@@ -390,7 +392,8 @@ public sealed class AnswersTests(AnswersApiFixture fixture, PostgresFixture post
         });
         var services = fixture.Factory.Services;
         var rag = services.GetRequiredService<ServicePipeline>().RagConfig;
-        var built = await services.GetRequiredService<SearchService>().GetPipelineAsync(Ct);
+        var search = services.GetRequiredService<SearchService>();
+        var built = await search.GetPipelineAsync(await search.ReadableAsync(AccessScope.Anonymous, Ct), Ct);
         var editions = built.Editions.ToDictionary(e => e.Id);
         var retrieval = await built.Retriever.SearchAsync(new SearchQuery("oz-043/en", question, "en"), rag.Retrieval.Depth, Ct);
         var context = ContextAssembler.Assemble(
@@ -642,7 +645,7 @@ public sealed class AnswersTests(AnswersApiFixture fixture, PostgresFixture post
         ok.Select(c => c.Key).ShouldBe(["application/json", "text/event-stream"], ignoreOrder: true);
         ok["application/json"]!["schema"]!["$ref"]!.GetValue<string>().ShouldEndWith("AskResponse");
         ok["text/event-stream"]!["schema"]!["type"]!.GetValue<string>().ShouldBe("string");
-        ask["responses"]!.AsObject().Select(r => r.Key).ShouldBe(["200", "400", "404", "429", "503", "504"], ignoreOrder: true);
+        ask["responses"]!.AsObject().Select(r => r.Key).ShouldBe(["200", "400", "403", "404", "429", "503", "504"], ignoreOrder: true);
     }
 
     private string LastAnswerRequest(string question) =>

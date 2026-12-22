@@ -88,7 +88,8 @@ not more than noise over 61 questions.
 The replay checks the questions we wrote. Once a week, sample what the service really answered:
 
 ```bash
-dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 [--days 7] [-n 40] [-j claude-haiku]
+export DOCSEARCH_ADMIN_PASSWORD='<Auth:Admin:Password>'   # it reads every user's conversations as the admin (I18)
+dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 --email admin@docsearch.local [--days 7] [-n 40] [-j claude-haiku]
 ```
 
 It reads the stored conversations, judges the answers that cite something against their cited paragraphs, and writes

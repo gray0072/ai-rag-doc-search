@@ -206,6 +206,31 @@ export interface Chapter {
   next: ChapterLink | null;
 }
 
+// Users and access (I18, spec 12): records of DocSearch.Api.Modules.Auth. The session is an HttpOnly cookie
+// (`ds_auth`) that the browser sends with every same-origin request; the app never sees it.
+
+/** CurrentUser: GET /api/auth/me, and the answer of login and register. Anonymous: `authenticated: false`. */
+export interface CurrentUser {
+  authenticated: boolean;
+  email: string | null;
+  /** Role names, e.g. `["admin"]`. */
+  roles: string[];
+  /** Names of the user's groups (documents are shared with groups). */
+  groups: string[];
+}
+
+/** LoginRequest: body of POST /api/auth/login. */
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+/** RegisterRequest: body of POST /api/auth/register (password of 8–128 characters, no composition rules). */
+export interface RegisterRequest {
+  email: string;
+  password: string;
+}
+
 /** RFC 9457 Problem Details with the API's `code` extension. */
 export interface ProblemDetails {
   type?: string;

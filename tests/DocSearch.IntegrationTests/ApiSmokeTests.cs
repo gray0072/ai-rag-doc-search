@@ -48,6 +48,9 @@ public sealed class ApiSmokeTests(PostgresFixture postgres) : IAsyncLifetime
         var tables = await db.Database
             .SqlQuery<string>($"SELECT table_name AS \"Value\" FROM information_schema.tables WHERE table_schema = 'docs'")
             .ToListAsync(Ct);
+        var identityTables = await db.Database
+            .SqlQuery<string>($"SELECT table_name AS \"Value\" FROM information_schema.tables WHERE table_schema = 'identity'")
+            .ToListAsync(Ct);
         var vectorType = await db.Database
             .SqlQuery<string>($"""
                 SELECT udt_name AS "Value" FROM information_schema.columns
@@ -64,7 +67,9 @@ public sealed class ApiSmokeTests(PostgresFixture postgres) : IAsyncLifetime
         hnsw.ShouldContain("USING hnsw (((vector)::halfvec(3072)) halfvec_cosine_ops)");
         hnsw.ShouldContain("WHERE (dimensions = 3072)");
         tables.Order(StringComparer.Ordinal).ShouldBe(
-            ["__ef_migrations_history", "chapters", "chunk_embeddings", "chunks", "conversations", "documents", "editions", "feedback", "jobs", "paragraphs", "turns"]);
+            ["__ef_migrations_history", "chapters", "chunk_embeddings", "chunks", "conversations", "documents", "edition_readers", "editions", "feedback", "group_members", "groups", "jobs", "paragraphs", "turns"]);
+        // I18: ASP.NET Core Identity in its own schema.
+        identityTables.Order(StringComparer.Ordinal).ShouldBe(["role_claims", "roles", "user_claims", "user_logins", "user_roles", "user_tokens", "users"]);
         vectorType.ShouldBe("vector");
         (await db.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
         // The model matches the last migration: a model change without `dotnet ef migrations add` fails here (and in CI).

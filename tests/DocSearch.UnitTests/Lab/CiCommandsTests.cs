@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DocSearch.AI.Caching;
 using DocSearch.AI.Providers;
 using DocSearch.Core.Evaluation;
@@ -206,10 +207,22 @@ public sealed class CiCommandsTests : IDisposable
         var api = new FakeConversationsApi(conversations, [new { id = "c1", title = "Brains", turns = 4, updatedAt = now.AddDays(-1) }, new { id = "c2", title = "Old", turns = 0, updatedAt = now.AddDays(-30) }]);
         _fake.ChatAnswer = """{"claims":[{"claim":"brains of bran","supported":true,"paragraphs":["oz/en/c17/p010"]},{"claim":"a silk heart","supported":false,"paragraphs":[]}]}""";
 
-        var code = await RunAsync(OnlineFactory(), () => api, "eval", "live", "--api", "http://127.0.0.1:5190/", "--days", "7", "-n", "10", "-j", "judge", "--reports", _folder.Path, "--label", "weekly");
+        // I18: the lab signs in as an administrator (password from an environment variable) and reads every user's conversations.
+        var passwordVariable = $"DOCSEARCH_TEST_PASSWORD_{Guid.NewGuid():N}";
+        Environment.SetEnvironmentVariable(passwordVariable, "admin-password");
+        string[] live = ["eval", "live", "--api", "http://127.0.0.1:5190/", "--days", "7", "-n", "10", "-j", "judge", "--reports", _folder.Path, "--label", "weekly", "--email", "admin@example.com", "--password-env", passwordVariable];
+        int code;
+        try
+        {
+            code = await RunAsync(OnlineFactory(), () => api, live);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(passwordVariable, null);
+        }
 
         code.ShouldBe(0, _error.ToString());
-        api.Paths.ShouldBe(["/api/conversations", "/api/conversations/c1"]); // c2 is older than the window
+        api.Paths.ShouldBe(["/api/auth/login", "/api/admin/conversations", "/api/admin/conversations/c1"]); // c2 is older than the window
         var output = _output.ToString();
         output.ShouldContain("2 conversations listed");
         output.ShouldContain("3 turns since");
@@ -229,6 +242,10 @@ public sealed class CiCommandsTests : IDisposable
         parsed.Summary[LiveCommands.Language].Mean.ShouldBe(1);
 
         (await RunAsync(OnlineFactory(), () => api, "eval", "live", "--api", "ftp://x")).ShouldBe(2);
+
+        // Without the administrator's password the run stops before any call.
+        (await RunAsync(OnlineFactory(), () => api, "eval", "live", "--api", "http://127.0.0.1:5190/", "--email", "admin@example.com", "--password-env", passwordVariable)).ShouldBe(2);
+        api.Paths.Count.ShouldBe(3);
     }
 
     private async Task<(string Suite, string Reference, string Golden, string Config)> WriteSuiteAsync()
@@ -295,24 +312,46 @@ public sealed class CiCommandsTests : IDisposable
     private Task<int> RunAsync(LabAiFactory factory, Func<HttpMessageHandler>? api, params string[] args) =>
         LabCli.Create(_output, _error, factory, apiTransport: api).Parse(args).InvokeAsync(cancellationToken: Ct);
 
-    /// <summary>Answers the conversation endpoints of the service from fixed objects and records the paths.</summary>
+    /// <summary>
+    /// Answers the sign-in and the admin conversation endpoints of the service from fixed objects and records the paths;
+    /// the admin endpoints need the cookie of the sign-in.
+    /// </summary>
     private sealed class FakeConversationsApi(Dictionary<string, object> conversations, object[] list) : HttpMessageHandler
     {
         public List<string> Paths { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            request.Method.ShouldBe(HttpMethod.Get);
             var path = request.RequestUri!.AbsolutePath;
             lock (Paths)
             {
                 Paths.Add(path);
             }
 
-            object? body = path == "/api/conversations" ? list : conversations.GetValueOrDefault(path["/api/conversations/".Length..]);
-            return Task.FromResult(body is null
+            if (path == "/api/auth/login")
+            {
+                request.Method.ShouldBe(HttpMethod.Post);
+                var login = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
+                if (login["password"]!.GetValue<string>() != "admin-password")
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                }
+
+                var ok = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+                ok.Headers.Add("Set-Cookie", "ds_auth=signed-in; path=/; secure; samesite=lax; httponly");
+                return ok;
+            }
+
+            request.Method.ShouldBe(HttpMethod.Get);
+            if (!request.Headers.TryGetValues("Cookie", out var cookies) || !cookies.Contains("ds_auth=signed-in"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
+
+            object? body = path == "/api/admin/conversations" ? list : conversations.GetValueOrDefault(path["/api/admin/conversations/".Length..]);
+            return body is null
                 ? new HttpResponseMessage(HttpStatusCode.NotFound)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), Encoding.UTF8, "application/json") });
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), Encoding.UTF8, "application/json") };
         }
     }
 }

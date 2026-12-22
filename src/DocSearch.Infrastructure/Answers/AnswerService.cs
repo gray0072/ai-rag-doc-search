@@ -1,5 +1,4 @@
 using System.ClientModel;
-using System.Collections.Concurrent;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using DocSearch.Core.Answering;
@@ -111,9 +110,6 @@ public sealed partial class AnswerService(
     private static readonly JsonSerializerOptions ArgumentJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly SemaphoreSlim _running = new(options.Value.MaxConcurrent, options.Value.MaxConcurrent);
-    // The agents of the current search pipeline, per book filter; a new served set (I17) builds a new pipeline, whose
-    // editions and books the agents' read tool and tool declarations use, so the agents are built again.
-    private volatile AgentCache? _agents;
 
     // The answerers are built at first use, from concurrent requests: once each (each build creates HTTP clients).
     private readonly Lock _buildLock = new();
@@ -126,9 +122,6 @@ public sealed partial class AnswerService(
     /// <summary>The methods the service answers with: <c>agent</c> (when the main configuration is the agent) and <c>rag</c>.</summary>
     public IReadOnlyList<string> Methods =>
         DefaultMethod == AnswerMethods.Agent ? [AnswerMethods.Agent, AnswerMethods.Rag] : [AnswerMethods.Rag];
-
-    /// <summary>Book ids the <c>books</c> filter accepts (those of the configuration's editions).</summary>
-    public IReadOnlyList<string> Books => search.Books;
 
     public IndexIdentity Identity => search.Identity;
 
@@ -144,18 +137,28 @@ public sealed partial class AnswerService(
     /// </summary>
     public IDisposable? TryStart() => _running.Wait(0) ? new Slot(_running) : null;
 
-    /// <summary>Answers a validated question. The observer sees each model and tool call (RAG: its one retrieval as a <c>search</c>).</summary>
+    /// <summary>
+    /// Answers a validated question over the documents of <paramref name="readable"/> (I18: the agent's <c>search</c>
+    /// and <c>read</c>, the RAG retrieval and the citations see only them). The observer sees each model and tool call
+    /// (RAG: its one retrieval as a <c>search</c>).
+    /// </summary>
     /// <exception cref="EmbeddingUnavailableException">The question, or a query of the agent, could not be embedded.</exception>
     /// <exception cref="AnswerModelUnavailableException">The answer model could not be reached.</exception>
-    public async Task<ServiceAnswer> AskAsync(AskInput input, IAgentObserver? observer, CancellationToken cancellationToken)
+    public async Task<ServiceAnswer> AskAsync(AskInput input, ReadableSet readable, IAgentObserver? observer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(readable);
         if (!Methods.Contains(input.Method))
         {
             throw new ArgumentException($"The service does not answer with '{input.Method}'.", nameof(input));
         }
 
-        var built = await search.GetPipelineAsync(cancellationToken).ConfigureAwait(false);
+        if (readable.IsEmpty)
+        {
+            throw new ArgumentException("The request may read no document; the API refuses it before asking.", nameof(readable));
+        }
+
+        var built = await search.GetPipelineAsync(readable, cancellationToken).ConfigureAwait(false);
         try
         {
             var answer = input.Method == AnswerMethods.Agent
@@ -305,27 +308,23 @@ public sealed partial class AnswerService(
     }
 
     /// <summary>
-    /// The agent for a book filter, built once per filter. Without a filter (or with every book) it is the lab's agent:
-    /// the same tool declarations and system prompt, so the same cache keys. A filter changes the declarations (the
-    /// <c>book</c> enum), so such answers do not share the lab's cache (spec 09 §4).
+    /// The agent for a book filter over a pipeline (one readable set, I18), built once per filter. Without a filter (or
+    /// with every book) over the public corpus it is the lab's agent: the same tool declarations and system prompt, so the
+    /// same cache keys. A filter, or a readable set with other books, changes the declarations (the <c>book</c> enum), so
+    /// such answers do not share the lab's cache (spec 09 §4).
     /// </summary>
     private AgentAnswerer Agent(SearchPipeline built, IReadOnlySet<string>? books)
     {
         var all = books is null || built.Editions.Select(e => e.Book).All(books.Contains);
         var key = all ? "" : string.Join(',', books!.Order(StringComparer.Ordinal));
-        if (_agents is { } cache && ReferenceEquals(cache.Built, built) && cache.Agents.TryGetValue(key, out var agent))
+        if (built.Agents.TryGetValue(key, out var agent))
         {
             return agent;
         }
 
         lock (_buildLock)
         {
-            if (_agents is not { } current || !ReferenceEquals(current.Built, built))
-            {
-                _agents = current = new AgentCache(built, new ConcurrentDictionary<string, AgentAnswerer>(StringComparer.Ordinal));
-            }
-
-            return current.Agents.GetOrAdd(key, _ => Create(() => AnswerFactory.CreateAgent(
+            return built.Agents.GetOrAdd(key, _ => Create(() => AnswerFactory.CreateAgent(
                 pipeline.Config, ai, built.Retriever, built.Editions, timeProvider, all ? null : books, options.Value.MaxSteps)));
         }
     }
@@ -418,9 +417,6 @@ public sealed partial class AnswerService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Follow-up rewrite: {ModelCalls} model calls, rewritten {Rewritten}, problem {Problem}")]
     private static partial void LogRewrite(ILogger logger, int modelCalls, bool rewritten, string? problem);
-
-    /// <summary>The agents built over one search pipeline, per book filter.</summary>
-    private sealed record AgentCache(SearchPipeline Built, ConcurrentDictionary<string, AgentAnswerer> Agents);
 
     private sealed class Slot(SemaphoreSlim semaphore) : IDisposable
     {

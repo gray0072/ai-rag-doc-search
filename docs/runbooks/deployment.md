@@ -21,7 +21,11 @@ the compose plugin, 2 GB RAM and ports 80 and 443.
    cd /srv/docsearch && cp .env.example .env && chmod 600 .env
    openssl rand -hex 24          # POSTGRES_PASSWORD
    nano .env                     # IMAGE_PREFIX=ghcr.io/<owner>/docsearch, SITE_ADDRESS=docs.example.com, the key
+   openssl rand -base64 24       # ADMIN_PASSWORD, with ADMIN_EMAIL (I18: the admin account, created on start)
    ```
+
+   Sign-in needs HTTPS: the cookies are `Secure`, so on plain HTTP (`SITE_ADDRESS=:80`) under a name other than
+   `localhost` the browser drops them. Set `ALLOW_REGISTRATION=false` if strangers should not create accounts.
 
    Use an OpenRouter key of its own with a credit limit: the budgets of the service (spec 13 §4) are a soft cap, the
    key's limit is the hard one.
@@ -85,6 +89,18 @@ Migrations must be backward compatible (expand now, contract in a later release)
 
 - **OpenRouter key**: create a new key, put it into `.env` (`OPENROUTER_API_KEY`), `docker compose up -d api` (the API
   restarts and reads it; nothing else changes), then delete the old key at OpenRouter.
+- **Admin password**: the seeding creates the account only when it does not exist (and promotes an existing one only
+  when the password matches), so a new `ADMIN_PASSWORD` does not change a stored password. Delete the account, then
+  start the API with the new value (the admin's conversations stay in the database, without an owner who can sign in):
+
+  ```bash
+  docker compose exec postgres psql -U docsearch -d docsearch -c \
+    "delete from identity.users where normalized_email = upper('admin@example.com')"
+  nano .env                     # ADMIN_PASSWORD=<new>
+  docker compose up -d api
+  ```
+- **Cookie keys**: the volume `docsearch_dataprotection-keys` holds the keys that sign the sign-in cookies. Deleting it
+  signs everyone out; nothing else is lost. It is not in the backups.
 - **Database password**: the password of the existing database user does not change with the variable (PostgreSQL
   reads `POSTGRES_PASSWORD` only when it creates the data folder). Change both:
 
@@ -110,8 +126,10 @@ Migrations must be backward compatible (expand now, contract in a later release)
   It keeps telemetry in memory (lost on restart). For a lasting store, point `OTEL_EXPORTER_OTLP_ENDPOINT` at another
   OTLP endpoint (a collector, Langfuse). Prompts and book text are never in spans in production (I19). From a
   complaint to the model calls: [observability runbook](observability.md).
-- **Cost**: each answer stores what it paid (`paid` in the conversation, spec 13). The admin endpoints of usage and
-  feedback are Development only for now; read the turns with SQL:
+- **Cost**: each answer stores what it paid (`paid` in the conversation, spec 13). Since I18 the admin endpoints work
+  here too: sign in as the admin (`curl -c jar -H "Content-Type: application/json" -d '{"email":"…","password":"…"}'
+  https://docs.example.com/api/auth/login`), then `curl -b jar https://docs.example.com/api/admin/usage` and
+  `/api/admin/feedback`. Or read the turns with SQL:
 
   ```bash
   docker compose exec postgres psql -U docsearch -d docsearch -c \

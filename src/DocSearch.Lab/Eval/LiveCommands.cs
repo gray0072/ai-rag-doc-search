@@ -112,6 +112,15 @@ public static class LiveCommands
 
     public static IReadOnlyList<string> Metrics { get; } = [Refused, Uncited, Language, Faithfulness, Unsupported, FollowUp, Cost];
 
+    /// <summary>The environment variable with the administrator's email, when <c>--email</c> is not given.</summary>
+    public const string AdminEmailVariable = "DOCSEARCH_ADMIN_EMAIL";
+
+    /// <summary>The default environment variable with the administrator's password.</summary>
+    public const string AdminPasswordVariable = "DOCSEARCH_ADMIN_PASSWORD";
+
+    /// <summary>The service's auth cookie (I18, ADR-0015).</summary>
+    private const string AuthCookie = "ds_auth";
+
     /// <summary>Turns listed per section of the report.</summary>
     private const int Listed = 15;
 
@@ -125,9 +134,18 @@ public static class LiveCommands
         var judge = new Option<string>("--judge", "-j") { Description = $"Chat profile of the faithfulness judge (another family than the answer model). Default: {AnswerCommands.DefaultJudge}.", DefaultValueFactory = _ => AnswerCommands.DefaultJudge };
         var noJudge = new Option<bool>("--no-judge") { Description = "Do not judge: refusals, citations, language and cost only." };
         var label = new Option<string?>("--label") { Description = "Report label. Default: live-<days>d." };
-        var command = new Command("live", "Sample the service's stored answers (GET /api/conversations) and judge them without a reference: refusals, citations, language, faithfulness to the cited paragraphs (spec 14).")
+        var email = new Option<string?>("--email")
         {
-            api, days, count, judge, noJudge, label,
+            Description = $"Email of an administrator of the service (I18: every user's conversations are under /api/admin/conversations). Default: the environment variable {AdminEmailVariable}.",
+        };
+        var passwordVariable = new Option<string>("--password-env")
+        {
+            Description = "The environment variable that holds the administrator's password (never on the command line).",
+            DefaultValueFactory = _ => AdminPasswordVariable,
+        };
+        var command = new Command("live", "Sample the service's stored answers (GET /api/admin/conversations, signed in as an administrator) and judge them without a reference: refusals, citations, language, faithfulness to the cited paragraphs (spec 14).")
+        {
+            api, days, count, judge, noJudge, label, email, passwordVariable,
         };
         command.SetAction((r, ct) => EvalCommands.RunAsync(error, async () =>
         {
@@ -142,17 +160,29 @@ public static class LiveCommands
                 throw new ArgumentException("--days and --count must be at least 1.");
             }
 
+            var adminEmail = r.GetValue(email) ?? Environment.GetEnvironmentVariable(AdminEmailVariable);
+            var variable = r.GetValue(passwordVariable)!;
+            var adminPassword = Environment.GetEnvironmentVariable(variable);
+            if (string.IsNullOrWhiteSpace(adminEmail) || string.IsNullOrEmpty(adminPassword))
+            {
+                throw new ArgumentException(
+                    $"lab eval live reads every user's conversations as an administrator (I18): give --email (or {AdminEmailVariable}) and the password in the environment variable {variable}.");
+            }
+
             var since = timeProvider.GetUtcNow().AddDays(-r.GetValue(days));
-            using var http = new HttpClient(apiTransport?.Invoke() ?? new SocketsHttpHandler { UseProxy = !uri.IsLoopback }, disposeHandler: true)
+            // The cookie is read from the sign-in response and sent by hand: a CookieContainer does not send the Secure
+            // auth cookie over plain http (the API's launch profile on 127.0.0.1).
+            using var http = new HttpClient(apiTransport?.Invoke() ?? new SocketsHttpHandler { UseProxy = !uri.IsLoopback, UseCookies = false }, disposeHandler: true)
             {
                 Timeout = TimeSpan.FromMinutes(1),
             };
             var baseUrl = url.TrimEnd('/');
-            var list = await GetAsync<List<LiveConversationItem>>(http, $"{baseUrl}/api/conversations", ct).ConfigureAwait(false);
+            await SignInAsync(http, baseUrl, adminEmail, adminPassword, ct).ConfigureAwait(false);
+            var list = await GetAsync<List<LiveConversationItem>>(http, $"{baseUrl}/api/admin/conversations", ct).ConfigureAwait(false);
             var turns = new List<(LiveConversation Conversation, LiveTurn Turn)>();
             foreach (var item in list.Where(c => c.UpdatedAt >= since))
             {
-                var conversation = await GetAsync<LiveConversation>(http, $"{baseUrl}/api/conversations/{Uri.EscapeDataString(item.Id)}", ct).ConfigureAwait(false);
+                var conversation = await GetAsync<LiveConversation>(http, $"{baseUrl}/api/admin/conversations/{Uri.EscapeDataString(item.Id)}", ct).ConfigureAwait(false);
                 turns.AddRange(conversation.Turns.Where(t => t.CreatedAt >= since).Select(t => (conversation, t)));
             }
 
@@ -348,6 +378,43 @@ public static class LiveCommands
     {
         var flat = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("|", "\\|", StringComparison.Ordinal);
         return flat.Length <= length ? flat : flat[..length] + "…";
+    }
+
+    /// <summary>
+    /// Signs in with <c>POST /api/auth/login</c> and sends the auth cookie (<c>ds_auth</c>) with every later request of
+    /// <paramref name="http"/>.
+    /// </summary>
+    private static async Task SignInAsync(HttpClient http, string baseUrl, string email, string password, CancellationToken ct)
+    {
+        var url = $"{baseUrl}/api/auth/login";
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.PostAsJsonAsync(new Uri(url), new { email, password }, Json, ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new HttpRequestException($"POST {url}: {ex.Message} Is the API running?", ex);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                throw new HttpRequestException($"Sign-in as {email} failed ({(int)response.StatusCode}): {(body.Length <= 300 ? body : body[..300])}", null, response.StatusCode);
+            }
+
+            var cookie = response.Headers.TryGetValues("Set-Cookie", out var values)
+                ? values.Select(v => v.Split(';')[0].Trim()).FirstOrDefault(v => v.StartsWith(AuthCookie + "=", StringComparison.Ordinal))
+                : null;
+            if (cookie is null)
+            {
+                throw new InvalidDataException($"POST {url} set no {AuthCookie} cookie.");
+            }
+
+            http.DefaultRequestHeaders.Add("Cookie", cookie);
+        }
     }
 
     private static async Task<T> GetAsync<T>(HttpClient http, string url, CancellationToken ct)

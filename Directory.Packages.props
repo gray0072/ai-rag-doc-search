@@ -15,16 +15,16 @@
     <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
     <!-- Spec 02 §6, I02: the on-disk cache of embeddings and chat responses (.cache/ai-cache.db). -->
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="Lab">
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <!-- I02: appsettings.json, user secrets (OpenRouter key) and environment variables; logging of AI calls. -->
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="Service: Aspire">
     <!-- ADR-0008, I14: local orchestration of the service (PostgreSQL container + API), as in FilmSearch. The AppHost SDK version is in its csproj. -->
@@ -38,17 +38,19 @@
   </ItemGroup>
   <ItemGroup Label="Service: ASP.NET Core and extensions">
     <!-- Spec 09 §4: the OpenAPI document of the API. -->
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <!-- I18, ADR-0015: users, roles, password hashing and lockout with the EF Core stores (as FilmSearch ADR-0010); 10.0.16: 10.0.15 has a moderate advisory (GHSA-47j5-f64q-w7xc, NU1902 fails the restore). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <!-- ServiceDefaults: standard resilience handler and service discovery for HTTP clients (Aspire template). -->
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="10.11.0" />
   </ItemGroup>
   <ItemGroup Label="Service: data">
     <!-- Spec 09 §2: EF Core storage. Pinned so transitive references (Npgsql, Aspire) and Design use the same version. -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <!-- dotnet ef migrations add (design time only, PrivateAssets all). -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <!-- Spec 09 §2: snake_case table and column names. -->
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
@@ -69,7 +71,7 @@
     <!-- Integration tests (I14): a throwaway PostgreSQL + pgvector container per test run. -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- Integration tests (I14): the API in process (WebApplicationFactory, TestServer). -->
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <!-- Integration tests (I19): the API's spans and metrics through its own OpenTelemetry pipeline, kept in memory. -->
     <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.21.0" />
   </ItemGroup>

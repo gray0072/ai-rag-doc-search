@@ -150,7 +150,7 @@ bash tools/eval/ci-cache.sh eval                                                
 dotnet run --project src/DocSearch.Lab -- eval ci                                  # the same suite online with the full cache: the paid dev run of a change
 dotnet run --project src/DocSearch.Lab -- eval ci --update-reference --export-cache .cache/ci   # new evals/ci/reference.json, cache.json and CI cache file
 bash tools/eval/ci-cache.sh publish                                                # upload the CI cache file to the release ci-cache
-dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 [--days 7] [-n 40] [-j claude-haiku]   # sample and judge the service's stored answers
+dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 --email admin@docsearch.local [--days 7] [-n 40] [-j claude-haiku]   # sample and judge the service's stored answers; signs in as the admin, password in $DOCSEARCH_ADMIN_PASSWORD (I18)
 ```
 
 - `evals/ci/suite.json` names the runs (retrieval of `recommended.json`, answers of the agent and of RAG on dev in en,

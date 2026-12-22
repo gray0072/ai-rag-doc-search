@@ -47,7 +47,7 @@ public sealed class SearchApiFixture(PostgresFixture postgres) : IAsyncLifetime
         var connectionString = await postgres.CreateDatabaseAsync($"search_{Guid.NewGuid():N}");
         ConnectionString = connectionString;
         Factory = new DocSearchApiFactory(postgres, connectionString) { Transport = () => new SwitchHandler(this) { InnerHandler = Fake.CreateHandler() } };
-        using var client = Factory.CreateClient();
+        using var client = await Factory.CreateAdminClientAsync();
         var import = await client.PostAsync("/api/admin/import", null, TestContext.Current.CancellationToken);
         import.StatusCode.ShouldBe(HttpStatusCode.OK, await import.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }

@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { AskEvent } from "@/api/types";
+import { anonymousMe } from "./fixtures";
 
 type Answer = Response | ((request: Request) => Response | Promise<Response>);
 
@@ -59,11 +60,21 @@ export function problem(status: number, code: string, title = "Problem"): Respon
   });
 }
 
+/** A validation problem (400) with messages per field, as ASP.NET Core writes it. */
+export function validationProblem(errors: Record<string, string[]>): Response {
+  return new Response(
+    JSON.stringify({ status: 400, title: "One or more validation errors occurred.", errors }),
+    { status: 400, headers: { "Content-Type": "application/problem+json" } },
+  );
+}
+
 /**
  * Replaces `fetch` with a router of canned answers: `"GET /api/books"` → a response (or a function of the request).
  * Paths match exactly, without the query string. Unknown routes answer 404 and are recorded in `unmatched`.
+ * `GET /api/auth/me` answers the anonymous visitor unless the routes say otherwise (the header asks on every page).
  */
-export function mockApi(routes: Record<string, Answer>) {
+export function mockApi(apiRoutes: Record<string, Answer>) {
+  const routes: Record<string, Answer> = { "GET /api/auth/me": json(anonymousMe), ...apiRoutes };
   const requests: Request[] = [];
   const unmatched: string[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

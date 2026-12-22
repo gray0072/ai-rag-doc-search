@@ -360,6 +360,9 @@ public sealed class DocumentIndexer(IServiceScopeFactory scopes, IPipelineAi ai,
                 Language = edition.Language,
                 CreatedAt = now,
                 UpdatedAt = now,
+                // I18 (spec 12 §3): the books folder holds public-domain books; an upload stays private until an
+                // administrator grants readers. A later version never changes the access list.
+                IsPublic = work.Origin == DocumentOrigins.Corpus,
             });
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }

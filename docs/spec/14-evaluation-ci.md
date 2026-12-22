@@ -131,8 +131,12 @@ updated.
 The golden set measures questions the owner wrote. Real users ask other questions. `lab eval live --api <url>` samples
 the answers the service stored (I15 conversations) and judges them **without a reference answer**:
 
-1. `GET /api/conversations` (the latest 50), then `GET /api/conversations/{id}` for those updated in the window
-   (`--days`, default 7); the turns created in the window.
+1. Sign in as an administrator (I18: conversations belong to their owners, [spec 12 §5](12-users-access.md#5-anonymous-visitors-and-conversations)):
+   `POST /api/auth/login` with `--email` (or `DOCSEARCH_ADMIN_EMAIL`) and the password from the environment variable
+   that `--password-env` names (default `DOCSEARCH_ADMIN_PASSWORD`; never on the command line). The lab sends the
+   `ds_auth` cookie itself, because .NET's cookie container does not send a `Secure` cookie over plain http. Then
+   `GET /api/admin/conversations` (the latest 50 of every owner) and `GET /api/admin/conversations/{id}` for those
+   updated in the window (`--days`, default 7); the turns created in the window.
 2. A fixed sample of `-n` turns (default 40): the turns in the order of the SHA-256 of their ids, so a repeated run
    reads the same turns.
 3. Per turn: `refused` (not answerable), `uncited` (an answer without a citation), `language` (the answer's detected

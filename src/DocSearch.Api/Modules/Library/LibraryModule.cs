@@ -1,3 +1,4 @@
+using DocSearch.Api.Hosting;
 using DocSearch.Core.Corpus;
 using DocSearch.Infrastructure.Reading;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -52,9 +53,10 @@ public static class LibraryModule
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<LibraryBook>>> ListBooksAsync(LibraryReader reader, CancellationToken cancellationToken)
+    private static async Task<Ok<IReadOnlyList<LibraryBook>>> ListBooksAsync(LibraryReader reader, Visitor visitor, CancellationToken cancellationToken)
     {
-        var editions = await reader.ListAsync(cancellationToken);
+        // I18: the documents the visitor may read.
+        var editions = await reader.ListAsync(visitor.Scope, cancellationToken);
         IReadOnlyList<LibraryBook> books =
         [
             .. editions.Select(e => new LibraryBook(
@@ -74,6 +76,7 @@ public static class LibraryModule
     private static async Task<Results<Ok<ChapterResponse>, ValidationProblem, ProblemHttpResult>> GetChapterAsync(
         string? id,
         LibraryReader reader,
+        Visitor visitor,
         CancellationToken cancellationToken)
     {
         // A client may escape the slashes of the id (encodeURIComponent); the route keeps %2F as it came.
@@ -86,7 +89,8 @@ public static class LibraryModule
                 extensions: new Dictionary<string, object?> { ["code"] = Codes.InvalidChapterId });
         }
 
-        var chapter = await reader.ReadChapterAsync(chapterId, cancellationToken);
+        // I18: a chapter of a document the visitor may not read is "not found", as one that does not exist.
+        var chapter = await reader.ReadChapterAsync(chapterId, visitor.Scope, cancellationToken);
         if (chapter is null)
         {
             return TypedResults.Problem(

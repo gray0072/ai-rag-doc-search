@@ -15,7 +15,10 @@ The research (I00–I13) is done ([summary](docs/research/summary.md)). The serv
 documentation showcase): since I14 an Aspire AppHost runs PostgreSQL + pgvector and an API that imports the books and
 answers `POST /api/search` with the recommended retrieval; since I15 `POST /api/ask` answers with the agent (or
 single-shot RAG) as JSON or Server-Sent Events, with resolved citations and conversations; both with the lab's numbers
-(parity runs). Since I21 it also runs from Docker images with one compose file behind Caddy (`deploy/`). Lab and service share one pipeline library (`DocSearch.Pipeline`,
+(parity runs). Since I18 users sign in (ASP.NET Core Identity, a cookie), `/api/admin` needs the role `admin`, and
+each document has an access list (public, users, groups) that every read path enforces; anonymous visitors read the
+public corpus. Since I21 it also runs from Docker images with one compose file behind Caddy (`deploy/`). Lab and
+service share one pipeline library (`DocSearch.Pipeline`,
 [ADR-0008](docs/adr/0008-service-architecture.md)). It is the sibling of
 [ai-rag-film-search](https://github.com/gray0072/ai-rag-film-search) (FilmSearch, at `../ai-rag-film-search`), whose
 conventions and provider code it reuses. The owner's goal is to grow from full-stack developer to AI engineer, so
@@ -41,6 +44,7 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Service (M5): Aspire AppHost, API, EF Core storage, ingestion, search, answers, paragraphs, conversations | `src/DocSearch.AppHost`, `src/DocSearch.ServiceDefaults`, `src/DocSearch.Api`, `src/DocSearch.Infrastructure`; [spec 09](docs/spec/09-service.md), [ADR-0008](docs/adr/0008-service-architecture.md), [ADR-0009](docs/adr/0009-vector-storage-pgvector.md), [ADR-0010](docs/adr/0010-answers-api-streaming-conversations.md) |
 | Web app (I16): chat, reading pane, library; Vite + React + TypeScript, Vitest, Playwright smoke test against a stub API | `src/web`; [spec 10](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md) |
 | Documents, versions, job queue and worker, admin API (I17) | `src/DocSearch.Infrastructure/Documents`, `src/DocSearch.Infrastructure/Jobs`, `src/DocSearch.Api/Modules/Documents`; [spec 11](docs/spec/11-documents.md), [ADR-0012](docs/adr/0012-documents-versions-job-queue.md) |
+| Users and access (I18): sign-in, the admin role, groups, access lists per document, the visitor of a request, conversation owners | [spec 12](docs/spec/12-users-access.md), [ADR-0015](docs/adr/0015-users-and-document-access.md); `src/DocSearch.Infrastructure/Identity`, `src/DocSearch.Infrastructure/Access`, `src/DocSearch.Api/Modules/Auth`, `src/DocSearch.Api/Modules/Access`, `src/DocSearch.Api/Hosting/Visitor.cs` |
 | Observability (I19): traces, metrics, cost per answer, budgets, feedback; the runbook | [spec 13](docs/spec/13-observability.md), [ADR-0013](docs/adr/0013-observability-genai-traces.md), [runbook](docs/runbooks/observability.md); `src/DocSearch.AI/Telemetry`, `src/DocSearch.Infrastructure/Telemetry`, `src/DocSearch.Infrastructure/Usage` |
 | Tests: unit, integration (Testcontainers), shared fakes | `tests/DocSearch.UnitTests`, `tests/DocSearch.IntegrationTests`, `tests/DocSearch.Testing` |
 | CI and Dependabot | `.github/workflows/ci.yml` (jobs `dotnet`, `web`, `eval`), `.github/workflows/release.yml` (I21), `.github/dependabot.yml` |
@@ -185,7 +189,7 @@ dotnet run --project src/DocSearch.Lab -- eval judge-agreement -j claude-haiku [
 dotnet run --project src/DocSearch.Lab -- eval followups -c evals/configs/recommended.json [-p deepseek-flash] [-l ru] [-e EXP-M5 --label x]  # raw vs rewritten vs golden follow-ups (I15)
 dotnet run --project src/DocSearch.Lab -- eval ci [--update-reference] [--export-cache .cache/ci]   # the CI suite (evals/ci/suite.json) vs evals/ci/reference.json; with the full cache: the paid dev run (I20)
 bash tools/eval/ci-cache.sh eval [--summary f] | download | publish            # the CI step: offline replay from the CI cache | fetch and unpack it | upload a new one (I20)
-dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 [--days 7] [-n 40] [-j claude-haiku]  # sample and judge the service's stored answers (I20)
+dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 --email admin@docsearch.local [--password-env DOCSEARCH_ADMIN_PASSWORD] [--days 7] [-n 40] [-j claude-haiku]  # sample and judge the service's stored answers (I20); signs in as the admin (I18), password from the environment variable
 ```
 
 Service (I14, I15; Docker needed for the AppHost and the integration tests; design: [spec 09](docs/spec/09-service.md)):
@@ -193,7 +197,9 @@ Service (I14, I15; Docker needed for the AppHost and the integration tests; desi
 ```bash
 dotnet run --project src/DocSearch.AppHost      # PostgreSQL + pgvector (docsearch-postgres) and the API; dashboard URL in the console
 curl http://127.0.0.1:5190/health               # the API (launch profile ports: http 5190, https 7190; dashboard https 17190); also /alive, /openapi/v1.json
-curl -X POST http://127.0.0.1:5190/api/admin/import   # import the books again (Development only); returns the report, 409 while one runs
+curl -c .cache/admin.jar -X POST http://127.0.0.1:5190/api/auth/login -H "Content-Type: application/json" -d '{"email":"admin@docsearch.local","password":"<password>"}'  # I18: the admin's cookie ds_auth into a jar; every /api/admin call below needs -b .cache/admin.jar
+curl -b .cache/admin.jar -X POST http://127.0.0.1:5190/api/admin/import   # import the books again (admin role); returns the report, 409 while one runs
+curl -b .cache/admin.jar http://127.0.0.1:5190/api/auth/me   # I18: { authenticated, email, roles, groups }; also POST /api/auth/register and /api/auth/logout
 curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" -d '{"question":"Who is Toto?","k":5,"books":["oz"]}'  # hits, timings
 curl -X POST http://127.0.0.1:5190/api/search -H "Content-Type: application/json" --data-binary @question-ru.json  # ru/sv: a UTF-8 file
 curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" -d '{"question":"Who is Toto?"}'  # agent answer, citations, passages, steps, usage
@@ -201,23 +207,28 @@ curl -N -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json
 curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" --data-binary @ask-ru.json  # {"question":"…","language":"ru"} in a UTF-8 file
 curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?before=2&after=2"   # a paragraph with its neighbors in the chapter (I15); 404 paragraphNotFound
 curl -X POST http://127.0.0.1:5190/api/ask -H "Content-Type: application/json" -d '{"question":"How long was he?","conversationId":"<id>"}'  # a follow-up: rewritten with the history, then answered
-curl http://127.0.0.1:5190/api/conversations            # the latest 50; also GET and DELETE /api/conversations/<id>
-curl -X PUT "http://127.0.0.1:5190/api/admin/documents/oz/en?wait=true" -H "Content-Type: text/markdown" --data-binary @oz.md  # upload a version (I17); 202 + job without wait
-curl http://127.0.0.1:5190/api/admin/documents/oz/en    # versions; also GET /api/admin/documents, DELETE .../oz/en and .../oz/en/versions/1
+curl -c me.jar -b me.jar http://127.0.0.1:5190/api/conversations   # the latest 50 of the owner (the ds_anon cookie of the first ask, or the user); also GET and DELETE /api/conversations/<id>
+curl -b .cache/admin.jar http://127.0.0.1:5190/api/admin/conversations   # I18: every owner's conversations (admin); also /api/admin/conversations/<id>
+curl -b .cache/admin.jar -X PUT "http://127.0.0.1:5190/api/admin/documents/oz/en?wait=true" -H "Content-Type: text/markdown" --data-binary @oz.md  # upload a version (I17); 202 + job without wait; a new document is private (I18)
+curl -b .cache/admin.jar http://127.0.0.1:5190/api/admin/documents/oz/en    # versions; also GET /api/admin/documents, DELETE .../oz/en and .../oz/en/versions/1
 curl "http://127.0.0.1:5190/api/paragraphs/oz/en/c02/p001?version=1"   # a paragraph of a retired version
-curl -X POST http://127.0.0.1:5190/api/admin/reindex -H "Content-Type: application/json" -d '{"configFile":"evals/configs/x.json"}'  # side-by-side index
-curl http://127.0.0.1:5190/api/admin/jobs               # the latest 50 jobs; also /api/admin/jobs/<id>
+curl -b .cache/admin.jar -X POST http://127.0.0.1:5190/api/admin/reindex -H "Content-Type: application/json" -d '{"configFile":"evals/configs/x.json"}'  # side-by-side index
+curl -b .cache/admin.jar http://127.0.0.1:5190/api/admin/jobs               # the latest 50 jobs; also /api/admin/jobs/<id>
+curl -b .cache/admin.jar http://127.0.0.1:5190/api/admin/documents/manual/en/access   # I18: { edition, public, users, groups }; PUT it with {"public":true} or {"users":[...],"groups":[...]}
+curl -b .cache/admin.jar -X PUT http://127.0.0.1:5190/api/admin/documents/manual/en/access/users/ann@example.com   # grant a user (DELETE revokes); .../access/groups/<name> for a group
+curl -b .cache/admin.jar -X PUT http://127.0.0.1:5190/api/admin/groups/support   # create a group; PUT|DELETE /api/admin/groups/<name>/members/<email>; GET /api/admin/users, /api/admin/groups
 dotnet run --project src/DocSearch.Lab -- eval retrieval -c evals/configs/recommended.json -s dev --api http://127.0.0.1:5190 -e EXP-M5 --label x  # parity: in memory vs the service
 dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/recommended.json --api http://127.0.0.1:5190 -s dev -j claude-haiku -e EXP-M5 --label x  # answer parity (agent); -c evals/configs/baseline.json: rag
 curl -X POST http://127.0.0.1:5190/api/ask -H "X-Client-Id: reader-1" -H "Content-Type: application/json" -d '{"question":"Who is Toto?"}'  # I19: response has paid and traceId; the client's daily budget
-curl -X POST http://127.0.0.1:5190/api/conversations/<id>/turns/1/feedback -H "Content-Type: application/json" -d '{"rating":"down","reason":"wrong chapter"}'  # I19: rate a turn
-curl "http://127.0.0.1:5190/api/admin/feedback?rating=down"   # I19 (Development): ratings with trace ids; runbook docs/runbooks/observability.md
-curl "http://127.0.0.1:5190/api/admin/usage?days=7&top=10"   # I19 (Development): budgets, cost per day, the most expensive answers
+curl -b me.jar -X POST http://127.0.0.1:5190/api/conversations/<id>/turns/1/feedback -H "Content-Type: application/json" -d '{"rating":"down","reason":"wrong chapter"}'  # I19: rate a turn; I18: only the conversation's owner (its cookie)
+curl -b .cache/admin.jar "http://127.0.0.1:5190/api/admin/feedback?rating=down"   # I19 (admin role): ratings with trace ids; runbook docs/runbooks/observability.md
+curl -b .cache/admin.jar "http://127.0.0.1:5190/api/admin/usage?days=7&top=10"   # I19 (admin role): budgets, cost per day, the most expensive answers
 dotnet test --project tests/DocSearch.UnitTests          # unit tests only (no Docker)
 dotnet test --project tests/DocSearch.IntegrationTests   # Testcontainers PostgreSQL + the API in process
 dotnet tool restore                                       # dotnet-ef (local tool, .config/dotnet-tools.json)
 dotnet ef migrations add I14_AddSomething --project src/DocSearch.Infrastructure --output-dir Persistence/Migrations
 dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSearch.Api   # the API's OpenRouter key
+dotnet user-secrets set Auth:Admin:Password <password> --project src/DocSearch.Api        # I18: the admin account admin@docsearch.local (Development), seeded at startup
 ```
 
 Web app (I16, `src/web`, Node 24; design: [spec 10](docs/spec/10-web-app.md)):
@@ -456,8 +467,9 @@ Service pitfalls (M5, from I14):
   ask stores the summary (`paid_usd`, `provider_calls`, `cache_hits`) with `trace_id` and `client_id` on the turn.
   `AiUsageLedger` still keeps all entries in memory because `BookImporter` reads `Ledger.Entries` marks: switch the
   importer to a scope, then stop keeping entries. Budgets sum `paid_usd` of today's turns (UTC): a soft cap, and failed
-  answers (no turn) are not counted. The client is `IClientIdResolver` (`X-Client-Id` or `anonymous`); I18 registers
-  its own resolver before the modules.
+  answers (no turn) are not counted. The client is `IClientIdResolver`: since I18 `UserClientIdResolver` (`user:<id>`
+  for a signed-in user, else `X-Client-Id` or `anonymous`), registered by `AddAuthModule` before the modules, whose
+  default is a `TryAdd`.
 - Telemetry tests (I19): `TelemetryTests` add the in-memory exporter (`OpenTelemetry.Exporter.InMemory`) to a factory
   of `AnswersApiFixture.CreateFactory(settings, configureServices)` and send their own `traceparent`, then read the
   spans of that trace only. They run in a non-parallel collection: meters are listened to by name across the process.
@@ -493,9 +505,50 @@ Service pitfalls (M5, from I14):
   `AiProviders.CacheMisses`; no API key needed). The lab's environment prefix is `DOCSEARCH_`: a worktree without
   `.cache/` reads the main cache with `DOCSEARCH_AI__CachePath=D:/Projects/my/ai-rag-doc-search/.cache/ai-cache.db`;
   together with `DOCSEARCH_AI__Offline=true` a run against it is a free check that everything is cached.
-- `lab eval live` (I20) reads only `GET /api/conversations` (the latest 50) and `GET /api/conversations/{id}`; the
-  faithfulness judge sees the cited paragraphs, not the turn's whole context (not stored), so it is a lower bound.
-  Its reports go to `.cache/live/` and are not committed: they contain users' questions.
+- `lab eval live` (I20) reads only `GET /api/admin/conversations` (the latest 50 of every owner, since I18) and
+  `GET /api/admin/conversations/{id}`, signed in as the admin (`--email` or `DOCSEARCH_ADMIN_EMAIL`, the password in
+  the environment variable of `--password-env`, default `DOCSEARCH_ADMIN_PASSWORD`); the faithfulness judge sees the
+  cited paragraphs, not the turn's whole context (not stored), so it is a lower bound. Its reports go to
+  `.cache/live/` and are not committed: they contain users' questions.
+- Users and access (I18, [spec 12](docs/spec/12-users-access.md), [ADR-0015](docs/adr/0015-users-and-document-access.md)):
+  - Every `/api/admin/...` endpoint is in the group `AuthModule.MapAdminGroup()` (policy `admin`) in every
+    environment: 401 without the cookie, 403 for a user without the role. A new admin endpoint goes into that group.
+    No admin account exists until `Auth:Admin:Password` is set (user secrets; the email is `admin@docsearch.local` in
+    `appsettings.Development.json`); the seeder logs a warning without it, and gives the role to an existing account
+    only when its password matches.
+  - The cookies `ds_auth` and `ds_anon` are always `Secure`. curl (cookie jar `-c` / `-b`) and browsers keep and send
+    them to `127.0.0.1` and `localhost` over plain http, so `http://127.0.0.1:5190` works; .NET's `CookieContainer`
+    does not, so `lab eval live` and the integration tests read `Set-Cookie` and send a `Cookie` header themselves. Any
+    other host needs https.
+  - Access is per document (`editions`): `is_public` plus `docs.edition_readers` (a user or a group).
+    `AccessQueries.ReadableEditions(db, scope)` is the only definition of the rule; a new read path takes the request's
+    `Visitor.Scope` and filters with it in SQL, and answers for a document the scope may not read exactly as for a
+    missing one (404 `paragraphNotFound` / `chapterNotFound`, 400 `unknownBook`), never with a status that shows it
+    exists. Search and answers take the `ReadableSet` of `SearchService.ReadableAsync(scope)`: its edition ids are the
+    vector query's `@editions` (the filter before `LIMIT`), its books the accepted `books`.
+  - Uploads are private until an administrator shares them (`PUT /api/admin/documents/{book}/{language}/access`);
+    corpus imports are public; the migration `I18_UsersAndAccess` made every existing document public and gave old
+    conversations the owner `Guid.Empty` (only `/api/admin/conversations` shows them).
+  - Pipelines and agents are cached per readable set (`SearchService`, key: served stamp + readable edition ids). The
+    anonymous set is the public corpus, so the parity runs (`eval retrieval|answers --api`, anonymous) keep the lab's
+    cache keys. A user whose readable set has other books gets other tool declarations: those answers miss the lab's
+    cache (as a `books` filter does). No cache key contains the access scope: every key holds its call's full input
+    (spec 12 §7); never add a cache keyed by the question alone without the readable set.
+  - Conversations belong to an owner (`Visitor.OwnerId()`: the user id, or the `ds_anon` id, issued by the first ask
+    without `conversationId`). `ConversationStore` methods take the owner; another owner's conversation is 404.
+    Sign-in moves the anonymous conversations (`ConversationStore.MoveAsync`) before the cookie is issued.
+  - Integration tests (`DocSearchApiFactory`): every client of `CreateClient()` is one anonymous visitor
+    (`factory.Visitor`, its `ds_anon` cookie a default header), so its conversations stay its own across clients.
+    `CreateAnonymousClient()` is another visitor; `CreateAdminClientAsync()` signs in as the seeded
+    `admin@docsearch.test`; `CreateUserClientAsync(email)` registers (if needed) and signs in a user;
+    `CreateBrowserClient()` keeps cookies like a browser, over https, starting with none. Admin endpoints need the
+    admin client now. The leakage suite uploads a private document and checks every read path.
+  - Not done (I21): data protection keys are not persisted or shared (default key ring of the host): in a replaced
+    container or with several replicas every sign-in breaks; HTTPS behind a proxy needs forwarded headers; login rate
+    limits beyond the lockout.
+  - Packages: `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.16 (10.0.15 has the advisory
+    GHSA-47j5-f64q-w7xc, NU1902 fails the restore); every Microsoft 10.0.15 package and the `dotnet-ef` tool moved to
+    10.0.16 with it (else NU1109 downgrade errors).
 
 Web app pitfalls (I16):
 - The API types of the web app are hand-written (`src/web/src/api/types.ts`, [ADR-0011](docs/adr/0011-web-app-stack.md)):
@@ -530,8 +583,12 @@ Deployment pitfalls (I21, [spec 15](docs/spec/15-deployment.md)):
   AppHost's `docsearch-postgres` and `docsearch-postgres-data` are different. A local test run of the stack next to
   another one: `COMPOSE_PROJECT_NAME=docsearch-<suffix>` and other `HTTP_PORT` / `HTTPS_PORT` in `deploy/.env`
   (`COMPOSE_FILE=compose.yaml:compose.build.yaml:compose.smoke.yaml` with `COMPOSE_PATH_SEPARATOR=:`).
-- The compose stack runs `Production`: no OpenAPI document and no admin endpoints (Development only). The import runs
-  on start (`Ingestion__ImportOnStartup`); with an empty AI cache volume it pays the Gemini embeddings (~$0.03).
+- The compose stack runs `Production`: no OpenAPI document; the admin endpoints need the admin of `ADMIN_EMAIL` /
+  `ADMIN_PASSWORD` in `deploy/.env` (I18). The import runs on start (`Ingestion__ImportOnStartup`); with an empty AI
+  cache volume it pays the Gemini embeddings (~$0.03).
+- Sign-in in the stack (I18): the cookies are `Secure`, so only HTTPS or `localhost` / `127.0.0.1` keeps them; the data
+  protection keys are in the volume `docsearch_dataprotection-keys` (`DataProtection__KeysPath`), else a restart signs
+  everyone out. The stack smoke test signs in as the admin of `compose.smoke.yaml` (test values).
 - The stack smoke test (`npm run e2e:stack`) asks a golden dev question: with the offline CI cache another question
   fails with a cache miss (`AiCacheMissException` in the API log). A change of a model input needs a new CI cache
   (I20) before the release workflow can pass.

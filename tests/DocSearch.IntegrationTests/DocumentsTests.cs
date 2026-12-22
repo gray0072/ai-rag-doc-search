@@ -38,7 +38,7 @@ public sealed class DocumentsTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task An_upload_adds_a_document_whose_served_version_is_listed_and_citable()
     {
         var factory = await CreateFactoryAsync();
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
 
         var job = await UploadAsync(client, "tiny/en", Tiny());
 
@@ -73,7 +73,7 @@ public sealed class DocumentsTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task A_one_paragraph_change_embeds_only_the_changed_chunks_switches_atomically_and_keeps_the_old_version_citable()
     {
         var factory = await CreateFactoryAsync();
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
         await UploadAsync(client, "tiny/en", Tiny());
         var embedRequests = _fake.Count("/embeddings");
 
@@ -150,7 +150,7 @@ public sealed class DocumentsTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task The_same_content_again_is_unchanged_and_embeds_nothing()
     {
         var factory = await CreateFactoryAsync();
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
         await UploadAsync(client, "tiny/en", Tiny());
         var requests = _fake.Requests.Count;
 
@@ -167,7 +167,7 @@ public sealed class DocumentsTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task An_invalid_upload_gets_problem_details_and_queues_no_job()
     {
         var factory = await CreateFactoryAsync(new() { ["Documents:MaxUploadBytes"] = "2000" });
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
 
         var broken = await PutAsync(client, "/api/admin/documents/tiny/en", "# A Tiny Book\n\nText before the first chapter.\n\n## One\n\nA paragraph.\n");
         broken.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -203,7 +203,7 @@ public sealed class DocumentsTests(PostgresFixture postgres) : IAsyncLifetime
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         factory.Transport = () => new GateHandler(entered, release.Task) { InnerHandler = _fake.CreateHandler() };
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
 
         var first = await PutAsync(client, "/api/admin/documents/tiny/en", Tiny());
         first.StatusCode.ShouldBe(HttpStatusCode.Accepted);
@@ -230,7 +230,7 @@ public sealed class DocumentsTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task The_corpus_import_keeps_an_uploaded_version_of_one_of_its_editions()
     {
         var factory = await CreateFactoryAsync();
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
         (await client.PostAsync("/api/admin/import", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var oz = await File.ReadAllTextAsync(Path.Combine(RepositoryPaths.FindRoot(), "data", "books", "oz", "en.md"), Ct);
 
@@ -249,7 +249,7 @@ public sealed class DocumentsTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task A_reindex_with_another_configuration_writes_its_index_beside_the_served_one()
     {
         var factory = await CreateFactoryAsync();
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
         await UploadAsync(client, "tiny/en", Tiny());
         var config = WriteConfig("""
             {

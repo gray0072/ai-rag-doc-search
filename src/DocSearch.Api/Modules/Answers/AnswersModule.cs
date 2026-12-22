@@ -51,6 +51,7 @@ public static partial class AnswersModule
         public const string TooManyRequests = "tooManyRequests";
         public const string InvalidClientId = "invalidClientId";
         public const string BudgetExceeded = "budgetExceeded";
+        public const string NoReadableDocuments = "noReadableDocuments";
         public const string IndexNotReady = SearchModule.Codes.IndexNotReady;
         public const string EmbeddingUnavailable = SearchModule.Codes.EmbeddingUnavailable;
         public const string AnswerModelUnavailable = "answerModelUnavailable";
@@ -85,9 +86,11 @@ public static partial class AnswersModule
                 + "response is a stream of events: started, rewrite (follow-ups), model / search / read while the agent works, "
                 + "answer, citations, usage and done; a failure after the start is an error event (timeout, answerFailed, "
                 + "embeddingUnavailable, internal). Without conversationId the answer starts a new conversation; with it the "
-                + "question is a follow-up, rewritten into a standalone question with the last turns first. The optional X-Client-Id "
-                + "header names the client the daily budgets count (default anonymous). 400: invalid request (code questionRequired, "
-                + "questionTooLong, unknownMethod, unknownBook, unknownLanguage, invalidClientId); 404: conversationNotFound; 429: "
+                + "question is a follow-up, rewritten into a standalone question with the last turns first; only the owner of a "
+                + "conversation (the signed-in account or the anonymous visitor's cookie) may continue it. The answer uses only the "
+                + "documents the visitor may read (spec 12). The daily budgets count the signed-in user, else the optional X-Client-Id "
+                + "header (default anonymous). 400: invalid request (code questionRequired, questionTooLong, unknownMethod, "
+                + "unknownBook, unknownLanguage, invalidClientId); 403: noReadableDocuments; 404: conversationNotFound; 429: "
                 + "budgetExceeded (a daily budget is spent; Retry-After), tooManyRequests; 503: indexNotReady, "
                 + "embeddingUnavailable, answerModelUnavailable; 504: answerTimeout.")
             .Accepts<AskRequest>("application/json")
@@ -107,6 +110,7 @@ public static partial class AnswersModule
                 return Task.CompletedTask;
             })
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
@@ -128,24 +132,43 @@ public static partial class AnswersModule
         IClientIdResolver clientIds,
         UsageStore usage,
         ServiceMetrics metrics,
-        IOptions<TelemetryOptions> telemetry)
+        IOptions<TelemetryOptions> telemetry,
+        SearchService search,
+        Visitor visitor)
     {
         var started = timeProvider.GetTimestamp();
         var aborted = http.RequestAborted;
         var client = clientIds.Resolve(http);
-        if (Validate(request, answers, client, out var input) is { } invalid)
+
+        // I18 (spec 12): the documents the visitor may read. A book outside them is "unknown", as one that does not exist.
+        var readable = await search.ReadableAsync(visitor.Scope, aborted);
+        if (Validate(request, answers, readable.Books, client, out var input) is { } invalid)
         {
             return invalid;
+        }
+
+        if (readable.IsEmpty)
+        {
+            return Problem(
+                StatusCodes.Status403Forbidden,
+                Codes.NoReadableDocuments,
+                "No document can be read.",
+                visitor.UserId is null
+                    ? "No document is public; sign in to ask about the documents you may read."
+                    : "No document is shared with this account.");
         }
 
         // A follow-up reads the last turns of its conversation; without one, a new conversation starts with this turn.
         IReadOnlyList<ConversationTurn>? history = null;
         Guid conversationId;
+        Guid owner;
         if (request.ConversationId is { } requested)
         {
-            if (Guid.TryParse(requested, out conversationId))
+            // I18: only the owner of a conversation (the account, or the anonymous cookie) may continue it.
+            owner = visitor.ExistingOwnerId ?? Guid.Empty;
+            if (Guid.TryParse(requested, out conversationId) && owner != Guid.Empty)
             {
-                history = await conversations.HistoryAsync(conversationId, options.Value.HistoryTurns, aborted);
+                history = await conversations.HistoryAsync(owner, conversationId, options.Value.HistoryTurns, aborted);
             }
 
             if (history is null)
@@ -155,6 +178,7 @@ public static partial class AnswersModule
         }
         else
         {
+            owner = visitor.OwnerId();
             conversationId = conversations.NewId();
         }
 
@@ -192,6 +216,8 @@ public static partial class AnswersModule
         var serializer = json.Value.SerializerOptions;
         var run = new AskRun(input, turn, answers, conversations, started, timeProvider)
         {
+            Readable = readable,
+            OwnerId = owner,
             ClientId = client.ClientId!,
             TraceId = Activity.Current is { } current && current.TraceId != default ? current.TraceId.ToHexString() : null,
             Metrics = metrics,
@@ -324,7 +350,8 @@ public static partial class AnswersModule
     }
 
     /// <summary>The request rules of spec 09 §4; the <c>code</c> is that of the first broken rule.</summary>
-    private static Microsoft.AspNetCore.Http.HttpResults.ValidationProblem? Validate(AskRequest request, AnswerService answers, ClientIdentity client, out AskInput input)
+    private static Microsoft.AspNetCore.Http.HttpResults.ValidationProblem? Validate(
+        AskRequest request, AnswerService answers, IReadOnlyList<string> readableBooks, ClientIdentity client, out AskInput input)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         string? code = null;
@@ -353,12 +380,12 @@ public static partial class AnswersModule
         IReadOnlySet<string>? books = null;
         if (request.Books is { Count: > 0 } requested)
         {
-            var unknown = requested.Where(b => !answers.Books.Contains(b, StringComparer.Ordinal)).ToList();
+            var unknown = requested.Where(b => !readableBooks.Contains(b, StringComparer.Ordinal)).ToList();
             if (unknown.Count > 0)
             {
                 Fail(
                     "books",
-                    $"Unknown book(s): {string.Join(", ", unknown.Select(b => $"'{b}'"))}. Books: {string.Join(", ", answers.Books)}.",
+                    $"Unknown book(s): {string.Join(", ", unknown.Select(b => $"'{b}'"))}. Books: {string.Join(", ", readableBooks)}.",
                     Codes.UnknownBook);
             }
             else
@@ -452,6 +479,12 @@ public static partial class AnswersModule
     /// </summary>
     private sealed record AskRun(AskInput Input, AskTurn Turn, AnswerService Answers, ConversationStore Conversations, long Started, TimeProvider TimeProvider)
     {
+        /// <summary>The documents the visitor may read (I18): the agent's tools and the RAG search see only these.</summary>
+        public required ReadableSet Readable { get; init; }
+
+        /// <summary>The owner of the conversation (I18): the account, or the anonymous visitor's cookie.</summary>
+        public required Guid OwnerId { get; init; }
+
         /// <summary>Who asked (the budgets and the stored turn).</summary>
         public required string ClientId { get; init; }
 
@@ -555,7 +588,7 @@ public static partial class AnswersModule
                 }
             }
 
-            var answer = await Answers.AskAsync(answered, stream, cancellationToken);
+            var answer = await Answers.AskAsync(answered, Readable, stream, cancellationToken);
             var paid = usage.Summary();
             var response = ToResponse(Input, rewrite, Turn, answer, Answers, TimeProvider.GetElapsedTime(Started), paid, TraceId);
             var tokens = response.Usage;
@@ -578,7 +611,8 @@ public static partial class AnswersModule
                     paid.ProviderCalls,
                     paid.CacheHits,
                     TraceId,
-                    ClientId),
+                    ClientId,
+                    OwnerId),
                 CancellationToken.None);
             return (response, answer);
         }

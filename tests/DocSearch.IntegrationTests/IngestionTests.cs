@@ -33,7 +33,7 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task Import_builds_the_index_of_the_three_english_books_and_a_second_import_changes_nothing()
     {
         var factory = await CreateFactoryAsync();
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
 
         var first = await ImportAsync(client);
 
@@ -86,7 +86,7 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
     {
         var books = CopyEnglishBooks();
         var factory = await CreateFactoryAsync(new() { ["Corpus:BooksPath"] = books });
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
         await ImportAsync(client);
         var before = await DocumentsAsync(factory);
 
@@ -141,7 +141,7 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         factory.Transport = () => new GateHandler(entered, release.Task) { InnerHandler = _fake.CreateHandler() };
-        using var client = factory.CreateClient();
+        using var client = await factory.CreateAdminClientAsync();
 
         var first = client.PostAsync("/api/admin/import", null, Ct);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
@@ -156,14 +156,18 @@ public sealed class IngestionTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Admin_import_is_not_mapped_outside_development_and_testing()
+    public async Task Admin_import_needs_the_admin_role_in_every_environment()
     {
+        // I18 (spec 12 §2): /api/admin is mapped in every environment, behind the admin role (before I18: Development only).
         var factory = await CreateFactoryAsync(environment: "Production");
-        using var client = factory.CreateClient();
+        using var anonymous = factory.CreateClient();
+        using var user = await factory.CreateUserClientAsync("reader@docsearch.test");
 
-        var response = await client.PostAsync("/api/admin/import", null, Ct);
+        var withoutUser = await anonymous.PostAsync("/api/admin/import", null, Ct);
+        var withoutRole = await user.PostAsync("/api/admin/import", null, Ct);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        withoutUser.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        withoutRole.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         _fake.Requests.ShouldBeEmpty();
     }
 

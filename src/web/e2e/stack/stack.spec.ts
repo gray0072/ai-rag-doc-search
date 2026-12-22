@@ -73,3 +73,21 @@ test("browses the library and opens a chapter by its URL", async ({ page }) => {
   await page.goto("/read/oz/en/c02");
   await expect(page.getByRole("heading", { name: "Chapter I. The Cyclone" })).toBeVisible();
 });
+
+test("signs in as the admin behind the proxy and reads an admin endpoint", async ({ page }) => {
+  // The admin of deploy/compose.smoke.yaml (I18). The cookies are Secure: Chromium keeps them on 127.0.0.1 over HTTP,
+  // and behind a domain over HTTPS.
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").fill("smoke-admin@docsearch.test");
+  await page.getByLabel("Password").fill("smoke-admin-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  const header = page.getByRole("banner");
+  await expect(header).toContainText("smoke-admin@docsearch.test");
+  const documents = await page.request.get("/api/admin/documents");
+  expect(documents.status()).toBe(200);
+
+  await header.getByRole("button", { name: "Sign out" }).click();
+  await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
+  expect((await page.request.get("/api/admin/documents")).status()).toBe(401);
+});

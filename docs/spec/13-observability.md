@@ -125,7 +125,8 @@ they came from the cache (the parity view).
   `traceId`, the `usage` event `paid`.
 - The turn stores `paid_usd` (numeric 14,8), `provider_calls`, `cache_hits`, `trace_id` (32 hex) and `client_id`.
   `GET /api/conversations/{id}` returns them per turn, with the turn's `feedback`.
-- `GET /api/admin/usage?days=7&top=10` (Development and tests until I18 adds an owner role): today's budgets and
+- `GET /api/admin/usage?days=7&top=10` (admin role since I18, in every environment; Development and tests only
+  before): today's budgets and
   spend, one row per UTC day (answers, clients, provider calls, cache hits, tokens, `costUsd`, `paidUsd`), and the
   `top` answers that paid the most, with their trace ids. `days` 1–90, `top` 0–100.
 
@@ -137,11 +138,14 @@ they came from the cache (the parity view).
 `budgetExceeded`, `scope`, `limitUsd`, `spentUsd`, `resetsAt` and a `Retry-After` header (seconds to the next UTC
 day). The check comes after validation and the conversation lookup and before the concurrency slot.
 
-- **Who is a client.** Until I18 there are no users: the optional header `X-Client-Id` (1–64 letters, digits, `.`,
-  `_`, `@`, `-`) names a client; without it the request is `anonymous` (all anonymous requests share one client
-  budget). An invalid header is a 400 `invalidClientId`. The header is not authentication, so the service budget is
-  the real cap. `IClientIdResolver` is the seam: I18 registers a resolver of the signed-in user (ids like
-  `user:<id>`, which no header can produce because `:` is not allowed), and budgets, turns and ratings use it.
+- **Who is a client.** A signed-in user (I18) is the client `user:<id>` (the user id, 32 hex digits;
+  `UserClientIdResolver`, registered before the modules): the `X-Client-Id` header is then ignored, so a user cannot
+  spend another client's budget or escape their own. An anonymous visitor is named by the optional header
+  `X-Client-Id` (1–64 letters, digits, `.`, `_`, `@`, `-`); without it the request is `anonymous` (all anonymous
+  requests share one client budget). An invalid header is a 400 `invalidClientId`. No header can claim `user:…`,
+  because `:` is not allowed. The header is not authentication, so for anonymous visitors the service budget is the
+  real cap. Budgets, turns and ratings use this client id (`IClientIdResolver`); before I18 there were no users and
+  only the header counted.
 - **A soft cap.** Requests that run at the same time all pass the check, so a budget can be overshot by up to
   `Answers:MaxConcurrent` answers. Failed or cancelled answers store no turn, so what they paid is not counted.
 - Search (`POST /api/search`) is not budgeted: it is one embedding and one rerank call (~$0.0002).
@@ -151,11 +155,12 @@ day). The check comes after validation and the conversation lookup and before th
 `POST /api/conversations/{id}/turns/{turn}/feedback` `{ rating: "up" | "down", reason? }` rates a turn; `turn` is its
 `seq` (1, 2, …) or its turn id. One rating per turn: a second request replaces it (`created: false`). The reason is
 at most 1000 characters. The response has the turn, the rating and the trace id of the rated answer. Errors: 400
-`invalidRating`, `reasonTooLong`, `invalidClientId`; 404 `turnNotFound` (also for an unknown conversation id),
-`conversationNotFound` (not a GUID). Table `feedback` (`turn_id` unique, cascade with the turn), metric
+`invalidRating`, `reasonTooLong`, `invalidClientId`; 404 `conversationNotFound` (not a GUID, an unknown conversation,
+or since I18 a conversation of another owner: only the owner rates its turns), `turnNotFound` (the conversation has no
+such turn). Table `feedback` (`turn_id` unique, cascade with the turn), metric
 `docsearch.feedback`.
 
-`GET /api/admin/feedback?rating=down&limit=50` (Development and tests) lists the latest ratings with the question,
+`GET /api/admin/feedback?rating=down&limit=50` (admin role since I18; Development and tests only before) lists the latest ratings with the question,
 answer, method, client, cost, paid and trace id: the owner's start point of the [runbook](../runbooks/observability.md).
 
 ## 5. Content capture

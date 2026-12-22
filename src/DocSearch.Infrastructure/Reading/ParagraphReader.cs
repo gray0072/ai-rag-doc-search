@@ -1,4 +1,5 @@
 using DocSearch.Core.Corpus;
+using DocSearch.Infrastructure.Access;
 using DocSearch.Infrastructure.Answers;
 using DocSearch.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -53,25 +54,25 @@ public sealed record ParagraphWindow(
 /// </summary>
 public sealed class ParagraphReader(DocSearchDbContext db)
 {
-    /// <summary>The paragraph <paramref name="id"/> of the served version with its neighbors; null when the served version has no such paragraph.</summary>
-    public Task<ParagraphWindow?> ReadAsync(ParagraphId id, int before, int after, CancellationToken cancellationToken) =>
-        ReadAsync(id, before, after, version: null, cancellationToken);
-
     /// <summary>
     /// The paragraph <paramref name="id"/> with its neighbors, from <paramref name="version"/> of its document (null: the
-    /// served version); null when that version does not exist or has no such paragraph.
+    /// served version); null when that version does not exist, has no such paragraph, or <paramref name="scope"/> may
+    /// not read the document (I18: the same answer as for a paragraph that does not exist, so its existence is not told).
     /// </summary>
-    public async Task<ParagraphWindow?> ReadAsync(ParagraphId id, int before, int after, int? version, CancellationToken cancellationToken)
+    public async Task<ParagraphWindow?> ReadAsync(ParagraphId id, int before, int after, int? version, AccessScope scope, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(before);
         ArgumentOutOfRangeException.ThrowIfNegative(after);
+        ArgumentNullException.ThrowIfNull(scope);
         var corpusId = id.ToString();
         var edition = id.Edition;
 
-        var served = db.Editions.Where(e => e.Edition == edition).Select(e => e.ServedDocumentId);
+        // I18: only a readable document has a served version here, and its old versions are readable too.
+        var readable = db.ReadableEditions(scope).Where(e => e.Edition == edition);
+        var served = readable.Select(e => e.ServedDocumentId);
         var target = await (
             from d in db.Documents.AsNoTracking()
-            where d.Edition == edition && (version == null ? served.Contains(d.Id) : d.Version == version)
+            where d.Edition == edition && readable.Any() && (version == null ? served.Contains(d.Id) : d.Version == version)
             join p in db.Paragraphs.AsNoTracking() on d.Id equals p.DocumentId
             where p.CorpusId == corpusId
             join c in db.Chapters.AsNoTracking() on p.ChapterId equals c.Id
@@ -125,12 +126,13 @@ public sealed class ParagraphReader(DocSearchDbContext db)
 
     /// <summary>
     /// Paragraphs by corpus id, resolved as the ask response resolves its citations (book, edition, book title,
-    /// chapter, offsets, text), from the served version of each document; ids it does not have are left out.
-    /// One query, for the citations of a stored conversation.
+    /// chapter, offsets, text), from the served version of each document <paramref name="scope"/> may read (I18); ids it
+    /// does not have or may not read are left out. One query, for the citations of a stored conversation.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, ResolvedCitation>> ResolveAsync(IEnumerable<string> ids, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<string, ResolvedCitation>> ResolveAsync(IEnumerable<string> ids, AccessScope scope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(scope);
         var wanted = ids.Distinct(StringComparer.Ordinal).ToList();
         if (wanted.Count == 0)
         {
@@ -141,7 +143,7 @@ public sealed class ParagraphReader(DocSearchDbContext db)
             from p in db.Paragraphs.AsNoTracking()
             where wanted.Contains(p.CorpusId)
             join d in db.Documents.AsNoTracking() on p.DocumentId equals d.Id
-            where db.Editions.Any(e => e.ServedDocumentId == d.Id)
+            where db.ReadableEditions(scope).Any(e => e.ServedDocumentId == d.Id)
             join c in db.Chapters.AsNoTracking() on p.ChapterId equals c.Id
             select new
             {

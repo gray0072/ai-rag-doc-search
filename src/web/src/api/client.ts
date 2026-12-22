@@ -38,7 +38,7 @@ export function idPath(id: string): string {
   return id.split("/").map(encodeURIComponent).join("/");
 }
 
-/** GET or DELETE a JSON resource of the API on the app's own origin (the dev server or the proxy forwards /api). */
+/** Calls the API on the app's own origin (the dev server or the proxy forwards /api) and reads its JSON answer. */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
@@ -52,10 +52,36 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   return (await response.json()) as T;
 }
 
+/** POST a JSON body to the API and read the JSON answer (`undefined` for 204 No Content). */
+export function apiPost<T>(path: string, body?: unknown, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (body !== undefined) {
+    headers.set("Content-Type", "application/json");
+  }
+  return apiFetch<T>(path, {
+    ...init,
+    method: "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
 /** A short, user-facing message for an error of the API or the network. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
+      case "invalidCredentials":
+        return "The email or password is incorrect.";
+      case "lockedOut":
+        return "Too many failed sign-ins. Try again in 5 minutes.";
+      case "emailTaken":
+        return "An account with this email already exists. Sign in instead.";
+      case "registrationClosed":
+        return "Registration is closed. Ask an administrator for an account.";
+      case "noReadableDocuments":
+        return "You cannot read any document yet. Sign in, or ask an administrator for access.";
+      case "paragraphNotFound":
+        return "This paragraph is not in the library, or you have no access to it.";
       case "indexNotReady":
         return "The index is not ready yet: the books are still being imported. Try again in a minute.";
       case "tooManyRequests":
@@ -63,7 +89,8 @@ export function errorMessage(error: unknown): string {
       case "conversationNotFound":
         return "This conversation no longer exists.";
       case "chapterNotFound":
-        return "This chapter is not in the library.";
+        // Also a chapter of a document the user may not read (I18): the API does not tell the two apart.
+        return "This chapter is not in the library, or you have no access to it.";
       case "answerTimeout":
       case "timeout":
         return "The answer took too long. Try again or ask a simpler question.";
