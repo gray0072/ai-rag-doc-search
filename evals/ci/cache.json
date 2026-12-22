@@ -1,0 +1,25 @@
+{
+  "file": "ai-cache-ci-23d8b9864cc4.db.gz",
+  "sha256": "23d8b9864cc4be82385c07b9ed05549fbc53fef171c9acf1416c424ec586c457",
+  "bytes": 17089993,
+  "release": "ci-cache",
+  "date": "2026-12-22",
+  "commit": "4e30667+dirty",
+  "entries": [
+    {
+      "kind": "chat",
+      "model": "anthropic/claude-haiku-5.5",
+      "count": 648
+    },
+    {
+      "kind": "chat",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "count": 1110
+    },
+    {
+      "kind": "embedding",
+      "model": "google/gemini-embedding-001",
+      "count": 1431
+    }
+  ]
+}

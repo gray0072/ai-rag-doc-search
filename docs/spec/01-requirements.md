@@ -69,6 +69,10 @@ From M5 ([09 — Service](09-service.md), [ADR-0008](../adr/0008-service-archite
 | FR-S12 | A citation opens a reading pane with the whole chapter of the cited paragraph, the paragraph highlighted and scrolled into view, and previous / next chapter (I16). |
 | FR-S13 | `GET /api/books` lists the imported books (latest version of each edition) with their chapters, and `GET /api/chapters/{id}` returns a whole chapter with its previous and next chapter; the web app's library page browses and reads them without asking. Conversations are listed, opened, continued with follow-ups and deleted in the web app (I16). |
 | FR-S14 | The web app is checked in CI without the service: lint, typecheck, unit and component tests (Vitest), a build, and a Playwright smoke test against a stub API of recorded responses; a script takes the screenshots for the docs from a running app (I16). |
+| FR-S30 | CI replays the golden set's dev questions (retrieval of `recommended.json`, answers of the agent and of RAG with the judge) offline from a CI cache of exactly the responses the run needs: no provider call, no API key, $0, the same numbers on every run; a request the cache cannot answer fails the job with the call named (I20, [spec 14](14-evaluation-ci.md)). |
+| FR-S31 | The job fails when a gated metric is worse than the committed reference beyond its paired 95% bootstrap interval over the questions; the summary lists every gate with the reference, the new value, the difference with its interval and the questions that changed (I20). |
+| FR-S32 | One local command is the paid dev run of a change and refreshes the reference and the CI cache (`lab eval ci --update-reference --export-cache`); the CI cache is reproducible from the full cache and pinned by a committed manifest with its SHA-256 (I20, [ADR-0014](../adr/0014-evaluation-in-ci-cache-replay.md)). |
+| FR-S33 | `lab eval live --api <url>` samples the service's stored answers of the last days and reports refusals, answers without citations, the answer language, faithfulness to the cited paragraphs (judge) and cost, with 95% intervals and the turns to read (I20). |
 
 ## 2. Non-functional
 

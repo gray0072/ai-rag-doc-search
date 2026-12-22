@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.IO.Compression;
 using Microsoft.Data.Sqlite;
 
 namespace DocSearch.AI.Caching;
@@ -30,6 +32,7 @@ public sealed class SqliteAiCache : IAsyncDisposable, IDisposable
     private readonly SqliteConnection _connection;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly TimeProvider _timeProvider;
+    private ConcurrentDictionary<(string Kind, string Key), byte>? _recorded;
 
     private SqliteAiCache(SqliteConnection connection, TimeProvider timeProvider)
     {
@@ -100,6 +103,7 @@ public sealed class SqliteAiCache : IAsyncDisposable, IDisposable
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     found[reader.GetString(0)] = (byte[])reader.GetValue(1);
+                    _recorded?.TryAdd((kind, reader.GetString(0)), 0);
                 }
             }
         }
@@ -138,6 +142,7 @@ public sealed class SqliteAiCache : IAsyncDisposable, IDisposable
                 key.Value = entry.Key;
                 value.Value = entry.Value;
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                _recorded?.TryAdd((kind, entry.Key), 0);
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -146,6 +151,118 @@ public sealed class SqliteAiCache : IAsyncDisposable, IDisposable
         {
             _lock.Release();
         }
+    }
+
+    /// <summary>
+    /// Starts recording the keys this cache reads (hits) and writes, for <see cref="ExportAsync"/>: the entries one run
+    /// needs (I20, the CI cache of ADR-0014). Calling it again keeps the keys recorded so far.
+    /// </summary>
+    public void StartRecording() => Interlocked.CompareExchange(ref _recorded, new(), null);
+
+    /// <summary>The keys read or written since <see cref="StartRecording"/>; empty when not recording.</summary>
+    public IReadOnlyCollection<(string Kind, string Key)> RecordedKeys => _recorded is { } recorded ? [.. recorded.Keys] : [];
+
+    /// <summary>
+    /// Writes the entries of <paramref name="keys"/> (missing ones are skipped) into a new cache file at
+    /// <paramref name="path"/>, replacing it: in a fixed order (kind, key), compacted, without a journal; with a
+    /// <c>.gz</c> path the file is gzipped. The same entries give the same bytes, so the file can be rebuilt from the full
+    /// cache and checked against a recorded SHA-256. Returns the entries written per kind and model.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Kind, string Model, long Count)>> ExportAsync(
+        string path, IEnumerable<(string Kind, string Key)> keys, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(keys);
+        var gzip = path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);
+        var final = Path.GetFullPath(path);
+        var target = gzip ? final[..^3] + ".tmp" : final;
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        DeleteDatabase(target);
+
+        var counts = new SortedDictionary<(string Kind, string Model), long>();
+        await using (var output = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = target, Pooling = false }.ToString()))
+        {
+            await output.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var create = output.CreateCommand())
+            {
+                create.CommandText = """
+                    PRAGMA journal_mode = DELETE;
+                    CREATE TABLE entries (
+                        kind TEXT NOT NULL,
+                        key TEXT NOT NULL,
+                        model TEXT NOT NULL,
+                        value BLOB NOT NULL,
+                        created_utc TEXT NOT NULL,
+                        PRIMARY KEY (kind, key)
+                    ) WITHOUT ROWID;
+                    """;
+                await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using (var transaction = (SqliteTransaction)await output.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await using var insert = output.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText = "INSERT INTO entries (kind, key, model, value, created_utc) VALUES ($kind, $key, $model, $value, $created)";
+                var kindParameter = insert.Parameters.Add("$kind", SqliteType.Text);
+                var keyParameter = insert.Parameters.Add("$key", SqliteType.Text);
+                var modelParameter = insert.Parameters.Add("$model", SqliteType.Text);
+                var valueParameter = insert.Parameters.Add("$value", SqliteType.Blob);
+                var createdParameter = insert.Parameters.Add("$created", SqliteType.Text);
+
+                var byKind = keys.Distinct()
+                    .GroupBy(k => k.Kind, k => k.Key, StringComparer.Ordinal)
+                    .OrderBy(g => g.Key, StringComparer.Ordinal);
+                foreach (var group in byKind)
+                {
+                    foreach (var chunk in group.Order(StringComparer.Ordinal).Chunk(KeysPerQuery))
+                    {
+                        var rows = await ReadEntriesAsync(group.Key, chunk, cancellationToken).ConfigureAwait(false);
+                        foreach (var row in rows.OrderBy(r => r.Key, StringComparer.Ordinal))
+                        {
+                            kindParameter.Value = group.Key;
+                            keyParameter.Value = row.Key;
+                            modelParameter.Value = row.Model;
+                            valueParameter.Value = row.Value;
+                            createdParameter.Value = row.Created;
+                            await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                            counts[(group.Key, row.Model)] = counts.GetValueOrDefault((group.Key, row.Model)) + 1;
+                        }
+                    }
+                }
+
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using var vacuum = output.CreateCommand();
+            vacuum.CommandText = "VACUUM";
+            await vacuum.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (gzip)
+        {
+            await using (var source = File.OpenRead(target))
+            await using (var file = File.Create(final))
+            await using (var compressed = new GZipStream(file, CompressionLevel.SmallestSize))
+            {
+                await source.CopyToAsync(compressed, cancellationToken).ConfigureAwait(false);
+            }
+
+            DeleteDatabase(target);
+        }
+
+        return [.. counts.Select(c => (c.Key.Kind, c.Key.Model, c.Value))];
+    }
+
+    /// <summary>Unpacks a cache file that <see cref="ExportAsync"/> wrote with a <c>.gz</c> path.</summary>
+    public static async Task UnpackAsync(string gzipPath, string path, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        DeleteDatabase(path);
+        await using var source = File.OpenRead(gzipPath);
+        await using var decompressed = new GZipStream(source, CompressionMode.Decompress);
+        await using var file = File.Create(path);
+        await decompressed.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Entries per kind and model, for <c>lab cache stats</c>-like inspection and tests.</summary>
@@ -168,6 +285,45 @@ public sealed class SqliteAiCache : IAsyncDisposable, IDisposable
         finally
         {
             _lock.Release();
+        }
+    }
+
+    private async Task<List<(string Key, string Model, byte[] Value, string Created)>> ReadEntriesAsync(
+        string kind, string[] keys, CancellationToken cancellationToken)
+    {
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var command = _connection.CreateCommand();
+            var names = new string[keys.Length];
+            for (var i = 0; i < keys.Length; i++)
+            {
+                names[i] = $"$k{i}";
+                command.Parameters.AddWithValue(names[i], keys[i]);
+            }
+
+            command.Parameters.AddWithValue("$kind", kind);
+            command.CommandText = $"SELECT key, model, value, created_utc FROM entries WHERE kind = $kind AND key IN ({string.Join(", ", names)})";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var rows = new List<(string, string, byte[], string)>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                rows.Add((reader.GetString(0), reader.GetString(1), (byte[])reader.GetValue(2), reader.GetString(3)));
+            }
+
+            return rows;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    private static void DeleteDatabase(string path)
+    {
+        foreach (var file in new[] { path, path + "-journal", path + "-wal", path + "-shm" })
+        {
+            File.Delete(file);
         }
     }
 

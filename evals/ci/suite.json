@@ -1,0 +1,31 @@
+{
+  // I20 (spec 14, ADR-0014): what `lab eval ci` replays in CI from the CI cache, offline, on every push and pull
+  // request. The service's two answer methods over its retrieval: the recommended agent (ADR-0007) and single-shot RAG
+  // (Pipeline:RagConfigFile). Gates: a gated metric fails the job when the paired 95% CI of (now - reference) over the
+  // dev questions is wholly worse than zero. Changing this file needs a new reference and CI cache
+  // (docs/handbook/change-a-model-or-prompt.md).
+  "split": "dev",
+  "languages": ["en", "ru", "sv"],
+  "judge": "claude-haiku",
+  "parallel": 4,
+  "runs": [
+    {
+      "name": "retrieval",
+      "kind": "retrieval",
+      "config": "evals/configs/recommended.json",
+      "gates": ["recall@10", "full@10", "recall@B2000", "mrr"]
+    },
+    {
+      "name": "agent",
+      "kind": "answers",
+      "config": "evals/configs/recommended.json",
+      "gates": ["correctness", "faithfulness", "citation-recall", "refused-unanswerable", "refused-answerable", "language"]
+    },
+    {
+      "name": "rag",
+      "kind": "answers",
+      "config": "evals/configs/baseline.json",
+      "gates": ["correctness", "faithfulness", "citation-recall", "refused-unanswerable", "refused-answerable", "language"]
+    }
+  ]
+}

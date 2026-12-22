@@ -313,30 +313,6 @@ public static partial class AnswerCommands
                 }
             }
 
-            static AnswerRun Run(string name, PipelineConfig pipeline, LabAiSession session, IReadOnlyList<AnswerOutcome> outcomes, double seconds, int mark)
-            {
-                var profile = session.Providers.Options.GetChatProfile(pipeline.Answer!.Profile);
-                var pricing = session.Providers.Options.FindPricing(profile.Model);
-                long input = outcomes.Sum(o => o.InputTokens), outputTokens = outcomes.Sum(o => o.OutputTokens), cachedInput = outcomes.Sum(o => o.CachedInputTokens);
-                return new AnswerRun
-                {
-                    Name = name,
-                    Config = JsonNode.Parse(PipelineConfigLoader.ToJson(pipeline))!.AsObject(),
-                    AnswerProfile = pipeline.Answer.Profile,
-                    AnswerModel = profile.Model,
-                    Prompt = pipeline.Answer.Prompt!,
-                    Summary = AnswerMetrics.All.ToDictionary(m => m, m => Round(AnswerOutcomes.Estimate(outcomes, m)), StringComparer.Ordinal),
-                    AnswerInputTokens = input,
-                    AnswerOutputTokens = outputTokens,
-                    AnswerUsd = pricing?.Estimate(input, outputTokens),
-                    AnswerCachedInputTokens = cachedInput,
-                    AnswerUsdWithProviderCache = pricing?.Estimate(input, outputTokens, cachedInput),
-                    Usage = EvalCommands.Usage(session.Ledger.Entries.Skip(mark)),
-                    Seconds = Math.Round(seconds, 1),
-                    Queries = outcomes,
-                };
-            }
-
             var root = RepositoryPaths.FindRoot();
             var date = timeProvider.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var report = new AnswerReport
@@ -380,6 +356,31 @@ public static partial class AnswerCommands
             return 0;
         }));
         return answers;
+    }
+
+    /// <summary>An answer run of a configuration: its summary with 95% CIs, tokens, cost and the usage since ledger entry <paramref name="mark"/>.</summary>
+    internal static AnswerRun Run(string name, PipelineConfig pipeline, LabAiSession session, IReadOnlyList<AnswerOutcome> outcomes, double seconds, int mark)
+    {
+        var profile = session.Providers.Options.GetChatProfile(pipeline.Answer!.Profile);
+        var pricing = session.Providers.Options.FindPricing(profile.Model);
+        long input = outcomes.Sum(o => o.InputTokens), outputTokens = outcomes.Sum(o => o.OutputTokens), cachedInput = outcomes.Sum(o => o.CachedInputTokens);
+        return new AnswerRun
+        {
+            Name = name,
+            Config = JsonNode.Parse(PipelineConfigLoader.ToJson(pipeline))!.AsObject(),
+            AnswerProfile = pipeline.Answer.Profile,
+            AnswerModel = profile.Model,
+            Prompt = pipeline.Answer.Prompt!,
+            Summary = AnswerMetrics.All.ToDictionary(m => m, m => Round(AnswerOutcomes.Estimate(outcomes, m)), StringComparer.Ordinal),
+            AnswerInputTokens = input,
+            AnswerOutputTokens = outputTokens,
+            AnswerUsd = pricing?.Estimate(input, outputTokens),
+            AnswerCachedInputTokens = cachedInput,
+            AnswerUsdWithProviderCache = pricing?.Estimate(input, outputTokens, cachedInput),
+            Usage = EvalCommands.Usage(session.Ledger.Entries.Skip(mark)),
+            Seconds = Math.Round(seconds, 1),
+            Queries = outcomes,
+        };
     }
 
     private static void WriteSummary(AnswerReport report, TextWriter output)

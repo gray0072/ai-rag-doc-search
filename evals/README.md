@@ -142,6 +142,25 @@ dotnet run --project src/DocSearch.Lab -- eval answers -c evals/configs/recommen
 - The dense mode needs LM Studio (or the provider of the embedding profile) only for texts that are not in the cache
   (`.cache/ai-cache.db`). With a warm cache, an evaluation of all 450 queries takes seconds.
 
+CI evaluation and live answers (I20, [spec 14](../docs/spec/14-evaluation-ci.md), [ADR-0014](../docs/adr/0014-evaluation-in-ci-cache-replay.md),
+[handbook](../docs/handbook/change-a-model-or-prompt.md)):
+
+```bash
+bash tools/eval/ci-cache.sh eval                                                   # exactly the CI step: download the CI cache, replay offline, compare with the reference
+dotnet run --project src/DocSearch.Lab -- eval ci                                  # the same suite online with the full cache: the paid dev run of a change
+dotnet run --project src/DocSearch.Lab -- eval ci --update-reference --export-cache .cache/ci   # new evals/ci/reference.json, cache.json and CI cache file
+bash tools/eval/ci-cache.sh publish                                                # upload the CI cache file to the release ci-cache
+dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 [--days 7] [-n 40] [-j claude-haiku]   # sample and judge the service's stored answers
+```
+
+- `evals/ci/suite.json` names the runs (retrieval of `recommended.json`, answers of the agent and of RAG on dev in en,
+  ru, sv, judge `claude-haiku`) and their gated metrics; `evals/ci/reference.json` holds each gated metric's mean, 95%
+  interval and per-question values; `evals/ci/cache.json` names the CI cache file (a release asset) and its SHA-256.
+- A gate fails (exit code 1) when the paired 95% bootstrap interval of (now − reference) over the questions is wholly
+  on the worse side of zero. Offline (`DOCSEARCH_AI__Offline=true`) a missing cache entry stops the run with exit code
+  4 and names the call. Reports of `eval ci` go to `.cache/ci/reports/`, of `eval live` to `.cache/live/` (both not
+  committed).
+
 ## Metrics
 
 Retrieval is scored against **evidence spans**, not chunk ids: a chunk covers a span when it holds at least half of its

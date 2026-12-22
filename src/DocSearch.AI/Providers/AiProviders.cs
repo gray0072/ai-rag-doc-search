@@ -34,7 +34,11 @@ public sealed class AiProviders : IDisposable
     private readonly Lock _httpClientsLock = new();
     private readonly List<HttpClient> _httpClients = [];
 
-    /// <summary>Validates the options; <c>transport</c> creates the innermost HTTP handler of each client (null: the network; tests pass a fake provider).</summary>
+    /// <summary>
+    /// Validates the options; <c>transport</c> creates the innermost HTTP handler of each client (null: the network; tests
+    /// pass a fake provider). In offline mode (<see cref="AiOptions.Offline"/>) the transport is
+    /// <see cref="OfflineHandler"/> instead: no request leaves the process.
+    /// </summary>
     public AiProviders(
         AiOptions options,
         SqliteAiCache cache,
@@ -54,12 +58,15 @@ public sealed class AiProviders : IDisposable
         _cache = cache;
         _loggerFactory = loggerFactory;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _transport = transport;
+        _transport = options.Offline ? () => new OfflineHandler(CacheMisses) : transport;
     }
 
     public AiOptions Options { get; }
 
     public AiUsageLedger Ledger { get; }
+
+    /// <summary>The requests offline mode refused (empty when not offline).</summary>
+    public AiCacheMisses CacheMisses { get; } = new();
 
     /// <summary>
     /// A chat client of a profile (the default chat profile when null). <c>cacheResponses</c> overrides the profile's
@@ -191,7 +198,12 @@ public sealed class AiProviders : IDisposable
     {
         var name = AiOptions.CanonicalName(Options.Providers, profile.Provider);
         var provider = Options.GetProvider(name);
-        AiOptionsValidator.CheckApiKey(name, provider);
+        if (!Options.Offline)
+        {
+            // Offline, no request leaves the process: a key is not needed (CI has none).
+            AiOptionsValidator.CheckApiKey(name, provider);
+        }
+
         return (name, provider);
     }
 

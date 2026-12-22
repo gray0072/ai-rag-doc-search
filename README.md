@@ -153,6 +153,7 @@ rerankers (EXP-06) run in llama.cpp's `llama-server` (see [AGENTS.md](AGENTS.md)
 ```bash
 dotnet test                                                         # unit + integration tests (no LM Studio, no network; Docker)
 dotnet test --project tests/DocSearch.UnitTests                     # unit tests only, without Docker
+bash tools/eval/ci-cache.sh eval                                    # the CI's AI evaluation: golden set dev replayed offline from the CI cache, gates vs evals/ci/reference.json (I20)
 dotnet run --project src/DocSearch.Lab -- corpus stats              # statistics of the seven editions
 dotnet run --project src/DocSearch.Lab -- corpus show oz/en/c02/p001
 dotnet run --project src/DocSearch.Lab -- corpus find "silver shoes"

@@ -142,6 +142,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 08 | [Research plan](08-research-plan.md): the experiments, their questions, variables and hypotheses |
 | 09 | [Service](09-service.md): data model, ingestion, search, answers and conversations API, configuration of the service (M5) |
 | 10 | [Web app](10-web-app.md): chat with streamed steps and numbered citations, reading pane, library (M5, I16) |
+| 14 | [Evaluation in CI and on live answers](14-evaluation-ci.md): offline replay of the golden set from a CI cache, gates by paired confidence intervals, sampling of live answers (I20) |
 
 ---
 

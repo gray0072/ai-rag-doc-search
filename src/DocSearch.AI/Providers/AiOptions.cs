@@ -15,6 +15,13 @@ public sealed class AiOptions
     /// <summary>SQLite file of the embedding and chat cache, relative to the repository root (spec 02 §6).</summary>
     public string CachePath { get; set; } = ".cache/ai-cache.db";
 
+    /// <summary>
+    /// Offline mode (I20, ADR-0014): every answer must come from the cache. A request that would reach a provider fails
+    /// with <see cref="Caching.AiCacheMissException"/> and is listed in <see cref="AiProviders.CacheMisses"/>; no API
+    /// key is needed. The CI evaluation replays the golden set this way (<c>DOCSEARCH_AI__Offline=true</c>).
+    /// </summary>
+    public bool Offline { get; set; }
+
     /// <summary>Chat profile of the lab commands when <c>--profile</c> is not given.</summary>
     public string DefaultChatProfile { get; set; } = "";
 

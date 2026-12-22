@@ -160,6 +160,8 @@ public static partial class EvalCommands
         eval.Subcommands.Add(CreateDiffCommand(output, error));
         eval.Subcommands.Add(ClosedBook.CreateCommand(books, file, reports, ai, output, error, timeProvider));
         eval.Subcommands.Add(FollowUpCommands.CreateCommand(books, file, reports, ai, output, error, timeProvider));
+        eval.Subcommands.Add(CiCommands.Create(books, file, reports, ai, output, error, timeProvider));
+        eval.Subcommands.Add(LiveCommands.Create(reports, ai, output, error, timeProvider, apiTransport));
         foreach (var command in AnswerCommands.CreateEvalCommands(books, file, reports, ai, output, error, timeProvider, apiTransport))
         {
             eval.Subcommands.Add(command);
@@ -335,7 +337,7 @@ public static partial class EvalCommands
     /// <summary>The name of a configuration's run through the service (<c>--api</c>).</summary>
     internal static string ApiRunName(string name) => name + "@api";
 
-    private static RunResult Run(string name, PipelineConfig pipeline, IndexStats stats, IReadOnlyList<UsageLine> usage, double querySeconds, IReadOnlyList<QueryOutcome> outcomes) => new()
+    internal static RunResult Run(string name, PipelineConfig pipeline, IndexStats stats, IReadOnlyList<UsageLine> usage, double querySeconds, IReadOnlyList<QueryOutcome> outcomes) => new()
     {
         Name = name,
         Config = JsonNode.Parse(PipelineConfigLoader.ToJson(pipeline))!.AsObject(),

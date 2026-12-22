@@ -42,6 +42,7 @@ conventions and provider code it reuses. The owner's goal is to grow from full-s
 | Web app (I16): chat, reading pane, library; Vite + React + TypeScript, Vitest, Playwright smoke test against a stub API | `src/web`; [spec 10](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md) |
 | Tests: unit, integration (Testcontainers), shared fakes | `tests/DocSearch.UnitTests`, `tests/DocSearch.IntegrationTests`, `tests/DocSearch.Testing` |
 | CI and Dependabot | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
+| Evaluation in CI (I20): suite, reference, CI cache manifest; live answer sampling | `evals/ci/`, `tools/eval/ci-cache.sh`, [spec 14](docs/spec/14-evaluation-ci.md), [ADR-0014](docs/adr/0014-evaluation-in-ci-cache-replay.md), [handbook: change a model or a prompt](docs/handbook/change-a-model-or-prompt.md) |
 | FilmSearch, for reuse of the provider layer and conventions | `../ai-rag-film-search` (its AGENTS.md has many pitfalls of the same tools) |
 
 ## Session workflow
@@ -176,6 +177,9 @@ dotnet run --project src/DocSearch.Lab -- ask "question" -c evals/configs/exp-12
 dotnet run --project src/DocSearch.Lab -- eval labels -r <answers.json>#<run> [-r ...] -n 40   # answers to label by hand
 dotnet run --project src/DocSearch.Lab -- eval judge-agreement -j claude-haiku [-j deepseek-flash] [-e EXP-07]  # judge vs hand labels
 dotnet run --project src/DocSearch.Lab -- eval followups -c evals/configs/recommended.json [-p deepseek-flash] [-l ru] [-e EXP-M5 --label x]  # raw vs rewritten vs golden follow-ups (I15)
+dotnet run --project src/DocSearch.Lab -- eval ci [--update-reference] [--export-cache .cache/ci]   # the CI suite (evals/ci/suite.json) vs evals/ci/reference.json; with the full cache: the paid dev run (I20)
+bash tools/eval/ci-cache.sh eval [--summary f] | download | publish            # the CI step: offline replay from the CI cache | fetch and unpack it | upload a new one (I20)
+dotnet run --project src/DocSearch.Lab -- eval live --api http://127.0.0.1:5190 [--days 7] [-n 40] [-j claude-haiku]  # sample and judge the service's stored answers (I20)
 ```
 
 Service (I14, I15; Docker needed for the AppHost and the integration tests; design: [spec 09](docs/spec/09-service.md)):
@@ -413,6 +417,23 @@ Service pitfalls (M5, from I14):
   `Npgsql.*`, `EFCore.*`, `dotnet-ef`) and GitHub Actions. It does not see the Aspire AppHost SDK version in
   `DocSearch.AppHost.csproj` or the pgvector image tag (C# strings in `AppHost.cs` and `PostgresFixture.cs`): update
   them by hand, the tag in both places.
+- Evaluation in CI (I20, [spec 14](docs/spec/14-evaluation-ci.md), [ADR-0014](docs/adr/0014-evaluation-in-ci-cache-replay.md)):
+  the job `eval` runs `bash tools/eval/ci-cache.sh eval`, which downloads the CI cache named in `evals/ci/cache.json`
+  (an asset of the GitHub pre-release `ci-cache`, checked by SHA-256) and replays `evals/ci/suite.json` offline. Any
+  change of a model input (prompt, model or profile option, chunking, retrieval setting, golden question, suite) fails
+  it with exit code 4 (a cache miss, the call named): run `lab eval ci` with the full cache (the misses are paid), then
+  `lab eval ci --update-reference --export-cache .cache/ci` (all hits), `bash tools/eval/ci-cache.sh publish`, and
+  commit `evals/ci/reference.json` and `cache.json` with the change ([handbook](docs/handbook/change-a-model-or-prompt.md)).
+  Publish before the push, or the job cannot download the file. Exit code 1: a gate is worse than the reference beyond
+  its paired 95% interval over the questions. The export is reproducible (the same entries give the same bytes), so the
+  file can be rebuilt from the full cache for $0.
+- `AI:Offline` (`DOCSEARCH_AI__Offline=true`) makes any AI client cache-only (`OfflineHandler`, `AiCacheMissException`,
+  `AiProviders.CacheMisses`; no API key needed). The lab's environment prefix is `DOCSEARCH_`: a worktree without
+  `.cache/` reads the main cache with `DOCSEARCH_AI__CachePath=D:/Projects/my/ai-rag-doc-search/.cache/ai-cache.db`;
+  together with `DOCSEARCH_AI__Offline=true` a run against it is a free check that everything is cached.
+- `lab eval live` (I20) reads only `GET /api/conversations` (the latest 50) and `GET /api/conversations/{id}`; the
+  faithfulness judge sees the cited paragraphs, not the turn's whole context (not stored), so it is a lower bound.
+  Its reports go to `.cache/live/` and are not committed: they contain users' questions.
 
 Web app pitfalls (I16):
 - The API types of the web app are hand-written (`src/web/src/api/types.ts`, [ADR-0011](docs/adr/0011-web-app-stack.md)):

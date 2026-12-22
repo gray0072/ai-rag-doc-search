@@ -96,3 +96,34 @@ jobs:
           name: playwright-report
           path: src/web/playwright-report
           retention-days: 7
+
+  # I20 (ADR-0014, spec 14): the golden set's dev questions replayed offline from the CI cache, a release asset named in
+  # evals/ci/cache.json. Free and deterministic: a cache miss (a prompt, model or pipeline change without a new CI
+  # cache) fails with exit code 4, a gated metric worse than evals/ci/reference.json beyond its 95% CI with exit code 1.
+  eval:
+    name: AI evaluation replay (dev set, offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build the lab
+        run: dotnet build src/DocSearch.Lab/DocSearch.Lab.csproj --configuration Release
+
+      - name: Replay the golden set from the CI cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/eval/ci-cache.sh eval --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ai-evaluation-reports
+          path: .cache/ci/reports
+          retention-days: 14
+          if-no-files-found: ignore
+          include-hidden-files: true
