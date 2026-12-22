@@ -1,0 +1,26 @@
+# The stack smoke test (I21, spec 15 §5): the API answers only from the CI cache of I20, offline. Every model call is
+# a cache read; a miss fails the request and no provider is called, so the test is free and the same on every run.
+#   bash tools/eval/ci-cache.sh download     # .cache/ci/ai-cache-ci.db (from the repository root)
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.smoke.yaml up -d --wait
+# `seed-ai-cache` copies the file into the API's cache volume, owned by the API's user (uid 1654): SQLite writes its
+# -wal and -shm files next to the database, and SQLite on a bind mount of Docker Desktop (Windows, macOS) hangs on
+# its locks. The copy replaces the volume's cache on every start of the stack.
+services:
+  seed-ai-cache:
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: "no"
+    user: root
+    entrypoint:
+      - sh
+      - -c
+      - cp /seed/ai-cache-ci.db /cache/ai-cache.db && rm -f /cache/ai-cache.db-wal /cache/ai-cache.db-shm && chown -R 1654:1654 /cache
+    volumes:
+      - ../.cache/ci:/seed:ro
+      - ai-cache:/cache
+
+  api:
+    environment:
+      AI__Offline: "true"
+    depends_on:
+      seed-ai-cache:
+        condition: service_completed_successfully

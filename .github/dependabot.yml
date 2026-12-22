@@ -47,3 +47,21 @@ updates:
         patterns: ["vite", "vitest", "@vitejs/*", "eslint*", "@eslint/*", "typescript*", "prettier", "tailwindcss", "@tailwindcss/*"]
       testing:
         patterns: ["@playwright/test", "@testing-library/*", "jsdom"]
+
+  # I21: base images of deploy/docker/*.Dockerfile and the images of deploy/compose.yaml (pgvector, Caddy, the Aspire
+  # dashboard). The pgvector tag is also in AppHost.cs and PostgresFixture.cs: keep the three equal by hand.
+  - package-ecosystem: docker
+    directory: /deploy/docker
+    schedule:
+      interval: weekly
+    ignore:
+      # Stay on .NET 10 (LTS) and Node 24 (LTS); a new major is a deliberate decision.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly

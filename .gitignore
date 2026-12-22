@@ -41,3 +41,8 @@ Thumbs.db
 
 # Review sheet of the golden set (lab dataset review)
 evals/datasets/review/
+
+# Deployment (I21): the server's settings, database dumps and the deploy log; the example is committed
+!.env.example
+deploy/backups/
+deploy/deploy-history.log

@@ -186,8 +186,8 @@ with the previous / next buttons; each is a URL.
 
 - Sign-in and per-document access (I18): a sign-in page; the conversation list and the library show only what the
   user may read.
-- A container image `docsearch-web` that serves `dist/` and proxies `/api` with SSE unbuffered, and the smoke test
-  against the composed stack (I21).
+- Done in I21 ([15](15-deployment.md)): the image `docsearch-web` (nginx, `dist/` with an SPA fallback, `/api`
+  proxied with SSE unbuffered) and a second Playwright spec, `e2e/stack`, against the composed stack.
 - Not planned: token streaming of the answer text (ADR-0010), a UI language other than English, search without
   answers in the UI (`POST /api/search` stays an API).
 

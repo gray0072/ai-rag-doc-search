@@ -23,3 +23,4 @@ Template: [0000-template.md](0000-template.md).
 | [0012](0012-documents-versions-job-queue.md) | Documents with versions, incremental re-indexing by text hash, a job queue in PostgreSQL run inside the API | Accepted |
 | [0013](0013-observability-genai-traces.md) | Observability: GenAI traces inside the cache, cost stored with the trace id, no Langfuse container | Accepted |
 | [0014](0014-evaluation-in-ci-cache-replay.md) | Evaluation in CI: offline replay of the golden set from a CI cache in a release asset, gates by paired confidence intervals | Accepted |
+| [0016](0016-deployment-docker-compose.md) | Deployment: Docker Compose on one host, Caddy at the edge, the AI cache in a volume, a smoke test on the offline CI cache | Accepted |

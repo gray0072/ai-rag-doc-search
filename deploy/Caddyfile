@@ -1,0 +1,47 @@
+# The edge proxy of the deployment (I21, spec 15 §3, ADR-0016), mounted into caddy:2.11.9-alpine by compose.yaml.
+# SITE_ADDRESS ":80" (the default) serves plain HTTP; a domain name (docs.example.com) gets a Let's Encrypt
+# certificate and HTTP is redirected to HTTPS; "localhost" uses Caddy's own local CA.
+{
+	# Nothing outside the container uses the admin API.
+	admin off
+}
+
+# The proxy's own health check (compose.yaml); the port is not published.
+:2020 {
+	respond /ready 200
+}
+
+{$SITE_ADDRESS::80} {
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# One origin for the browser: no CORS, cookies as in development. The API gets X-Forwarded-For and
+	# X-Forwarded-Proto (ASPNETCORE_FORWARDEDHEADERS_ENABLED). The answer stream (text/event-stream) is flushed event by
+	# event: Caddy never buffers it, and it is not compressed here.
+	@api path /api/* /health /alive
+	handle @api {
+		reverse_proxy api:8080 {
+			# While the API restarts (a deploy), requests wait for it up to 30 s instead of failing with 502.
+			lb_try_duration 30s
+			lb_try_interval 500ms
+		}
+	}
+
+	# The web app: its files and the routes of the single-page app.
+	handle {
+		encode zstd gzip
+		reverse_proxy web:8080 {
+			lb_try_duration 30s
+			lb_try_interval 500ms
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

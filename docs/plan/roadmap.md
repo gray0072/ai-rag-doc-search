@@ -44,7 +44,7 @@ Status values: `todo`, `in progress`, `done`, `skipped`. **This table is the sin
 | I18 | [Users and access rights per document](iterations/I18-users-access-rights.md) | leakage suite | I15, I17 | 1–2 | todo |
 | I19 | [Observability, cost and feedback](iterations/I19-observability-cost.md) | — | I15 | 1 | done |
 | I20 | [Evaluation in CI and on live answers](iterations/I20-evaluation-ci.md) | — | I15 | 1 | done |
-| I21 | [Containers and deployment](iterations/I21-deployment.md) | — | I16, I19 | 1–2 | todo |
+| I21 | [Containers and deployment](iterations/I21-deployment.md) | smoke test | I16, I19 | 1–2 | done |
 | I22 | [Documentation and project showcase](iterations/I22-documentation-showcase.md) | — | I16 (best after I21) | 3–4 | todo |
 
 I09, I10 and I11 depend only on I08 and can run in any order or in parallel sessions. In M5, I14 comes first; then

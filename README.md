@@ -83,6 +83,13 @@ the lab on all 183 dev queries.
 call with tokens and cost, each search stage, the SQL), stores what an answer paid with its trace id, caps the spend
 per day and lets users rate answers ([spec 13](docs/spec/13-observability.md), [runbook](docs/runbooks/observability.md)).
 
+[I21](docs/plan/iterations/I21-deployment.md) packed the service for a server: two images (`docsearch-api`, a chiseled
+.NET image, and `docsearch-web`, the web app in nginx), one compose file with PostgreSQL and a Caddy reverse proxy
+(TLS when a domain is set), a release workflow that starts the whole stack in CI and runs a browser smoke test against
+it before it pushes the images to GHCR (free: the API answers offline from the evaluation's CI cache), and scripts for
+deploy, rollback, backup and restore ([spec 15](docs/spec/15-deployment.md),
+[ADR-0016](docs/adr/0016-deployment-docker-compose.md), [runbook](docs/runbooks/deployment.md)).
+
 ## Quick start
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The service and the integration tests also need
@@ -165,6 +172,22 @@ npm run build && npm run e2e      # Playwright smoke test against the stub API (
 
 The example questions are golden dev questions, so with the lab's AI cache they are answered for $0.
 
+### Run with Docker
+
+The production stack on your machine, built from source (only [Docker](https://www.docker.com/products/docker-desktop/)
+is needed; [spec 15](docs/spec/15-deployment.md)):
+
+```bash
+cd deploy
+cp .env.example .env    # set IMAGE_PREFIX=docsearch, DOCSEARCH_TAG=local, HTTP_PORT=8088, POSTGRES_PASSWORD, OPENROUTER_API_KEY
+docker compose -f compose.yaml -f compose.build.yaml up -d --build --wait
+```
+
+Open http://127.0.0.1:8088. The first start imports the books; its AI cache is a new volume, so it embeds them with
+Gemini (about $0.03, a minute). `docker compose down` stops it (`-v` also deletes the database and the cache). On a
+server: `./deploy.sh <tag>` with the images of a release, backups with `./backup.sh`, and the rest in the
+[deployment runbook](docs/runbooks/deployment.md).
+
 ### The lab and the tests
 
 AI commands of the lab need LM Studio with the server on (`lms server start`) and the model loaded
@@ -207,6 +230,7 @@ dotnet user-secrets set AI:Providers:openrouter:ApiKey <key> --project src/DocSe
 - [Web app spec](docs/spec/10-web-app.md), [ADR-0011](docs/adr/0011-web-app-stack.md): the chat, reading pane and library (I16)
 - [Documents spec](docs/spec/11-documents.md), [ADR-0012](docs/adr/0012-documents-versions-job-queue.md): document versions, re-indexing, the job queue (I17)
 - [Observability](docs/spec/13-observability.md), [ADR-0013](docs/adr/0013-observability-genai-traces.md), [runbook](docs/runbooks/observability.md): traces, cost, budgets, feedback (I19)
+- [Deployment](docs/spec/15-deployment.md), [ADR-0016](docs/adr/0016-deployment-docker-compose.md), [runbook](docs/runbooks/deployment.md): Docker images, the compose stack, releases, backups (I21)
 - [Roadmap](docs/plan/roadmap.md): iterations and their status
 
 ## Status
@@ -215,9 +239,10 @@ Research (M1–M4, I00–I13) is done: corpus and lab, AI providers with caches,
 the owner's final review of [I03](docs/plan/iterations/I03-golden-set.md) is still open), the evaluation runner, and
 the studies of chunking, embeddings, hybrid search and rerankers, grounded answers, enrichment and query
 transformations, RAG versus long context, cross-lingual retrieval, an agent, and the final combination
-([summary](docs/research/summary.md)). The service (M5) has started: I14, the skeleton with ingestion and the search
-API, I15, the answers API with streaming, citations and conversations, and I17, document versions with incremental
-re-indexing, are done; next is the chat UI (I16).
+([summary](docs/research/summary.md)). The service (M5) is in progress: I14, the skeleton with ingestion and the
+search API, I15, the answers API with streaming, citations and conversations, I16, the web app, I17, document versions
+with incremental re-indexing, I19, traces, cost and budgets, I20, the evaluation in CI, and I21, the Docker deployment,
+are done; the [roadmap](docs/plan/roadmap.md) has the rest.
 
 Every iteration has a [plan file](docs/plan/iterations/) with tasks and a written result. The project is built with AI
 coding agents; the rules for them are in [AGENTS.md](AGENTS.md), and every prompt is in the

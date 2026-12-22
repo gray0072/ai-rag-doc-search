@@ -1,0 +1,116 @@
+# The DocSearch deployment (I21, spec 15, ADR-0016): one host, Docker Compose. Runbook: docs/runbooks/deployment.md.
+#   cp .env.example .env     # then fill it in (never committed)
+#   ./deploy.sh <tag>        # pull, back up, start, wait for health
+# From source on this machine: docker compose -f compose.yaml -f compose.build.yaml up -d --build --wait
+name: docsearch
+
+x-logging: &logging
+  # Docker keeps container logs without a limit by default: 3 × 20 MB per container.
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "3"
+
+services:
+  # PostgreSQL 17 with pgvector, the tag the AppHost and the integration tests use. Not published on the host: backups
+  # and psql go through `docker compose exec`.
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: docsearch
+      POSTGRES_USER: docsearch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docsearch -d docsearch"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+      start_interval: 1s
+
+  # The API with its job worker (ADR-0012). It applies the migrations (advisory lock) and imports the books on start
+  # (idempotent: an unchanged book writes nothing), then serves. The image has its own health check (/health).
+  api:
+    image: ${IMAGE_PREFIX:-docsearch}-api:${DOCSEARCH_TAG:-local}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # GSS Encryption Mode=Disable: the chiseled image has no Kerberos library (Npgsql would log an error per connection).
+      ConnectionStrings__docsearch: Host=postgres;Database=docsearch;Username=docsearch;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};GSS Encryption Mode=Disable
+      Database__MigrateOnStartup: "true"
+      Ingestion__ImportOnStartup: "true"
+      # Behind the proxy: the scheme and the client address come from X-Forwarded-Proto and X-Forwarded-For.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # The AI cache (ADR-0016): a volume, empty on the first start (the first import embeds the books, ~$0.03).
+      AI__CachePath: /var/lib/docsearch/ai-cache/ai-cache.db
+      AI__Providers__openrouter__ApiKey: ${OPENROUTER_API_KEY:-}
+      Budgets__ServiceDailyUsd: ${BUDGET_SERVICE_DAILY_USD:-1.00}
+      Budgets__ClientDailyUsd: ${BUDGET_CLIENT_DAILY_USD:-0.25}
+      # Empty: no telemetry export. http://dashboard:18889 with the profile `telemetry` (runbook).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: api
+    volumes:
+      - ai-cache:/var/lib/docsearch/ai-cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The web app: dist/ of src/web behind nginx (non-root, port 8080).
+  web:
+    image: ${IMAGE_PREFIX:-docsearch}-web:${DOCSEARCH_TAG:-local}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Caddy: the only published service. SITE_ADDRESS ":80" is plain HTTP; a domain name gets a Let's Encrypt
+  # certificate (ports 80 and 443 must reach this host). /api goes to the API, the rest to the web app (Caddyfile).
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2020/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+  # Optional (COMPOSE_PROFILES=telemetry): the standalone Aspire dashboard for traces, metrics and logs, with
+  # OTEL_EXPORTER_OTLP_ENDPOINT=http://dashboard:18889. Kept in memory (lost on restart). Only on the host's loopback
+  # interface: open it through an SSH tunnel; the login token is in `docker compose logs dashboard`.
+  dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6
+    profiles: [telemetry]
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-18888}:18888"
+
+volumes:
+  postgres-data:
+  ai-cache:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,32 @@
+# Build context of the images in deploy/docker is the repository root (I21, spec 15): keep it small and free of
+# secrets and of the owner's private books.
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/TestResults/
+**/test-results/
+**/playwright-report/
+**/*.user
+**/.env
+**/.env.*
+**/secrets.json
+**/*.pfx
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+.cache/
+.claude/
+artifacts/
+docs/
+tests/
+tools/
+deploy/backups/
+deploy/*.log
+# Copyrighted translations of the owner (ADR-0003): never in an image.
+data/books/private/
+# The API reads only the pipeline configuration files of evals/.
+evals/*
+!evals/configs/

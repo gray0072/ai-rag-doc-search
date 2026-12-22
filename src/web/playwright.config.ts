@@ -8,6 +8,8 @@ const stubPort = 4190;
 
 export default defineConfig({
   testDir: "./e2e",
+  // The smoke test of the Docker stack (I21) has its own config: playwright.stack.config.ts.
+  testIgnore: "stack/**",
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,

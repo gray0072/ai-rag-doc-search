@@ -12,6 +12,13 @@ using DocSearch.Infrastructure.Hosting;
 using DocSearch.Infrastructure.Ingestion;
 using DocSearch.Infrastructure.Persistence;
 
+// The container's health check (I21): `dotnet DocSearch.Api.dll healthcheck` probes the running API and exits.
+if (HealthProbe.IsRequested(args))
+{
+    return await HealthProbe.RunAsync(
+        HealthProbe.ResolveUrl(args, Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")), Console.Error);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
@@ -70,3 +77,4 @@ if (app.Configuration.ImportOnStartup())
 }
 
 await app.RunAsync();
+return 0;

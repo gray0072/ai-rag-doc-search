@@ -96,7 +96,10 @@ document, incremental re-indexing, an API and UI, observability) are planned for
   ([13 — Observability](13-observability.md), [ADR-0013](../adr/0013-observability-genai-traces.md)).
 - I20 (done): the golden set replayed offline in CI with gates by paired confidence intervals, and sampling of live
   answers ([14 — Evaluation in CI](14-evaluation-ci.md), [ADR-0014](../adr/0014-evaluation-in-ci-cache-replay.md)).
-- Next: access rights per document (I18), deployment (I21).
+- I21 (done): Docker images of the API and the web app, one compose file with PostgreSQL, a Caddy reverse proxy with
+  TLS, a release workflow that smoke-tests the stack offline before it pushes the images, and scripts for deploy,
+  rollback, backup and restore ([15 — Deployment](15-deployment.md), [ADR-0016](../adr/0016-deployment-docker-compose.md)).
+- Next: access rights per document (I18), the documentation showcase (I22).
 
 ### Out of scope
 - Copyrighted translations in the repository (see [ADR-0003](../adr/0003-corpus-public-domain-editions.md)); a
@@ -149,6 +152,7 @@ document, incremental re-indexing, an API and UI, observability) are planned for
 | 11 | [Documents](11-documents.md): document versions, incremental re-indexing, the job queue, the admin API (I17) |
 | 13 | [Observability](13-observability.md): one trace per answer, metrics, cost per answer and per day, budgets, feedback (I19) |
 | 14 | [Evaluation in CI and on live answers](14-evaluation-ci.md): offline replay of the golden set from a CI cache, gates by paired confidence intervals, sampling of live answers (I20) |
+| 15 | [Deployment](15-deployment.md): Docker images, the compose stack behind a reverse proxy, configuration and secrets, the release workflow with its smoke test, deploy and backup scripts (I21) |
 
 ---
 

@@ -175,6 +175,14 @@ public sealed class CrossEncoderReranker(RerankClient client) : IReranker
 /// </summary>
 public sealed class LlmListwiseReranker(IChatClient client, PromptTemplate prompt, string profile) : IReranker
 {
+    /// <summary>
+    /// The line break of the user message. The research measured and cached this prompt on Windows, where it was
+    /// written with <c>AppendLine</c> (CRLF). The text is part of the cache key, so a platform line break gave other
+    /// keys on Linux (the CI replay of I20, the containers of I21) and missed every cached rerank. Fixed to CRLF, the
+    /// measured text; a change to LF is a prompt change (a new CI cache).
+    /// </summary>
+    internal const string LineBreak = "\r\n";
+
     private readonly string _system = prompt.Render(new Dictionary<string, string>());
 
     public string Name { get; } = $"llm {profile} {prompt.Id}";
@@ -184,11 +192,11 @@ public sealed class LlmListwiseReranker(IChatClient client, PromptTemplate promp
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(candidates);
         var input = new StringBuilder();
-        input.Append("Question: ").AppendLine(query.Text).AppendLine().AppendLine("Passages:");
+        input.Append("Question: ").Append(query.Text).Append(LineBreak).Append(LineBreak).Append("Passages:").Append(LineBreak);
         for (var i = 0; i < candidates.Count; i++)
         {
             var c = candidates[i].Chunk;
-            input.AppendLine().Append(CultureInfo.InvariantCulture, $"[{i + 1}] ({c.Book}, chapter {c.Chapter}) ").AppendLine(c.Text.ReplaceLineEndings(" "));
+            input.Append(LineBreak).Append(CultureInfo.InvariantCulture, $"[{i + 1}] ({c.Book}, chapter {c.Chapter}) ").Append(c.Text.ReplaceLineEndings(" ")).Append(LineBreak);
         }
 
         List<ChatMessage> messages = [new(ChatRole.System, _system), new(ChatRole.User, input.ToString())];

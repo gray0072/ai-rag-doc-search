@@ -91,6 +91,8 @@ public sealed class RetrievalStagesTests : IDisposable
         var prompt = _fake.Requests.Last().Body;
         prompt.ShouldContain("Question: Which passage?");
         prompt.ShouldContain("[4] (oz, chapter 1) Passage 4.");
+        // CRLF on every platform: the measured and cached text (Windows); Linux must send the same bytes (I21).
+        prompt.ShouldContain(@"Question: Which passage?\r\n\r\nPassages:\r\n\r\n[1] (oz, chapter 1) Passage 1.\r\n\r\n[2]");
 
         _fake.ChatAnswers.Enqueue("""{"ranking":[2,2,9]}""");
         _fake.ChatAnswers.Enqueue("""{"ranking":[4,2]}""");

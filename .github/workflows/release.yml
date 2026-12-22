@@ -1,0 +1,115 @@
+name: Release
+
+# I21 (spec 15, ADR-0016): on a version tag, build the images, start the whole stack on the runner and run the
+# Playwright smoke test against it, then push the images to GHCR. The API answers from the CI cache of I20 offline
+# (deploy/compose.smoke.yaml): no model call, no API key, $0. Manual runs (workflow_dispatch) build and test; they push
+# only when asked. The tag `ci-cache` (the release of the CI cache, I20) does not match `v*`.
+# Deploying to a server is by hand: docs/runbooks/deployment.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the images to GHCR (tag sha-<commit>)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Build, smoke test and push images
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_FILE: compose.yaml:compose.build.yaml:compose.smoke.yaml
+      COMPOSE_PATH_SEPARATOR: ":"
+      POSTGRES_PASSWORD: ci0123456789abcdef
+      SITE_ADDRESS: ":80"
+      HTTP_PORT: "8088"
+      HTTPS_PORT: "8443"
+      E2E_BASE_URL: http://127.0.0.1:8088
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image names and tag
+        id: meta
+        run: |
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          if [ "${{ github.ref_type }}" = "tag" ]; then tag="${{ github.ref_name }}"; else tag="sha-${GITHUB_SHA::12}"; fi
+          publish="${{ github.event_name == 'push' || inputs.publish }}"
+          {
+            echo "IMAGE_PREFIX=ghcr.io/${owner}/docsearch"
+            echo "IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}"
+            echo "DOCSEARCH_TAG=${tag}"
+          } >> "$GITHUB_ENV"
+          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
+
+      - name: Build images
+        run: docker compose build
+
+      # The API's AI cache for the smoke test: the file of evals/ci/cache.json, checked by SHA-256 and unpacked into
+      # .cache/ci; compose.smoke.yaml copies it into the API's cache volume (seed-ai-cache).
+      - name: Download the CI cache
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/eval/ci-cache.sh download
+
+      - name: Start the stack
+        run: |
+          start=$(date +%s)
+          docker compose up -d --wait --wait-timeout 300
+          echo "Healthy after $(( $(date +%s) - start )) s"
+          curl -sf "$E2E_BASE_URL/health"
+          docker compose images
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: src/web/.nvmrc
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Smoke test (Playwright, the stack)
+        working-directory: src/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e:stack
+
+      - name: Logs of the stack
+        if: failure()
+        run: docker compose logs --no-color --tail 300
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-stack
+          path: src/web/playwright-report
+          retention-days: 7
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
+
+      - name: Push images
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker compose push api web
+          echo "Pushed ${IMAGE_PREFIX}-api:${DOCSEARCH_TAG} and ${IMAGE_PREFIX}-web:${DOCSEARCH_TAG}" >> "$GITHUB_STEP_SUMMARY"

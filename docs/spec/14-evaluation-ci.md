@@ -147,8 +147,9 @@ the answers the service stored (I15 conversations) and judges them **without a r
    problems).
 
 Cost: one judge call per sampled answer with citations (~$0.0003 each with `claude-haiku`; cached, so a repeated run is
-free). It is meant to run weekly against the running service (by hand now; scheduled once the service is deployed,
-I21). It changes no default: a finding becomes a golden question, a prompt change or an experiment, measured as usual.
+free). It is meant to run weekly against the running service: by hand from a development machine against the
+deployment ([deployment runbook §7](../runbooks/deployment.md#7-quality-of-live-answers), I21); a scheduled workflow
+needs a public URL. It changes no default: a finding becomes a golden question, a prompt change or an experiment, measured as usual.
 
 ## 5. Requirements
 
@@ -157,4 +158,5 @@ FR-S30..S33 in [spec 01](01-requirements.md#service). The rules for refreshing t
 
 ---
 
+**Next:** [15 — Deployment](15-deployment.md) ·
 **See also:** [07 — Evaluation](07-evaluation.md) · [09 — Service](09-service.md) · [ADR-0014](../adr/0014-evaluation-in-ci-cache-replay.md) · [evals/README.md](../../evals/README.md)

@@ -577,7 +577,7 @@ only the standalone question, so it needs the referent even when retrieval would
 | Key | Default | Meaning |
 |---|---|---|
 | `ConnectionStrings:docsearch` | injected by Aspire | The PostgreSQL database. |
-| `Pipeline:ConfigFile` | `evals/configs/recommended.json` | The pipeline configuration file, same format and loader as the lab ([02 §4](02-architecture.md#4-configuration), [evals/README](../../evals/README.md)). A relative path is resolved against the repository root (the folder with `DocSearch.slnx`, found as the lab finds it); I21 copies the file into the image. I14 uses `editions`, `index` and `retrieval`; I15 uses `answer` too (the default method of `POST /api/ask`, `agent` or `rag`). |
+| `Pipeline:ConfigFile` | `evals/configs/recommended.json` | The pipeline configuration file, same format and loader as the lab ([02 §4](02-architecture.md#4-configuration), [evals/README](../../evals/README.md)). A relative path is resolved against the repository root (the folder with `DocSearch.slnx`, found as the lab finds it); The image of I21 has `evals/configs` in the repository layout ([15 §2](15-deployment.md#2-images)). I14 uses `editions`, `index` and `retrieval`; I15 uses `answer` too (the default method of `POST /api/ask`, `agent` or `rag`). |
 | `Pipeline:RagConfigFile` | `evals/configs/baseline.json` | I15: the file whose `answer` section serves `method: rag` (§4). It must have `answer.method: rag` and the same `editions`, `index` and `retrieval` as `Pipeline:ConfigFile` (checked at startup). Resolved like `Pipeline:ConfigFile`. Not read when `Pipeline:ConfigFile` answers with `rag` itself. |
 | `Corpus:BooksPath` | `data/books` | The books folder, relative to the repository root. |
 | `Ingestion:ImportOnStartup` | false (true in Development) | Import the corpus on startup (§3). |
@@ -603,8 +603,10 @@ only the standalone question, so it needs the referent even when retrieval would
   reranker) work, because they are the shared code. The `AI` section is validated at startup too. From I15 the same
   checks cover `answer` (method `agent` or `rag`, its profile) and the file of `Pipeline:RagConfigFile` (§4); the
   `Answers` section is validated at startup (`AnswersOptions`: every value at least 1).
-- Relative paths are resolved by `RepositoryPaths` (`DocSearch.Pipeline`, moved from the lab in I14); outside the
-  repository (a container image, I21) give absolute paths.
+- Relative paths are resolved by `RepositoryPaths` (`DocSearch.Pipeline`, moved from the lab in I14). The container
+  image (I21) keeps the repository layout under `/app` (`DocSearch.slnx`, `data/books`, `evals/configs`), so the same
+  relative values work there; elsewhere give absolute paths. The deployment's settings are environment variables
+  ([15 §4](15-deployment.md#4-configuration-and-secrets)).
 - The unit test `ServiceSettingsTests` checks that every provider, profile and price of the API equals the lab's.
 - AI note: the cache key of an embedding or a chat response includes the endpoint, the model id, the dimensions, the
   prefix and every output-changing option ([02 §6](02-architecture.md#6-caching)). A profile in the API that differs
