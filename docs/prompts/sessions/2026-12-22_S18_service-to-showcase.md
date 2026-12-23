@@ -11,7 +11,9 @@
   $0.00003 against $0.009. I21 found that the rerank prompt used the platform line break, so Linux missed the cache;
   now a fixed CRLF. The review fixed a budget bypass (deleting a conversation reset the daily spend; new `spend`
   table), the indexer's cost count, and CRLF in the CI files. No access leak was found. Tests 538 → 646, web tests 51 +
-  5 e2e. Cloud spend ≈ $0.01. Owner steps: push, publish the `ci-cache` release asset, enable Pages.
+  5 e2e. Cloud spend ≈ $0.01. Prompt 2 (2026-12-23): main had been pushed already; the `ci-cache` release asset
+  was published (its missing file had failed the `eval` job), the prompt log pushed. Owner steps left: enable Pages
+  (the Docs workflow fails with 404 until then), the social preview, About website and topics.
 
 ---
 
@@ -29,4 +31,18 @@ Original (ru):
 ```text
 делаем все итерации I16-I22 до конца. на каждую итерацию свой коммит. используй агентов где можно распараллелить.
 в конце агент на ревью и фикс и коммит.
+```
+
+## Prompt 2
+
+English:
+
+```text
+publish ci-cache and push
+```
+
+Original (ru):
+
+```text
+опубликуй ci-cache и запушь
 ```
