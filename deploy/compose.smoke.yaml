@@ -7,7 +7,7 @@
 # its locks. The copy replaces the volume's cache on every start of the stack.
 services:
   seed-ai-cache:
-    image: pgvector/pgvector:0.8.7-pg17
+    image: pgvector/pgvector:1.0.0-pg17
     restart: "no"
     user: root
     entrypoint:
