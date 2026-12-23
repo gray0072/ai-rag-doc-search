@@ -15,7 +15,7 @@ services:
   # PostgreSQL 17 with pgvector, the tag the AppHost and the integration tests use. Not published on the host: backups
   # and psql go through `docker compose exec`.
   postgres:
-    image: pgvector/pgvector:0.8.7-pg17
+    image: pgvector/pgvector:1.0.0-pg17
     restart: unless-stopped
     logging: *logging
     environment:
