@@ -5,7 +5,7 @@
 #   docker build -f deploy/docker/web.Dockerfile -t docsearch-web:local .
 # The build context is the repository root.
 
-FROM node:24.22.3-alpine AS build
+FROM node:24.24.0-alpine AS build
 WORKDIR /web
 COPY src/web/package.json src/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
