@@ -13,7 +13,7 @@ COPY src/web/ ./
 RUN npm run build
 
 # The unprivileged variant runs as the user nginx (uid 101) on port 8080. Its tags name the minor version only.
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Every image of the project carries this label: docker images --filter label=project=docsearch finds them.
 LABEL project=docsearch
 # The entrypoint writes /etc/nginx/conf.d/default.conf from the template with the environment (envsubst);
