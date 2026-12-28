@@ -12,8 +12,8 @@
   </ItemGroup>
   <ItemGroup Label="AI">
     <!-- ADR-0001: IChatClient / IEmbeddingGenerator and the OpenAI-compatible adapter (LM Studio, OpenRouter), as in FilmSearch. -->
-    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
-    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.1" />
     <!-- Spec 02 §6, I02: the on-disk cache of embeddings and chat responses (.cache/ai-cache.db). -->
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
