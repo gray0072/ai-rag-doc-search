@@ -10,7 +10,7 @@
     "check-links": "node check-links.mjs"
   },
   "devDependencies": {
-    "mermaid": "12.2.0",
+    "mermaid": "13.0.0",
     "vitepress": "1.6.4"
   },
   "engines": {
